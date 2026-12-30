@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  ExternalLink,
-  FolderPlus,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   ArabicCatalog,
@@ -55,10 +47,6 @@ export function ArabicPatchesView({
   onOpenExternal,
 }: ArabicPatchesViewProps) {
   const [query, setQuery] = useState("");
-  const [pendingInstaller, setPendingInstaller] = useState<{
-    entry: ArabicPatchEntry;
-    gameRoot: string | null;
-  } | null>(null);
 
   const manifestMap = new Map<string, ArabicPatchManifest>();
   for (const m of installedManifests) {
@@ -90,11 +78,11 @@ export function ArabicPatchesView({
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-[1360px] mx-auto px-8 py-7 space-y-7 flex flex-col min-h-full">
+      <div className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full">
         {/* Page Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1 max-w-2xl">
-            <h1 className="text-[26px] font-medium leading-[1.3] text-[#ededed]">
+            <h1 className="text-[24px] font-medium leading-[1.35] text-[#ededed]">
               {t.arabicPageTitle}
             </h1>
             <p className="text-[14px] text-[#a1a1a6] leading-[1.65]">
@@ -102,19 +90,19 @@ export function ArabicPatchesView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             {(catalog?.games?.length ?? 0) > 0 && (
               <div className="relative w-56">
                 <Search
                   className="w-4 h-4 text-[#7e7e85] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
-                  strokeWidth={1.6}
+                  strokeWidth={1.5}
                 />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.arabicSearchPlaceholder}
-                  className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25 focus:outline-none"
+                  className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25 focus:outline-none transition-colors"
                 />
               </div>
             )}
@@ -123,10 +111,9 @@ export function ArabicPatchesView({
               type="button"
               disabled={busyPatchKey !== null}
               onClick={onInstallLocalPatch}
-              className="h-9 px-3.5 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.1] text-[13px] font-medium text-[#ededed] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer disabled:opacity-45"
             >
-              <FolderPlus className="w-4 h-4 text-[#a1a1a6]" strokeWidth={1.6} />
-              <span>{t.arabicInstallLocal}</span>
+              {t.arabicInstallLocal}
             </button>
 
             <button
@@ -135,11 +122,11 @@ export function ArabicPatchesView({
               onClick={onRefresh}
               title={t.arabicRefresh}
               aria-label={t.arabicRefresh}
-              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-                strokeWidth={1.6}
+                strokeWidth={1.5}
               />
             </button>
           </div>
@@ -150,16 +137,16 @@ export function ArabicPatchesView({
           {loading && !catalog ? (
             <div className="py-16 text-[14px] text-[#a1a1a6]">...</div>
           ) : catalogEntries.length === 0 ? (
-            <div className="py-20 text-center space-y-3 max-w-lg mx-auto">
-              <h2 className="text-[19px] font-medium text-[#ededed]">
+            <div className="py-20 text-center space-y-2 max-w-lg mx-auto">
+              <h2 className="text-[18px] font-medium text-[#ededed]">
                 {t.arabicEmptyTitle}
               </h2>
-              <p className="text-[14px] text-[#a1a1a6] leading-[1.75]">
+              <p className="text-[14px] text-[#a1a1a6] leading-[1.7]">
                 {t.arabicEmptyDesc}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {catalogEntries.map((entry) => {
                 const matchedGame = findInstalledGame(entry);
                 const installed = manifestMap.get(entry.id);
@@ -172,12 +159,12 @@ export function ArabicPatchesView({
                     : null);
 
                 return (
-                  <div
+                  <article
                     key={entry.id}
                     className="rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] flex flex-col"
                   >
-                    {/* Wide rectangular cover */}
-                    <div className="relative aspect-[460/215] w-full bg-[#111113] overflow-hidden">
+                    {/* Game cover — the single visual moment on each card */}
+                    <div className="relative aspect-[460/215] w-full bg-[#0f0f10] overflow-hidden">
                       {coverSrc ? (
                         <img
                           src={coverSrc}
@@ -185,36 +172,30 @@ export function ArabicPatchesView({
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full p-5 flex items-end bg-[#18181b]">
-                          <span className="text-[19px] font-medium text-[#ededed]/80 line-clamp-2">
+                        <div className="w-full h-full p-4 flex items-end bg-[#18181b]">
+                          <span className="text-[18px] font-medium text-[#ededed]/85 line-clamp-2">
                             <bdi>{entry.name}</bdi>
                           </span>
                         </div>
                       )}
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#141415]/90 to-transparent pointer-events-none" />
-
-                      {isInstaller && (
-                        <span className="absolute top-2.5 start-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#e0a346]/45 text-[11px] font-medium text-[#f3ca82]">
-                          {t.arabicInstallerBadge}
-                        </span>
-                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1a1a1c] to-transparent pointer-events-none" />
 
                       {installed ? (
-                        <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#4cc38a]/45 text-[12px] font-medium text-[#7ee0b0]">
+                        <span className="absolute top-3 end-3 px-2.5 py-0.5 rounded-md bg-[#141415]/90 border border-[#4cc38a]/40 text-[12px] font-medium text-[#7ee0b0]">
                           {t.arabicInstalledBadge}
                         </span>
                       ) : matchedGame ? (
-                        <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-white/[0.15] text-[12px] font-medium text-[#ededed]">
+                        <span className="absolute top-3 end-3 px-2.5 py-0.5 rounded-md bg-[#141415]/90 border border-white/[0.12] text-[12px] font-medium text-[#ededed]">
                           {t.arabicDetectedOnPc}
                         </span>
                       ) : null}
                     </div>
 
-                    {/* Card body */}
+                    {/* Quiet card body */}
                     <div className="p-4 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-[16px] font-medium text-[#ededed] truncate">
+                      <div className="space-y-2">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h3 className="text-[16px] font-medium leading-[1.35] text-[#ededed] truncate">
                             <bdi>{entry.name}</bdi>
                           </h3>
                           {entry.version && (
@@ -229,8 +210,8 @@ export function ArabicPatchesView({
 
                         <div className="flex items-center gap-2 text-[13px] text-[#a1a1a6] flex-wrap">
                           {entry.translator && (
-                            <span>
-                              {t.arabicTranslatorPrefix} {entry.translator}
+                            <span className="truncate">
+                              <bdi>{entry.translator}</bdi>
                             </span>
                           )}
                           {entry.sourceUrl && (
@@ -239,48 +220,48 @@ export function ArabicPatchesView({
                               <button
                                 type="button"
                                 onClick={() => onOpenExternal(entry.sourceUrl!)}
-                                className="inline-flex items-center gap-1 text-[#a1a1a6] hover:text-[#ededed] underline underline-offset-2 cursor-pointer"
+                                className="text-[#a1a1a6] hover:text-[#ededed] underline underline-offset-4 decoration-white/20 hover:decoration-white/50 transition-colors cursor-pointer"
                               >
-                                <span>{t.arabicSourceLink}</span>
-                                <ExternalLink className="w-3 h-3" />
+                                {t.arabicSourceLink}
                               </button>
                             </>
                           )}
                         </div>
 
                         {entry.notes && (
-                          <p className="text-[13px] text-[#7e7e85] leading-[1.6]">
+                          <p className="text-[13px] text-[#7e7e85] leading-[1.65]">
                             {entry.notes}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div>
                         {isInstaller ? (
                           <button
                             type="button"
                             disabled={busyPatchKey !== null}
                             onClick={() =>
-                              setPendingInstaller({
+                              onRunInstaller(
                                 entry,
-                                gameRoot: matchedGame ? matchedGame.rootDir : null,
-                              })
+                                matchedGame ? matchedGame.rootDir : null
+                              )
                             }
-                            className="w-full h-9 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-[#e0a346]/40 disabled:opacity-45 text-[#f3ca82] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                            className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
+                              matchedGame
+                                ? "bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold"
+                                : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
+                            }`}
                           >
-                            <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.7} />
-                            <span>
-                              {isBusy
-                                ? t.arabicRunningInstaller
-                                : t.arabicRunInstallerAction}
-                            </span>
+                            {isBusy
+                              ? t.arabicRunningInstaller
+                              : t.arabicRunInstallerAction}
                           </button>
                         ) : installed ? (
                           <button
                             type="button"
                             disabled={busyPatchKey !== null}
                             onClick={() => onUninstallPatch(entry.id)}
-                            className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/12 border border-[#e5484d]/35 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
+                            className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
                           >
                             {isBusy ? t.arabicRemoving : t.arabicRemoveAction}
                           </button>
@@ -294,7 +275,11 @@ export function ArabicPatchesView({
                                 matchedGame ? matchedGame.rootDir : null
                               )
                             }
-                            className="w-full h-9 px-3 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] text-[13px] font-semibold transition-colors cursor-pointer"
+                            className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
+                              matchedGame
+                                ? "bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold"
+                                : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
+                            }`}
                           >
                             {isBusy
                               ? t.arabicInstalling
@@ -305,13 +290,13 @@ export function ArabicPatchesView({
                         )}
                       </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
 
-          {/* Locally installed patches (if user installed custom .pak/.zip) */}
+          {/* Locally installed patches */}
           {localOnlyManifests.length > 0 && (
             <section className="space-y-3 pt-4 border-t border-white/[0.08]">
               <h2 className="text-[15px] font-medium text-[#ededed]">
@@ -335,10 +320,9 @@ export function ArabicPatchesView({
                       type="button"
                       disabled={busyPatchKey !== null}
                       onClick={() => onUninstallPatch(m.patchKey)}
-                      className="h-8 px-3 rounded-lg hover:bg-[#e5484d]/15 border border-[#e5484d]/30 text-[12px] font-medium text-[#f29ca0] flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      className="h-8 px-3 rounded-lg hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[12px] font-medium text-[#f29ca0] shrink-0 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
-                      <span>{t.arabicRemoveAction}</span>
+                      {t.arabicRemoveAction}
                     </button>
                   </div>
                 ))}
@@ -347,8 +331,8 @@ export function ArabicPatchesView({
           )}
         </div>
 
-        {/* Always-visible calm footer notice about ongoing game additions */}
-        <footer className="pt-5 border-t border-white/[0.08] flex items-center justify-between gap-4 flex-wrap text-[13px] text-[#a1a1a6]">
+        {/* Quiet footer */}
+        <footer className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-4 flex-wrap text-[13px] text-[#7e7e85]">
           <p className="leading-[1.65]">{t.arabicFooterNotice}</p>
           {catalog?.updatedAt && (
             <bdi dir="ltr" className="font-mono-data text-[12px] text-[#7e7e85]">
@@ -357,113 +341,6 @@ export function ArabicPatchesView({
           )}
         </footer>
       </div>
-
-      {/* Security Confirmation Modal for External (.exe) Installers */}
-      {pendingInstaller && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setPendingInstaller(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-xl bg-[#1a1a1c] border border-white/[0.1] p-6 space-y-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-[#f3ca82] shrink-0" strokeWidth={1.7} />
-                <h2 className="text-[17px] font-semibold text-[#ededed]">
-                  {t.arabicInstallerModalTitle}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingInstaller(null)}
-                className="text-[#7e7e85] hover:text-[#ededed] cursor-pointer"
-                aria-label={t.close}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-[13.5px] text-[#a1a1a6] leading-[1.7]">
-              {t.arabicInstallerModalDesc}
-            </p>
-
-            <div className="rounded-lg bg-[#141415] border border-white/[0.08] p-3.5 space-y-2 text-[13px]">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#ededed] font-medium">
-                  <bdi>{pendingInstaller.entry.name}</bdi>
-                </span>
-                {pendingInstaller.entry.version && (
-                  <bdi dir="ltr" className="font-mono-data text-[12px] text-[#7e7e85]">
-                    v{pendingInstaller.entry.version}
-                  </bdi>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 text-[#a1a1a6] flex-wrap">
-                {pendingInstaller.entry.translator && (
-                  <span>
-                    {t.arabicTranslatorPrefix} {pendingInstaller.entry.translator}
-                  </span>
-                )}
-                {pendingInstaller.entry.sourceUrl && (
-                  <>
-                    <span className="text-white/15">•</span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenExternal(pendingInstaller.entry.sourceUrl!)}
-                      className="inline-flex items-center gap-1 text-[#ededed] underline underline-offset-2 cursor-pointer"
-                    >
-                      <span>{t.arabicSourceLink}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {pendingInstaller.entry.sha256 && (
-                <div className="pt-1.5 border-t border-white/[0.06] space-y-1">
-                  <div className="text-[11.5px] text-[#7e7e85]">
-                    {t.arabicInstallerHashLabel}
-                  </div>
-                  <bdi
-                    dir="ltr"
-                    className="block font-mono-data text-[11px] text-[#a1a1a6] break-all select-all"
-                  >
-                    {pendingInstaller.entry.sha256}
-                  </bdi>
-                </div>
-              )}
-            </div>
-
-            <p className="text-[12.5px] text-[#f3ca82]/90 leading-[1.65]">
-              {t.arabicInstallerSafetyNote}
-            </p>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setPendingInstaller(null)}
-                className="h-9 px-4 rounded-lg bg-transparent hover:bg-white/[0.05] border border-white/[0.1] text-[13px] font-medium text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
-              >
-                {t.arabicInstallerCancelBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const payload = pendingInstaller;
-                  setPendingInstaller(null);
-                  onRunInstaller(payload.entry, payload.gameRoot);
-                }}
-                className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] text-[13px] font-semibold cursor-pointer"
-              >
-                {t.arabicInstallerConfirmBtn}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

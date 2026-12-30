@@ -223,15 +223,8 @@ export interface Dictionary {
   arabicTranslatorPrefix: string;
   arabicSourceLink: string;
   arabicInstalledLocalTitle: string;
-  arabicInstallerBadge: string;
   arabicRunInstallerAction: string;
   arabicRunningInstaller: string;
-  arabicInstallerModalTitle: string;
-  arabicInstallerModalDesc: string;
-  arabicInstallerHashLabel: string;
-  arabicInstallerSafetyNote: string;
-  arabicInstallerConfirmBtn: string;
-  arabicInstallerCancelBtn: string;
   toastArabicInstalled: string;
   toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
@@ -493,42 +486,31 @@ export const dict: Record<Lang, Dictionary> = {
     toastOptiInstalled: "تم تفعيل FSR 4 / OptiScaler بنجاح (اضغط Insert داخل اللعبة للقائمة)",
     toastOptiUninstalled: "تم إلغاء OptiScaler واستعادة الملفات الأصلية",
     arabicPageTitle: "تعريب الألعاب",
-    arabicPageSubtitle:
-      "اختر أي لعبة من القائمة لتثبيت تعريبها تلقائياً مع حفظ نسخة احتياطية وإمكانية الإزالة بضغطة زر.",
-    arabicSearchPlaceholder: "بحث في قائمة التعريبات",
+    arabicPageSubtitle: "اختر لعبة لتثبيت تعريبها مباشرة على جهازك",
+    arabicSearchPlaceholder: "بحث",
     arabicRefresh: "تحديث القائمة",
-    arabicInstallLocal: "تثبيت تعريب محلي (.zip / .pak)",
+    arabicInstallLocal: "تثبيت ملف محلي",
     arabicLocalSelectGame: "اختر مجلد اللعبة لتعريبها",
-    arabicLocalPickPatch: "اختر ملف التعريب (.zip أو .7z أو .pak)",
-    arabicEmptyTitle: "قائمة التعريبات قيد التجهيز والتحديث",
+    arabicLocalPickPatch: "اختر ملف التعريب",
+    arabicEmptyTitle: "لا توجد تعريبات متاحة حالياً",
     arabicEmptyDesc:
-      "يتم حالياً تجهيز وإضافة تعريبات الألعاب المشهورة واحدة تلو الأخرى. ستظهر الألعاب هنا تلقائياً فور إضافتها بدون الحاجة لتحديث التطبيق.",
+      "تظهر الألعاب المعرّبة هنا تلقائياً فور إضافتها إلى القائمة",
     arabicFooterNotice:
-      "القائمة قيد التحديث المستمر — يتم إضافة تعريبات ألعاب جديدة مستقبلاً وتظهر هنا تلقائياً دون الحاجة لتحديث FrameShift.",
+      "تتحدّث القائمة تلقائياً مع إضافة ألعاب جديدة دون الحاجة لتحديث التطبيق",
     arabicInstalledBadge: "معرّب",
     arabicDetectedOnPc: "مثبّتة على جهازك",
     arabicInstallAction: "تثبيت التعريب",
-    arabicPickFolderAndInstall: "اختر مجلد اللعبة للتعريب",
-    arabicInstalling: "جاري التحميل والتعريب...",
+    arabicPickFolderAndInstall: "اختيار المجلد والتثبيت",
+    arabicInstalling: "جاري التثبيت...",
     arabicRemoveAction: "إزالة التعريب",
     arabicRemoving: "جاري الإزالة...",
     arabicTranslatorPrefix: "التعريب:",
     arabicSourceLink: "المصدر",
-    arabicInstalledLocalTitle: "تعريبات مثبّتة محلياً",
-    arabicInstallerBadge: "مثبّت خارجي (.exe)",
-    arabicRunInstallerAction: "فحص وتشغيل المثبّت",
-    arabicRunningInstaller: "جاري التحميل والفحص بـ Defender...",
-    arabicInstallerModalTitle: "تأكيد تشغيل أداة تثبيت خارجية (.exe)",
-    arabicInstallerModalDesc:
-      "هذا التعريب يستخدم أداة تثبيت خارجية من فريق التعريب. قبل تشغيلها، سيتحقق FrameShift تلقائياً من بصمة SHA-256 ثم يفحصها بـ Windows Defender ويحذفها فوراً إن وُجد أي تهديد.",
-    arabicInstallerHashLabel: "بصمة التحقق (SHA-256)",
-    arabicInstallerSafetyNote:
-      "ملاحظة: لأن الأداة خارجية، لا يقوم FrameShift بحفظ نسخة احتياطية أو تتبّع التغييرات تلقائياً — أكمِل التثبيت داخل نافذة الأداة عند فتحها.",
-    arabicInstallerConfirmBtn: "تحقّق وافحص وشغّل المثبّت",
-    arabicInstallerCancelBtn: "إلغاء",
-    toastArabicInstalled: "تم تثبيت التعريب بنجاح مع حفظ نسخة احتياطية",
-    toastArabicInstallerLaunched:
-      "تم التحقق من SHA-256 وفحص Windows Defender بنجاح — تم فتح أداة التثبيت",
+    arabicInstalledLocalTitle: "تعريبات محلية",
+    arabicRunInstallerAction: "تثبيت التعريب",
+    arabicRunningInstaller: "جاري التجهيز...",
+    toastArabicInstalled: "تم تثبيت التعريب بنجاح",
+    toastArabicInstallerLaunched: "تم فتح مثبّت التعريب",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
   },
   en: {
@@ -781,43 +763,31 @@ export const dict: Record<Lang, Dictionary> = {
     optiGpuNoteRtx: "Optional AMD FSR 4.1.2 / XeSS + FSR-FG engine for this game.",
     toastOptiInstalled: "FSR 4 / OptiScaler enabled (press Insert in-game for overlay)",
     toastOptiUninstalled: "OptiScaler removed and original files restored",
-    arabicPageTitle: "Arabic Game Translations",
-    arabicPageSubtitle:
-      "Install curated Arabic translations automatically with full backup and 1-click removal.",
-    arabicSearchPlaceholder: "Search Arabic catalog",
-    arabicRefresh: "Refresh list",
-    arabicInstallLocal: "Install local patch (.zip / .pak)",
-    arabicLocalSelectGame: "Choose game folder to translate",
-    arabicLocalPickPatch: "Select Arabic patch (.zip, .7z, or .pak)",
-    arabicEmptyTitle: "Catalog is being prepared and updated",
-    arabicEmptyDesc:
-      "Popular game translations are being added to the catalog. New titles appear here automatically as soon as they are published — no app update needed.",
+    arabicPageTitle: "Arabic Translations",
+    arabicPageSubtitle: "Select a game to install its Arabic translation",
+    arabicSearchPlaceholder: "Search",
+    arabicRefresh: "Refresh",
+    arabicInstallLocal: "Install local file",
+    arabicLocalSelectGame: "Choose game folder",
+    arabicLocalPickPatch: "Select patch archive",
+    arabicEmptyTitle: "No translations available yet",
+    arabicEmptyDesc: "New games appear here automatically as they are added",
     arabicFooterNotice:
-      "Catalog continuously expanding — new Arabic game translations are added over time and appear here automatically without updating FrameShift.",
+      "New translations are added continuously without requiring an app update",
     arabicInstalledBadge: "Translated",
     arabicDetectedOnPc: "Installed on PC",
     arabicInstallAction: "Install Arabic Patch",
-    arabicPickFolderAndInstall: "Select game folder & install",
-    arabicInstalling: "Downloading & installing...",
+    arabicPickFolderAndInstall: "Choose folder & install",
+    arabicInstalling: "Installing...",
     arabicRemoveAction: "Remove patch",
     arabicRemoving: "Removing...",
     arabicTranslatorPrefix: "By:",
     arabicSourceLink: "Source",
-    arabicInstalledLocalTitle: "Locally installed patches",
-    arabicInstallerBadge: "External Installer (.exe)",
-    arabicRunInstallerAction: "Scan & Run Installer",
-    arabicRunningInstaller: "Downloading & scanning with Defender...",
-    arabicInstallerModalTitle: "Confirm External Installer (.exe)",
-    arabicInstallerModalDesc:
-      "This translation uses an external installer from the localization team. Before launching it, FrameShift enforces SHA-256 hash verification and runs a Windows Defender scan, deleting the file immediately if anything fails.",
-    arabicInstallerHashLabel: "Pinned Checksum (SHA-256)",
-    arabicInstallerSafetyNote:
-      "Note: Because this is an external installer, FrameShift cannot automatically track or uninstall files it modifies. Complete installation inside the installer window.",
-    arabicInstallerConfirmBtn: "Verify, Scan & Launch",
-    arabicInstallerCancelBtn: "Cancel",
-    toastArabicInstalled: "Arabic patch installed with backup saved",
-    toastArabicInstallerLaunched:
-      "SHA-256 & Windows Defender passed — external installer launched",
+    arabicInstalledLocalTitle: "Local patches",
+    arabicRunInstallerAction: "Install Arabic Patch",
+    arabicRunningInstaller: "Preparing...",
+    toastArabicInstalled: "Arabic patch installed",
+    toastArabicInstallerLaunched: "Arabic installer opened",
     toastArabicRemoved: "Arabic patch removed and original files restored",
   },
 };
