@@ -103,8 +103,29 @@ export function ModsSectionView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedGameId, selectedCatalogProfileId, onSelectGame]);
 
-  const isBlocked = (g: GameEntry) =>
-    Boolean(analyses[g.id]?.anticheat?.detected || g.anticheat?.detected);
+  const offlineModdableCatalogMatches = useMemo(() => {
+    const allowedGameIds = new Set<string>();
+    for (const entry of modCatalog) {
+      if (!entry.allowsOfflineMods) continue;
+      for (const g of games) {
+        if (
+          modStatuses[g.id]?.profileId === entry.profileId ||
+          (entry.steamAppId && g.steamAppId?.trim() === entry.steamAppId.trim()) ||
+          normalizeName(g.name) === normalizeName(entry.name)
+        ) {
+          allowedGameIds.add(g.id);
+        }
+      }
+    }
+    return allowedGameIds;
+  }, [games, modCatalog, modStatuses]);
+
+  const isBlocked = (g: GameEntry) => {
+    if (modStatuses[g.id]?.allowsOfflineMods || offlineModdableCatalogMatches.has(g.id)) {
+      return false;
+    }
+    return Boolean(analyses[g.id]?.anticheat?.detected || g.anticheat?.detected);
+  };
 
   // Match curated catalog entries to locally installed games
   const { installedMatchesByProfile, catalogOnlyGames } = useMemo(() => {

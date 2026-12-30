@@ -746,6 +746,8 @@ pub struct GameModStatus {
     pub online_warning_en: Option<String>,
     pub guide_note_ar: String,
     pub guide_note_en: String,
+    #[serde(default)]
+    pub allows_offline_mods: bool,
     pub prerequisites: Vec<ModPrerequisiteStatus>,
     pub installed_mods: Vec<InstalledGameMod>,
 }
@@ -766,5 +768,7 @@ pub struct ModCatalogGame {
     pub online_warning_en: Option<String>,
     pub guide_note_ar: String,
     pub guide_note_en: String,
+    #[serde(default)]
+    pub allows_offline_mods: bool,
     pub prerequisites: Vec<ModPrerequisiteStatus>,
 }

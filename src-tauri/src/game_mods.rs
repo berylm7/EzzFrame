@@ -3624,6 +3624,18 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
     }
 }
 
+pub fn profile_allows_offline_mods(kind: ProfileKind) -> bool {
+    matches!(
+        kind,
+        ProfileKind::Gta5
+            | ProfileKind::Rdr2
+            | ProfileKind::FromSoftModEngine2(_)
+            | ProfileKind::UnrealEngineOnline
+            | ProfileKind::SpaceMarine2
+            | ProfileKind::Bethesda(BethesdaGame::Fallout76)
+    )
+}
+
 pub fn build_mod_catalog_games() -> Vec<ModCatalogGame> {
     CURATED_GAMES
         .iter()
@@ -3657,6 +3669,7 @@ pub fn build_mod_catalog_games() -> Vec<ModCatalogGame> {
                 online_warning_en: meta.online_warning_en.map(str::to_string),
                 guide_note_ar: meta.guide_note_ar.to_string(),
                 guide_note_en: meta.guide_note_en.to_string(),
+                allows_offline_mods: profile_allows_offline_mods(def.kind),
                 prerequisites,
             }
         })
@@ -3722,6 +3735,7 @@ pub fn build_game_mod_status(
         online_warning_en: meta.online_warning_en.map(str::to_string),
         guide_note_ar: meta.guide_note_ar.into(),
         guide_note_en: meta.guide_note_en.into(),
+        allows_offline_mods: profile_allows_offline_mods(profile.kind),
         prerequisites,
         installed_mods: installed_mods.to_vec(),
     }
@@ -3770,11 +3784,19 @@ fn slugify(input: &str) -> String {
 }
 
 fn clean_display_name(file_path: &Path) -> String {
-    let stem = file_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Mod")
-        .trim();
+    let stem = if file_path.is_dir() {
+        file_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Mod")
+            .trim()
+    } else {
+        file_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Mod")
+            .trim()
+    };
     // Strip common Nexus Mods trailing "-1234-1-0-1700000000" numeric suffixes for clean display
     let parts: Vec<&str> = stem.split('-').collect();
     if parts.len() >= 3 && parts[parts.len() - 1].chars().all(|c| c.is_ascii_digit()) {
@@ -3846,6 +3868,32 @@ fn extract_rar_to_staging(src_file: &Path, staging_dir: &Path) -> Result<(), App
         }
     }
 
+    // Try WinRAR / UnRAR if installed
+    let unrar_candidates = [
+        PathBuf::from(r"C:\Program Files\WinRAR\UnRAR.exe"),
+        PathBuf::from(r"C:\Program Files (x86)\WinRAR\UnRAR.exe"),
+        PathBuf::from(r"C:\Program Files\WinRAR\WinRAR.exe"),
+        PathBuf::from(r"C:\Program Files (x86)\WinRAR\WinRAR.exe"),
+    ];
+    for unrar in &unrar_candidates {
+        if unrar.is_file() {
+            let dest_arg = format!("{}\\", staging_dir.display());
+            let mut cmd = Command::new(unrar);
+            cmd.arg("x")
+                .arg("-y")
+                .arg("-o+")
+                .arg(src_file)
+                .arg(&dest_arg);
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            if let Ok(status) = cmd.status() {
+                if status.success() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
     // Fallback to Windows 11 built-in bsdtar (supports RAR via libarchive)
     let mut cmd = Command::new("tar.exe");
     cmd.arg("-xf").arg(src_file).arg("-C").arg(staging_dir);
@@ -3854,9 +3902,46 @@ fn extract_rar_to_staging(src_file: &Path, staging_dir: &Path) -> Result<(), App
     match cmd.output() {
         Ok(out) if out.status.success() => Ok(()),
         _ => Err(AppError::Validation(
-            "Could not extract .rar archive on this PC. Please install 7-Zip or extract/re-zip the mod as .zip or .7z.".into(),
+            "Could not extract .rar archive on this PC. Please install 7-Zip or WinRAR, or extract the folder and drop it directly into EzzFrame.".into(),
         )),
     }
+}
+
+fn stage_source_directory(src_dir: &Path, staging_dir: &Path) -> Result<(), AppError> {
+    std::fs::create_dir_all(staging_dir)?;
+    let dir_name = src_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("mod");
+    let target_root = staging_dir.join(dir_name);
+    std::fs::create_dir_all(&target_root)?;
+
+    for entry in WalkDir::new(src_dir).follow_links(false).into_iter() {
+        let entry = entry.map_err(|e| AppError::Validation(format!("Failed reading mod folder: {e}")))?;
+        if entry.path_is_symlink() {
+            return Err(AppError::Validation(
+                "Symlinks inside mod folders are blocked for security.".into(),
+            ));
+        }
+        let rel = match entry.path().strip_prefix(src_dir) {
+            Ok(r) if !r.as_os_str().is_empty() => r,
+            _ => continue,
+        };
+        if is_junk_entry(rel) {
+            continue;
+        }
+        let dest = target_root.join(rel);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&dest)?;
+        } else if entry.file_type().is_file() {
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::copy(entry.path(), &dest)?;
+        }
+    }
+    Ok(())
 }
 
 fn stage_source_file(src_file: &Path, staging_dir: &Path) -> Result<(), AppError> {
@@ -4733,11 +4818,30 @@ fn plan_mod_routing(
                 return Ok(map_all_to(game_root.to_path_buf(), "GTA V (scripts/)"));
             }
 
-            let has_asi = safe_files.iter().any(|f| has_ext(f, "asi"));
+            let is_proxy_dll = |f: &Path| {
+                f.file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|n| {
+                        matches!(
+                            n.to_ascii_lowercase().as_str(),
+                            "version.dll"
+                                | "dinput8.dll"
+                                | "winmm.dll"
+                                | "winhttp.dll"
+                                | "dxgi.dll"
+                                | "d3d11.dll"
+                                | "d3d12.dll"
+                                | "dwmapi.dll"
+                                | "bink2w64.dll"
+                        )
+                    })
+                    .unwrap_or(false)
+            };
+            let has_asi_or_proxy = safe_files.iter().any(|f| has_ext(f, "asi") || is_proxy_dll(f));
             let has_script = safe_files
                 .iter()
-                .any(|f| has_ext(f, "cs") || has_ext(f, "vb") || has_ext(f, "dll"));
-            if !has_asi && has_script {
+                .any(|f| has_ext(f, "cs") || has_ext(f, "vb") || (has_ext(f, "dll") && !is_proxy_dll(f)));
+            if !has_asi_or_proxy && has_script {
                 return Ok(map_all_to(game_root.join("scripts"), "GTA V (scripts/)"));
             }
 
@@ -5697,29 +5801,41 @@ pub fn install_local_mod_for_game(
             game_root.display()
         )));
     }
-    if !src_file.is_file() {
+    if !src_file.is_file() && !src_file.is_dir() {
         return Err(AppError::NotFound(format!(
-            "Mod file not found: {}",
+            "Mod file or folder not found: {}",
             src_file.display()
         )));
     }
 
+    let profile = resolve_game_mod_profile(game);
     let ac = detect_anticheat_for_game(&game.name, game_root, exe_path);
-    if ac.detected {
+    if ac.detected && !profile_allows_offline_mods(profile.kind) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(exe_path) {
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    let profile = resolve_game_mod_profile(game);
     let display_name = clean_display_name(src_file);
     let mod_slug = slugify(&display_name);
     let ts = now_ts_string();
     let mod_id = format!("{mod_slug}-{ts}");
 
     let staging_dir = data_dir.join("tmp").join(format!("mod_stage_{mod_id}"));
-    let stage_res = stage_source_file(src_file, &staging_dir);
+    let stage_res = if src_file.is_dir() {
+        let src_norm = src_file.to_string_lossy().to_ascii_lowercase();
+        let stage_norm = staging_dir.to_string_lossy().to_ascii_lowercase();
+        if stage_norm.starts_with(&src_norm) {
+            Err(AppError::Validation(
+                "Cannot install a parent folder that contains EzzFrame's staging directory.".into(),
+            ))
+        } else {
+            stage_source_directory(src_file, &staging_dir)
+        }
+    } else {
+        stage_source_file(src_file, &staging_dir)
+    };
     if let Err(e) = stage_res {
         let _ = std::fs::remove_dir_all(&staging_dir);
         return Err(e);
@@ -5882,15 +5998,15 @@ pub fn install_prerequisite_for_game(
             game_root.display()
         )));
     }
+    let profile = resolve_game_mod_profile(game);
     let ac = detect_anticheat_for_game(&game.name, game_root, exe_path);
-    if ac.detected {
+    if ac.detected && !profile_allows_offline_mods(profile.kind) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(exe_path) {
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    let profile = resolve_game_mod_profile(game);
     let def = prereqs_for_profile(profile.kind)
         .into_iter()
         .find(|d| d.id == prerequisite_id)
@@ -6074,13 +6190,42 @@ pub fn uninstall_game_mod_entry(
         }
     }
 
-    // 3. Prune empty subfolders created by the mod without touching game_root
+    // 3. Prune empty subfolders created by the mod without touching game_root or shared external bases
     let root_norm = game_root.to_string_lossy().to_ascii_lowercase();
+    let target_path = Path::new(&entry.target_dir);
+    let target_norm = target_path.to_string_lossy().to_ascii_lowercase();
+    let shared_external_names = [
+        "mods",
+        "mod",
+        "local",
+        "data",
+        "documents",
+        "games",
+        "larian studios",
+        "paradox interactive",
+        "electronic arts",
+        "factorio",
+    ];
+    let target_is_mod_subdir = !entry.target_dir.trim().is_empty()
+        && !target_norm.starts_with(&root_norm)
+        && target_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|n| !shared_external_names.contains(&n.to_ascii_lowercase().as_str()))
+            .unwrap_or(false);
+
     for file_str in &entry.installed_files {
         let mut cur = Path::new(file_str).parent().map(Path::to_path_buf);
         while let Some(dir) = cur {
             let dir_norm = dir.to_string_lossy().to_ascii_lowercase();
-            if dir_norm == root_norm || !dir_norm.starts_with(&root_norm) {
+            let allowed = if dir_norm.starts_with(&root_norm) {
+                dir_norm != root_norm
+            } else if !target_norm.is_empty() && dir_norm.starts_with(&target_norm) {
+                dir_norm != target_norm || target_is_mod_subdir
+            } else {
+                false
+            };
+            if !allowed {
                 break;
             }
             match std::fs::remove_dir(&dir) {
@@ -6578,6 +6723,93 @@ mod tests {
         std::fs::write(&fbmod, b"FB").unwrap();
         install_local_mod_for_game(&ds, &fbmod, &data_dir, &[]).unwrap();
         assert!(ds_root.join("FrostyModManager/Mods/ClassicSuit.fbmod").is_file());
+    }
+
+    #[test]
+    fn supports_extracted_folder_drop_offline_anticheat_mods_and_external_uninstall_pruning() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // 1. Dropping an already-extracted mod folder onto Sekiro routes cleanly into mods/parts/
+        let sekiro_root = tmp.path().join("Sekiro");
+        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro.exe", Some("814380"));
+        let extracted_mod_dir = tmp.path().join("edit_Shinobi");
+        std::fs::create_dir_all(extracted_mod_dir.join("parts")).unwrap();
+        std::fs::write(
+            extracted_mod_dir.join("parts/am_m_9000.partsbnd.dcx"),
+            b"EXTRACTED",
+        )
+        .unwrap();
+        let res_dir = install_local_mod_for_game(&sekiro, &extracted_mod_dir, &data_dir, &[]).unwrap();
+        assert_eq!(res_dir.name, "edit Shinobi");
+        assert!(sekiro_root.join("mods/parts/am_m_9000.partsbnd.dcx").is_file());
+
+        // Also dropping a folder named directly `parts` preserves `parts/`
+        let direct_parts = tmp.path().join("parts");
+        std::fs::create_dir_all(&direct_parts).unwrap();
+        std::fs::write(direct_parts.join("am_m_9010.partsbnd.dcx"), b"DIRECT").unwrap();
+        install_local_mod_for_game(&sekiro, &direct_parts, &data_dir, &[]).unwrap();
+        assert!(sekiro_root.join("mods/parts/am_m_9010.partsbnd.dcx").is_file());
+
+        // 2. Elden Ring allows offline mods (Mod Engine 2) while Apex Legends remains blocked
+        let er_root = tmp.path().join("ELDEN RING");
+        let er_game_dir = er_root.join("Game");
+        std::fs::create_dir_all(&er_game_dir).unwrap();
+        let er_exe = er_game_dir.join("eldenring.exe");
+        std::fs::write(&er_exe, b"MZ").unwrap();
+        let er = GameEntry {
+            id: "test-er".into(),
+            name: "ELDEN RING".into(),
+            source: GameSource::Steam,
+            root_dir: er_root.to_string_lossy().to_string(),
+            exe_path: er_exe.to_string_lossy().to_string(),
+            candidate_exes: vec![er_exe.to_string_lossy().to_string()],
+            steam_app_id: Some("1245620".into()),
+            anticheat: AntiCheatStatus::default(),
+        };
+        let er_status = build_game_mod_status(&er, &[]);
+        assert!(er_status.allows_offline_mods);
+        let er_zip = tmp.path().join("CoolArmor.zip");
+        write_zip(&er_zip, &[("parts/bd_m_1000.partsbnd.dcx", b"ER")]);
+        install_local_mod_for_game(&er, &er_zip, &data_dir, &[]).unwrap();
+        assert!(er_game_dir.join("mod/parts/bd_m_1000.partsbnd.dcx").is_file());
+
+        let apex_root = tmp.path().join("Apex Legends");
+        let apex = make_game("Apex Legends", &apex_root, "r5apex.exe", Some("1172470"));
+        assert!(!build_game_mod_status(&apex, &[]).allows_offline_mods);
+        let apex_err = install_local_mod_for_game(&apex, &er_zip, &data_dir, &[]);
+        assert!(matches!(apex_err, Err(AppError::AntiCheatBlocked(_))));
+
+        // 3. External folder uninstall prunes the empty mod subdir while keeping parent Mods/ intact
+        let ext_mods_base = tmp.path().join("ExternalDocs/Paradox/CK3/mod");
+        let ext_mod_dir = ext_mods_base.join("my-cool-mod");
+        let ext_file = ext_mod_dir.join("common/traits.txt");
+        std::fs::create_dir_all(ext_file.parent().unwrap()).unwrap();
+        std::fs::write(&ext_file, b"TRAIT").unwrap();
+        let fake_entry = InstalledGameMod {
+            mod_id: "my-cool-mod-1".into(),
+            game_id: "ck3".into(),
+            name: "My Cool Mod".into(),
+            source_filename: "my-cool-mod.zip".into(),
+            route_label: "Paradox (mod/my-cool-mod/)".into(),
+            target_dir: ext_mod_dir.to_string_lossy().to_string(),
+            installed_at: "1".into(),
+            is_prerequisite: false,
+            prerequisite_id: None,
+            version: None,
+            installed_files: vec![ext_file.to_string_lossy().to_string()],
+            backups: Vec::new(),
+        };
+        uninstall_game_mod_entry(
+            &fake_entry,
+            &tmp.path().join("CK3"),
+            &tmp.path().join("CK3/ck3.exe"),
+            &[],
+        )
+        .unwrap();
+        assert!(!ext_file.exists());
+        assert!(!ext_mod_dir.exists());
+        assert!(ext_mods_base.is_dir());
     }
 
     #[test]

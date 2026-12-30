@@ -452,6 +452,7 @@ export interface GameModStatus {
   onlineWarningEn?: string | null;
   guideNoteAr: string;
   guideNoteEn: string;
+  allowsOfflineMods?: boolean;
   prerequisites: ModPrerequisiteStatus[];
   installedMods: InstalledGameMod[];
 }
@@ -467,6 +468,7 @@ export interface ModCatalogGame {
   onlineWarningEn?: string | null;
   guideNoteAr: string;
   guideNoteEn: string;
+  allowsOfflineMods?: boolean;
   prerequisites: ModPrerequisiteStatus[];
 }
 
