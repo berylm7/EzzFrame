@@ -228,15 +228,19 @@ export interface Dictionary {
   toastArabicInstalled: string;
   toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
-  rtx40MfgCardTitle: string;
-  rtx40MfgCardDesc: string;
+  rtx40MfgTitle: string;
+  rtx40MfgSubtitle: string;
+  rtx40StepsHeading: string;
+  rtx40Step1Title: string;
+  rtx40Step1Desc: string;
+  rtx40Step2Title: string;
+  rtx40Step2Desc: string;
+  rtx40CompatToggle: string;
+  rtx40CompatDesc: string;
   rtx40MfgProxyLabel: string;
-  rtx40MfgInstallAction: string;
-  rtx40MfgSwitchProxyAction: string;
-  rtx40MfgInstalling: string;
-  rtx40MfgUninstallAction: string;
-  rtx40MfgBackspaceHint: string;
-  rtx40MfgCredit: string;
+  rtx40SummaryStatus: string;
+  rtx40SummaryHotkey: string;
+  rtx40SummaryVersion: string;
   toastMfgUnlockerInstalled: string;
   toastMfgUnlockerUninstalled: string;
   rtx50MfgCardTitle: string;
@@ -537,27 +541,30 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "تم تثبيت التعريب بنجاح",
     toastArabicInstallerLaunched: "تم فتح مثبّت التعريب",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
-    rtx40MfgCardTitle: "فتح 3X / 4X / 6X لكروت RTX 4000 (MFG Unlocker)",
-    rtx40MfgCardDesc:
-      "محرك MFG Unlocker المخصّص لكروت RTX 4000 — يفتح مضاعفات 3X و 4X حتى 6X و Dynamic MFG مع إصلاح توزيع الإطارات (ملف DLL واحد، ويزيل أي محرك سابق تلقائياً لمنع التعارض).",
-    rtx40MfgProxyLabel: "ملف التوجيه (Proxy DLL)",
-    rtx40MfgInstallAction: "تفعيل MFG Unlocker (3X / 4X / 6X)",
-    rtx40MfgSwitchProxyAction: "تطبيق ملف التوجيه المختار",
-    rtx40MfgInstalling: "جاري التحميل والتحقق من SHA-256 والتفعيل...",
-    rtx40MfgUninstallAction: "إلغاء MFG Unlocker",
-    rtx40MfgBackspaceHint:
-      "شغّل اللعبة وفعّل Frame Generation، ثم اضغط Backspace لفتح قائمة 3X / 4X / 6X داخل اللعبة.",
-    rtx40MfgCredit:
-      "محرك dashdogy/MFG-Unlocker مفتوح المصدر — إذا لم تعمل اللعبة جرب تغيير ملف التوجيه إلى winmm.dll أو dxgi.dll.",
-    toastMfgUnlockerInstalled:
-      "تم تفعيل MFG Unlocker بنجاح — اضغط Backspace داخل اللعبة لفتح القائمة",
-    toastMfgUnlockerUninstalled:
-      "تم إلغاء MFG Unlocker واستعادة ملفات اللعبة الأصلية",
-    rtx50MfgCardTitle: "تفعيل Multi-Frame Gen الرسمي (تعريف NVIDIA — RTX 5000)",
+    rtx40MfgTitle: "مضاعفة الإطارات لكروت RTX 4000",
+    rtx40MfgSubtitle:
+      "يفتح خيارات 3X و 4X حتى 6X في ألعاب DLSS Frame Generation بدل الاقتصار على 2X",
+    rtx40StepsHeading: "طريقة الاستخدام",
+    rtx40Step1Title: "فعّل الإضافة من الزر الجانبي",
+    rtx40Step1Desc:
+      "يُضاف ملف واحد إلى مجلد اللعبة ويمكن إزالته في أي وقت دون تعديل ملفات اللعبة الأصلية",
+    rtx40Step2Title: "شغّل اللعبة وفعّل Frame Generation",
+    rtx40Step2Desc:
+      "من إعدادات الرسوميات داخل اللعبة، حتى لو أظهرت اللعبة خيار 2X فقط",
+    rtx40CompatToggle: "في حال لم تفتح قائمة Backspace داخل اللعبة",
+    rtx40CompatDesc:
+      "بعض الألعاب لا تحمّل version.dll تلقائياً. جرّب winmm.dll أو dxgi.dll ثم احفظ التغيير",
+    rtx40MfgProxyLabel: "ملف التحميل",
+    rtx40SummaryStatus: "الحالة",
+    rtx40SummaryHotkey: "قائمة التحكم",
+    rtx40SummaryVersion: "الإصدار",
+    toastMfgUnlockerInstalled: "تم التفعيل — اضغط Backspace داخل اللعبة لفتح القائمة",
+    toastMfgUnlockerUninstalled: "تم إلغاء التفعيل واستعادة ملفات اللعبة",
+    rtx50MfgCardTitle: "مضاعفة الإطارات عبر تعريف NVIDIA",
     rtx50MfgCardDesc:
-      "يفرض 2X أو 3X أو 4X مباشرة من تعريف NVIDIA بالهاردوير وبأداء أصلي 100% بدون حقن أي ملف DLL.",
+      "يفرض 2X أو 3X أو 4X مباشرة من التعريف بالهاردوير دون إضافة أي ملفات لمجلد اللعبة",
     rtx50MfgProxyHint:
-      "محرك dlssg_for_sm86 بالأسفل اختياري على RTX 5000 (يفيد فقط لفتح 5X / 6X أو XeSS-FG).",
+      "الإعدادات بالأسفل اختيارية على RTX 5000 وتُستخدم فقط لفتح 5X أو 6X",
     rtx50MfgDefault: "افتراضي اللعبة",
     toastMfgDriverSaved: "تم تطبيق مضاعف الإطارات الرسمي في تعريف NVIDIA",
     spoofArchModeLabel: "تزييف معمارية الكرت للعبة",
@@ -846,27 +853,30 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "Arabic patch installed",
     toastArabicInstallerLaunched: "Arabic installer opened",
     toastArabicRemoved: "Arabic patch removed and original files restored",
-    rtx40MfgCardTitle: "Unlock 3X / 4X / 6X on RTX 4000 (MFG Unlocker)",
-    rtx40MfgCardDesc:
-      "Dedicated Universal MFG Unlocker engine for RTX 4000 GPUs — unlocks 3X, 4X up to 6X and Dynamic MFG with Ada frame-pacing fixes (single DLL, automatically removes any conflicting mod first).",
-    rtx40MfgProxyLabel: "Proxy DLL filename",
-    rtx40MfgInstallAction: "Enable MFG Unlocker (3X / 4X / 6X)",
-    rtx40MfgSwitchProxyAction: "Apply selected proxy DLL",
-    rtx40MfgInstalling: "Downloading, verifying SHA-256 & enabling...",
-    rtx40MfgUninstallAction: "Disable MFG Unlocker",
-    rtx40MfgBackspaceHint:
-      "Launch the game, enable Frame Generation, then press Backspace to open the 3X / 4X / 6X menu in-game.",
-    rtx40MfgCredit:
-      "Powered by open-source dashdogy/MFG-Unlocker — switch proxy DLL (e.g. winmm.dll or dxgi.dll) if a title doesn't load version.dll.",
-    toastMfgUnlockerInstalled:
-      "MFG Unlocker enabled — press Backspace in-game to open the menu",
-    toastMfgUnlockerUninstalled:
-      "MFG Unlocker removed and original game files restored",
-    rtx50MfgCardTitle: "Native Multi-Frame Gen Override (NVIDIA Driver — RTX 5000)",
+    rtx40MfgTitle: "Multi-Frame Generation for RTX 4000",
+    rtx40MfgSubtitle:
+      "Enables 3X, 4X up to 6X multipliers in DLSS Frame Generation games instead of capping at 2X",
+    rtx40StepsHeading: "How to use",
+    rtx40Step1Title: "Enable it from the side panel",
+    rtx40Step1Desc:
+      "Adds a single file beside the game executable and restores everything cleanly on disable",
+    rtx40Step2Title: "Launch the game and enable Frame Generation",
+    rtx40Step2Desc:
+      "Turn it on in the game's graphics settings, even if the menu only shows 2X",
+    rtx40CompatToggle: "If the Backspace menu doesn't open in-game",
+    rtx40CompatDesc:
+      "Some games do not load version.dll automatically. Switch to winmm.dll or dxgi.dll and save",
+    rtx40MfgProxyLabel: "Loader DLL",
+    rtx40SummaryStatus: "Status",
+    rtx40SummaryHotkey: "In-game menu",
+    rtx40SummaryVersion: "Version",
+    toastMfgUnlockerInstalled: "Enabled — press Backspace in-game to open the menu",
+    toastMfgUnlockerUninstalled: "Removed and original game files restored",
+    rtx50MfgCardTitle: "NVIDIA Driver Multi-Frame Gen",
     rtx50MfgCardDesc:
-      "Forces 2X, 3X, or 4X directly in your NVIDIA driver with native hardware performance and zero DLL injection.",
+      "Sets 2X, 3X, or 4X directly in the NVIDIA driver without placing files in the game folder",
     rtx50MfgProxyHint:
-      "The dlssg_for_sm86 proxy below is optional on RTX 5000 (only needed for 5X / 6X or XeSS-FG).",
+      "The settings below are optional on RTX 5000 and only needed for 5X or 6X",
     rtx50MfgDefault: "Game default",
     toastMfgDriverSaved: "Native NVIDIA driver Multi-Frame Gen override saved",
     spoofArchModeLabel: "Spoof GPU architecture to game",

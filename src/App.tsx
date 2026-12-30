@@ -8,6 +8,7 @@ import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
 import { OptiScalerTab } from "./components/OptiScalerTab";
+import { Rtx40MfgTab } from "./components/Rtx40MfgTab";
 import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
 import { dict, type Lang } from "./i18n";
@@ -1245,6 +1246,21 @@ export default function App() {
                       void handleChangeDlssPreset(preset)
                     }
                   />
+                ) : boot.system.gpuTier === "rtx40Ada" ? (
+                  <Rtx40MfgTab
+                    t={t}
+                    lang={lang}
+                    status={mfgStatuses[selectedGame.id] ?? null}
+                    selectedProxy={mfgProxy}
+                    busy={busyAction}
+                    onChangeProxy={setMfgProxy}
+                    onInstall={() => void handleInstallMfgUnlocker()}
+                    onUninstall={() => void handleUninstallMfgUnlocker()}
+                    onLaunchGame={() => api.launchGame(selectedAnalysis.exePath)}
+                    onOpenFolder={() =>
+                      api.openFolder(selectedAnalysis.exeDir)
+                    }
+                  />
                 ) : (
                   /* Asymmetric 2-Column Frame Gen Workspace */
                   <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-8 items-start">
@@ -1307,12 +1323,12 @@ export default function App() {
 
                       {/* RTX 5000 Native Driver Multi-Frame Gen Override */}
                       {boot.system.gpuTier === "rtx50Blackwell" && (
-                        <section className="p-4 rounded-xl bg-[#1a1a1c] border border-[#76b900]/35 space-y-3">
+                        <section className="p-5 rounded-xl bg-[#1a1a1c] border border-white/[0.08] space-y-4">
                           <div className="space-y-1">
-                            <div className="text-[14px] font-semibold text-[#ededed]">
+                            <div className="text-[15px] font-medium text-[#ededed]">
                               {t.rtx50MfgCardTitle}
                             </div>
-                            <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                            <p className="text-[14px] text-[#a1a1a6] leading-[1.7]">
                               {t.rtx50MfgCardDesc}
                             </p>
                           </div>
@@ -1348,112 +1364,11 @@ export default function App() {
                               );
                             })}
                           </div>
-                          <p className="text-[12px] text-[#7e7e85]">
+                          <p className="text-[13px] text-[#7e7e85] leading-[1.6]">
                             {t.rtx50MfgProxyHint}
                           </p>
                         </section>
                       )}
-
-                      {/* RTX 4000 Dedicated Universal MFG Unlocker (3X / 4X / 6X) */}
-                      {boot.system.gpuTier === "rtx40Ada" && (() => {
-                        const mfgSt = mfgStatuses[selectedGame.id];
-                        const isMfgInstalled = Boolean(mfgSt?.installed);
-                        const proxyOptions = mfgSt?.availableProxies?.length
-                          ? mfgSt.availableProxies
-                          : [
-                              "version.dll",
-                              "winmm.dll",
-                              "dinput8.dll",
-                              "winhttp.dll",
-                              "dxgi.dll",
-                              "d3d12.dll",
-                            ];
-                        const proxyChanged =
-                          isMfgInstalled &&
-                          mfgSt?.activeProxy &&
-                          mfgSt.activeProxy !== mfgProxy;
-                        return (
-                          <section className="p-5 rounded-xl bg-[#1a1a1c] border border-[#76b900]/40 space-y-4">
-                            <div className="flex items-start justify-between gap-3 flex-wrap">
-                              <div className="space-y-1">
-                                <div className="text-[15px] font-semibold text-[#ededed]">
-                                  {t.rtx40MfgCardTitle}
-                                </div>
-                                <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
-                                  {t.rtx40MfgCardDesc}
-                                </p>
-                              </div>
-                              {isMfgInstalled && (
-                                <span className="px-2.5 py-1 rounded-lg bg-[#4cc38a]/15 border border-[#4cc38a]/35 text-[12px] font-medium text-[#8ce0b7] shrink-0">
-                                  <bdi dir="ltr" className="font-mono-data">
-                                    v{mfgSt?.installedVersion ?? "1.8"} ·{" "}
-                                    {mfgSt?.activeProxy}
-                                  </bdi>
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-end gap-3 flex-wrap">
-                              <div className="space-y-1.5 min-w-[180px]">
-                                <label className="block text-[12px] text-[#a1a1a6]">
-                                  {t.rtx40MfgProxyLabel}
-                                </label>
-                                <select
-                                  value={mfgProxy}
-                                  disabled={busyAction !== null}
-                                  onChange={(e) => setMfgProxy(e.target.value)}
-                                  className="w-full h-10 px-3 rounded-lg bg-[#141415] border border-white/[0.1] font-mono-data text-[13px] text-[#ededed]"
-                                >
-                                  {proxyOptions.map((p) => (
-                                    <option key={p} value={p}>
-                                      {p}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={busyAction !== null}
-                                onClick={() => void handleInstallMfgUnlocker()}
-                                className="h-10 px-4 rounded-xl bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] font-semibold text-[14px] transition-colors cursor-pointer"
-                              >
-                                {busyAction === "mfgInstall"
-                                  ? t.rtx40MfgInstalling
-                                  : proxyChanged
-                                    ? t.rtx40MfgSwitchProxyAction
-                                    : isMfgInstalled
-                                      ? t.applyConfigAction
-                                      : t.rtx40MfgInstallAction}
-                              </button>
-
-                              {isMfgInstalled && (
-                                <button
-                                  type="button"
-                                  disabled={busyAction !== null}
-                                  onClick={() =>
-                                    void handleUninstallMfgUnlocker()
-                                  }
-                                  className="h-10 px-4 rounded-xl bg-transparent hover:bg-[#e5484d]/12 border border-[#e5484d]/35 text-[14px] font-medium text-[#f29ca0] transition-colors cursor-pointer"
-                                >
-                                  {busyAction === "mfgUninstall"
-                                    ? t.uninstalling
-                                    : t.rtx40MfgUninstallAction}
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="pt-2 border-t border-white/[0.06] space-y-1 text-[12px]">
-                              <p className="text-[#ededed]">
-                                {t.rtx40MfgBackspaceHint}
-                              </p>
-                              <p className="text-[#7e7e85]">
-                                {t.rtx40MfgCredit}
-                              </p>
-                            </div>
-                          </section>
-                        );
-                      })()}
 
                       {/* Flat Hairline Radio List for Mode (breaks AI 3-equal-card template) */}
                       <section className="space-y-3">
