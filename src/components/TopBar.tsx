@@ -30,6 +30,7 @@ export function TopBar({
     system.gpuFamily === "amdRdna1" ||
     system.gpuFamily === "amdOther" ||
     system.gpuFamily === "intelArc" ||
+    system.gpuFamily === "nvidiaGtx16" ||
     system.gpuFamily === "nvidiaGtx";
   const allReady = isRtx
     ? system.driverMeetsFloor && system.hags === "enabled"

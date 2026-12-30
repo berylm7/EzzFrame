@@ -1910,7 +1910,6 @@ export default function App() {
                     : ([
                         ["optiscaler", t.tabOptiScaler],
                         ["swapper", t.tabDlssSwapper],
-                        ["frameGen", t.tabFrameGen],
                       ] as const)
                   ).map(([tabKey, tabLabel]) => (
                     <button

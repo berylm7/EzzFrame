@@ -253,7 +253,7 @@ pub fn default_config_for_gpu(family: GpuFamily, proxy_name: String) -> OptiScal
             watermark: false,
             proxy_name,
         },
-        GpuFamily::AmdRdna1 | GpuFamily::AmdOther | GpuFamily::IntelArc => OptiScalerConfig {
+        GpuFamily::IntelArc => OptiScalerConfig {
             upscaler: "fsr4".into(),
             fsr4_int8_mode: "forceLite".into(),
             frame_gen: "fsrfg".into(),
@@ -261,7 +261,21 @@ pub fn default_config_for_gpu(family: GpuFamily, proxy_name: String) -> OptiScal
             watermark: false,
             proxy_name,
         },
-        GpuFamily::NvidiaGtx | GpuFamily::NvidiaRtx | GpuFamily::Unknown => OptiScalerConfig {
+        // GTX 16xx (Turing), GTX 10xx/9xx (Pascal/Maxwell), RX 5000 (RDNA 1), and Polaris/APUs:
+        // Default to fast, crash-free FSR 3.1 + FSR-FG with DXGI spoofing enabled so games expose
+        // DLSS inputs that OptiScaler translates into FSR 3.1 / XeSS / FSR-FG.
+        GpuFamily::NvidiaGtx16
+        | GpuFamily::NvidiaGtx
+        | GpuFamily::AmdRdna1
+        | GpuFamily::AmdOther => OptiScalerConfig {
+            upscaler: "fsr31".into(),
+            fsr4_int8_mode: "forceLite".into(),
+            frame_gen: "fsrfg".into(),
+            spoof_dxgi: true,
+            watermark: false,
+            proxy_name,
+        },
+        GpuFamily::NvidiaRtx | GpuFamily::Unknown => OptiScalerConfig {
             upscaler: "fsr4".into(),
             fsr4_int8_mode: "forceLite".into(),
             frame_gen: "fsrfg".into(),
@@ -709,16 +723,28 @@ mod tests {
     }
 
     #[test]
-    fn picks_gpu_smart_defaults_for_rx6000_rx5000_and_rtx() {
+    fn picks_gpu_smart_defaults_for_rx6000_rx5000_gtx_and_rtx() {
         let rx6000 = default_config_for_gpu(GpuFamily::AmdRdna2, "dxgi.dll".into());
         assert_eq!(rx6000.upscaler, "fsr4");
         assert_eq!(rx6000.fsr4_int8_mode, "auto");
         assert!(rx6000.spoof_dxgi);
 
         let rx5000 = default_config_for_gpu(GpuFamily::AmdRdna1, "dxgi.dll".into());
-        assert_eq!(rx5000.upscaler, "fsr4");
+        assert_eq!(rx5000.upscaler, "fsr31");
         assert_eq!(rx5000.fsr4_int8_mode, "forceLite");
+        assert_eq!(rx5000.frame_gen, "fsrfg");
         assert!(rx5000.spoof_dxgi);
+
+        let gtx16 = default_config_for_gpu(GpuFamily::NvidiaGtx16, "dxgi.dll".into());
+        assert_eq!(gtx16.upscaler, "fsr31");
+        assert_eq!(gtx16.fsr4_int8_mode, "forceLite");
+        assert_eq!(gtx16.frame_gen, "fsrfg");
+        assert!(gtx16.spoof_dxgi);
+
+        let gtx10 = default_config_for_gpu(GpuFamily::NvidiaGtx, "dxgi.dll".into());
+        assert_eq!(gtx10.upscaler, "fsr31");
+        assert_eq!(gtx10.frame_gen, "fsrfg");
+        assert!(gtx10.spoof_dxgi);
 
         let rtx = default_config_for_gpu(GpuFamily::NvidiaRtx, "dxgi.dll".into());
         assert!(!rtx.spoof_dxgi);

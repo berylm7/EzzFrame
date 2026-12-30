@@ -8,6 +8,7 @@ export type HagsStatus = "enabled" | "disabled" | "unknown";
 
 export type GpuFamily =
   | "nvidiaRtx"
+  | "nvidiaGtx16"
   | "nvidiaGtx"
   | "amdRdna4"
   | "amdRdna3"

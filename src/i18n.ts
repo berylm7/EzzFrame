@@ -188,8 +188,15 @@ export interface Dictionary {
   optiCredit: string;
   optiGpuNoteRdna4: string;
   optiGpuNoteRdna23: string;
+  optiGpuNoteRdna1: string;
+  optiGpuNoteGtx16: string;
+  optiGpuNoteGtxLegacy: string;
   optiGpuNoteLegacy: string;
   optiGpuNoteRtx: string;
+  optiFsr31RecTitle: string;
+  optiFsr4ExperimentalTitle: string;
+  optiGtxGuideTitle: string;
+  optiGtxGuideSteps: string;
   toastOptiInstalled: string;
   toastOptiUninstalled: string;
   arabicPageTitle: string;
@@ -583,16 +590,29 @@ export const dict: Record<Lang, Dictionary> = {
     optiFgFsr: "FSR-FG (يعمل في أغلب الألعاب)",
     optiFgNukem: "Nukem FSR3 (عبر DLSS-FG)",
     optiFgOff: "إيقاف",
-    optiSpoofLabel: "تفعيل محاكاة NVIDIA DXGI (Fakenvapi) لفتح خيارات DLSS على كروت AMD / Intel",
+    optiSpoofLabel:
+      "تفعيل محاكاة NVIDIA DXGI (Fakenvapi) لفتح خيارات DLSS على كروت GTX / AMD / Intel",
     optiWatermarkLabel: "إظهار علامة التحقق داخل اللعبة (تؤكد عمل FSR4-i8 / FSR4L-i8)",
     optiProxyLabel: "ملف التوجيه (Proxy DLL)",
-    optiInstallAction: "تفعيل FSR 4 / OptiScaler",
+    optiInstallAction: "تفعيل FSR / OptiScaler",
     optiInstalling: "جاري التحميل والتفعيل...",
     optiCredit: "يعمل بمحرك OptiScaler المجاني مفتوح المصدر — اضغط Insert داخل اللعبة لفتح القائمة",
     optiGpuNoteRdna4: "كرت RX 9000 يدعم FSR 4.1.2 (FP8) وتوليد الإطارات FSR-FG 4.0.2 بشكل أصلي.",
     optiGpuNoteRdna23: "كرتك يدعم FSR 4.1.2 (INT8) رسمياً عبر FFX 2.4 مع توليد الإطارات FSR-FG.",
-    optiGpuNoteLegacy: "تم ضبط FSR 4 Lite (INT8) تلقائياً لكرتك — ويمكنك التبديل إلى FSR 3.1 لأعلى أداء.",
+    optiGpuNoteRdna1:
+      "تم ضبط كرت RX 5000 تلقائياً على FSR 3.1 + توليد الإطارات FSR-FG مع محاكاة DXGI — ويمكنك أيضاً تجربة Intel XeSS أو FSR 4 Lite.",
+    optiGpuNoteGtx16:
+      "تم ضبط كرت GTX 16 تلقائياً على FSR 3.1 + توليد الإطارات FSR-FG وتفعيل محاكاة DXGI لفتح خيارات DLSS داخل الألعاب — ويمكنك أيضاً تجربة Intel XeSS أو FSR 4 Lite.",
+    optiGpuNoteGtxLegacy:
+      "تم ضبط كرت GTX تلقائياً على FSR 3.1 + توليد الإطارات FSR-FG وتفعيل محاكاة DXGI لفتح خيارات DLSS داخل الألعاب بثبات وأعلى أداء (لا يُنصح بـ FSR 4 على GTX 1000/900).",
+    optiGpuNoteLegacy:
+      "تم ضبط FSR 3.1 + توليد الإطارات FSR-FG تلقائياً لكرتك لأفضل أداء وثبات.",
     optiGpuNoteRtx: "يتيح تجربة AMD FSR 4.1.2 وXeSS وتوليد إطارات FSR-FG كبديل داخل هذه اللعبة.",
+    optiFsr31RecTitle: "AMD FSR 3.1 (موصى به لكرتك)",
+    optiFsr4ExperimentalTitle: "AMD FSR 4.1.2 (تجريبي — أثقل على الفريمات)",
+    optiGtxGuideTitle: "طريقة التشغيل داخل اللعبة",
+    optiGtxGuideSteps:
+      "فعّل التعديل من هنا، ثم افتح إعدادات الرسوميات داخل اللعبة واختر DLSS أو FSR (سيتم تحويلها تلقائياً إلى FSR 3.1 وتوليد إطارات). اضغط Insert داخل اللعبة للتحكم في الإعدادات.",
     toastOptiInstalled: "تم تفعيل FSR 4 / OptiScaler بنجاح (اضغط Insert داخل اللعبة للقائمة)",
     toastOptiUninstalled: "تم إلغاء OptiScaler واستعادة الملفات الأصلية",
     arabicPageTitle: "تعريب الألعاب",
@@ -1008,16 +1028,29 @@ export const dict: Record<Lang, Dictionary> = {
     optiFgFsr: "FSR-FG (Universal)",
     optiFgNukem: "Nukem FSR3 (via DLSS-FG)",
     optiFgOff: "Off",
-    optiSpoofLabel: "Enable NVIDIA DXGI spoofing (Fakenvapi) to unlock DLSS inputs on AMD / Intel",
+    optiSpoofLabel:
+      "Enable NVIDIA DXGI spoofing (Fakenvapi) to unlock DLSS inputs on GTX / AMD / Intel",
     optiWatermarkLabel: "Show live FSR 4 verification watermark in-game",
     optiProxyLabel: "Proxy DLL filename",
-    optiInstallAction: "Enable FSR 4 / OptiScaler",
+    optiInstallAction: "Enable FSR / OptiScaler",
     optiInstalling: "Downloading & enabling...",
     optiCredit: "Powered by free open-source OptiScaler — press Insert in-game to open overlay",
     optiGpuNoteRdna4: "Your RX 9000 GPU supports native FSR 4.1.2 (FP8) and FSR-FG 4.0.2.",
     optiGpuNoteRdna23: "Your Radeon GPU supports official FSR 4.1.2 (INT8) via FFX 2.4 + FSR-FG.",
-    optiGpuNoteLegacy: "Auto-configured with FSR 4 Lite (INT8) for your GPU — switch to FSR 3.1 if needed for FPS.",
+    optiGpuNoteRdna1:
+      "Auto-configured for RX 5000 with FSR 3.1 + FSR-FG and DXGI spoofing — you can also try Intel XeSS or FSR 4 Lite.",
+    optiGpuNoteGtx16:
+      "Auto-configured for GTX 16 with FSR 3.1 + FSR-FG and DXGI spoofing to unlock DLSS inputs in games — Intel XeSS and FSR 4 Lite are also available.",
+    optiGpuNoteGtxLegacy:
+      "Auto-configured for GTX with fast, stable FSR 3.1 + FSR-FG and DXGI spoofing to unlock DLSS inputs in games (FSR 4 INT8 is not recommended on GTX 1000/900).",
+    optiGpuNoteLegacy:
+      "Auto-configured with FSR 3.1 + FSR-FG for best stability and FPS on your GPU.",
     optiGpuNoteRtx: "Optional AMD FSR 4.1.2 / XeSS + FSR-FG engine for this game.",
+    optiFsr31RecTitle: "AMD FSR 3.1 (Recommended for your GPU)",
+    optiFsr4ExperimentalTitle: "AMD FSR 4.1.2 (Experimental — heavier)",
+    optiGtxGuideTitle: "How to use in-game",
+    optiGtxGuideSteps:
+      "Click Enable here, then open the game's graphics settings and select DLSS or FSR (automatically translated to FSR 3.1 + Frame Gen). Press Insert in-game to tune settings.",
     toastOptiInstalled: "FSR 4 / OptiScaler enabled (press Insert in-game for overlay)",
     toastOptiUninstalled: "OptiScaler removed and original files restored",
     arabicPageTitle: "Arabic Translations",

@@ -53,6 +53,7 @@ pub enum HagsStatus {
 #[serde(rename_all = "camelCase")]
 pub enum GpuFamily {
     NvidiaRtx,
+    NvidiaGtx16,
     NvidiaGtx,
     AmdRdna4,
     AmdRdna3,

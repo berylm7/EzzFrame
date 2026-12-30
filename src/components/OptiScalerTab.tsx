@@ -28,14 +28,38 @@ export function OptiScalerTab({
   onUninstall,
   onOpenFolder,
 }: OptiScalerTabProps) {
+  const isLegacyOrGtx =
+    gpuFamily === "nvidiaGtx16" ||
+    gpuFamily === "nvidiaGtx" ||
+    gpuFamily === "amdRdna1" ||
+    gpuFamily === "amdOther";
+
   const gpuNote =
     gpuFamily === "amdRdna4"
       ? t.optiGpuNoteRdna4
       : gpuFamily === "amdRdna3" || gpuFamily === "amdRdna2"
         ? t.optiGpuNoteRdna23
-        : gpuFamily === "nvidiaRtx"
-          ? t.optiGpuNoteRtx
-          : t.optiGpuNoteLegacy;
+        : gpuFamily === "amdRdna1"
+          ? t.optiGpuNoteRdna1
+          : gpuFamily === "nvidiaGtx16"
+            ? t.optiGpuNoteGtx16
+            : gpuFamily === "nvidiaGtx"
+              ? t.optiGpuNoteGtxLegacy
+              : gpuFamily === "nvidiaRtx"
+                ? t.optiGpuNoteRtx
+                : t.optiGpuNoteLegacy;
+
+  const upscalerOptions = isLegacyOrGtx
+    ? ([
+        ["fsr31", t.optiFsr31RecTitle, t.optiFsr31Desc],
+        ["xess", t.optiXessTitle, t.optiXessDesc],
+        ["fsr4", t.optiFsr4ExperimentalTitle, t.optiFsr4Desc],
+      ] as const)
+    : ([
+        ["fsr4", t.optiFsr4Title, t.optiFsr4Desc],
+        ["fsr31", t.optiFsr31Title, t.optiFsr31Desc],
+        ["xess", t.optiXessTitle, t.optiXessDesc],
+      ] as const);
 
   const isInstalled = Boolean(status?.installed);
   const proxies = status?.availableProxies ?? [
@@ -50,10 +74,20 @@ export function OptiScalerTab({
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-8 items-start">
       {/* Main Configuration Column */}
       <div className="space-y-7 min-w-0">
-        {/* GPU-specific compatibility note */}
-        <p className="text-[14px] text-[#a1a1a6] leading-[1.7] pb-4 border-b border-white/[0.08]">
-          {gpuNote}
-        </p>
+        {/* GPU-specific compatibility note & quick usage guide */}
+        <div className="space-y-3 pb-4 border-b border-white/[0.08]">
+          <p className="text-[14px] text-[#a1a1a6] leading-[1.7]">{gpuNote}</p>
+          {isLegacyOrGtx && (
+            <div className="rounded-lg bg-[#1a1a1c] border border-white/[0.08] px-4 py-3 space-y-1">
+              <div className="text-[13px] font-medium text-[#ededed]">
+                {t.optiGtxGuideTitle}
+              </div>
+              <p className="text-[13px] text-[#a1a1a6] leading-[1.65]">
+                {t.optiGtxGuideSteps}
+              </p>
+            </div>
+          )}
+        </div>
 
         {/* Upscaler radio list (flat hairline rows) */}
         <section className="space-y-3">
@@ -61,13 +95,7 @@ export function OptiScalerTab({
             {t.optiUpscalerTitle}
           </h2>
           <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-            {(
-              [
-                ["fsr4", t.optiFsr4Title, t.optiFsr4Desc],
-                ["fsr31", t.optiFsr31Title, t.optiFsr31Desc],
-                ["xess", t.optiXessTitle, t.optiXessDesc],
-              ] as const
-            ).map(([key, title, desc]) => {
+            {upscalerOptions.map(([key, title, desc]) => {
               const selected = config.upscaler === key;
               return (
                 <button

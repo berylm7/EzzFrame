@@ -56,7 +56,10 @@ pub fn classify_gpu_family(name: &str) -> GpuFamily {
         if up.contains("RTX") {
             return GpuFamily::NvidiaRtx;
         }
-        if up.contains("GTX") {
+        if up.contains("GTX 16") || up.contains("GTX16") {
+            return GpuFamily::NvidiaGtx16;
+        }
+        if up.contains("GTX") || up.contains("GEFORCE") {
             return GpuFamily::NvidiaGtx;
         }
     }
@@ -70,7 +73,13 @@ pub fn classify_gpu_family(name: &str) -> GpuFamily {
         if up.contains("RX 6") || up.contains("W6") {
             return GpuFamily::AmdRdna2;
         }
-        if up.contains("RX 5") {
+        if up.contains("RX 5300")
+            || up.contains("RX 5500")
+            || up.contains("RX 5600")
+            || up.contains("RX 5700")
+            || up.contains("W5500")
+            || up.contains("W5700")
+        {
             return GpuFamily::AmdRdna1;
         }
         return GpuFamily::AmdOther;
@@ -118,7 +127,10 @@ pub fn probe_system_readiness() -> SystemReadiness {
                 let raw_ver: Option<String> = sub.get_value("DriverVersion").ok();
                 let tier = classify_gpu(&desc);
                 let family = classify_gpu_family(&desc);
-                let parsed_ver = if matches!(family, GpuFamily::NvidiaRtx | GpuFamily::NvidiaGtx) {
+                let parsed_ver = if matches!(
+                    family,
+                    GpuFamily::NvidiaRtx | GpuFamily::NvidiaGtx16 | GpuFamily::NvidiaGtx
+                ) {
                     raw_ver.as_deref().and_then(parse_wddm_nvidia_driver)
                 } else {
                     None
@@ -133,6 +145,7 @@ pub fn probe_system_readiness() -> SystemReadiness {
                     (GpuFamily::AmdRdna2, _) => 5,
                     (GpuFamily::AmdRdna1, _) => 4,
                     (GpuFamily::IntelArc, _) => 4,
+                    (GpuFamily::NvidiaGtx16, _) => 4,
                     (GpuFamily::NvidiaGtx, _) => 3,
                     (GpuFamily::AmdOther, _) => 2,
                     _ => 1,
@@ -214,9 +227,15 @@ mod tests {
         assert_eq!(classify_gpu_family("AMD Radeon RX 7800 XT"), GpuFamily::AmdRdna3);
         assert_eq!(classify_gpu_family("AMD Radeon RX 6700 XT"), GpuFamily::AmdRdna2);
         assert_eq!(classify_gpu_family("AMD Radeon RX 5700 XT"), GpuFamily::AmdRdna1);
+        assert_eq!(classify_gpu_family("AMD Radeon RX 5600 XT"), GpuFamily::AmdRdna1);
+        assert_eq!(classify_gpu_family("Radeon RX 580 Series"), GpuFamily::AmdOther);
+        assert_eq!(classify_gpu_family("Radeon RX 570 Series"), GpuFamily::AmdOther);
         assert_eq!(classify_gpu_family("AMD Radeon(TM) Graphics"), GpuFamily::AmdOther);
         assert_eq!(classify_gpu_family("Intel(R) Arc(TM) B580 Graphics"), GpuFamily::IntelArc);
-        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1660 Super"), GpuFamily::NvidiaGtx);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1660 Super"), GpuFamily::NvidiaGtx16);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1650"), GpuFamily::NvidiaGtx16);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1080 Ti"), GpuFamily::NvidiaGtx);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1060 6GB"), GpuFamily::NvidiaGtx);
         assert_eq!(classify_gpu_family("NVIDIA GeForce RTX 3070 Ti"), GpuFamily::NvidiaRtx);
     }
 
