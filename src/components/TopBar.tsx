@@ -20,8 +20,18 @@ export function TopBar({
   onOpenSupport,
   onToggleLang,
 }: TopBarProps) {
-  const gpuOk = system.gpuTier !== "unsupported";
-  const allReady = gpuOk && system.driverMeetsFloor && system.hags === "enabled";
+  const isRtx = system.gpuFamily === "nvidiaRtx";
+  const isKnownNonRtx =
+    system.gpuFamily === "amdRdna4" ||
+    system.gpuFamily === "amdRdna3" ||
+    system.gpuFamily === "amdRdna2" ||
+    system.gpuFamily === "amdRdna1" ||
+    system.gpuFamily === "amdOther" ||
+    system.gpuFamily === "intelArc" ||
+    system.gpuFamily === "nvidiaGtx";
+  const allReady = isRtx
+    ? system.driverMeetsFloor && system.hags === "enabled"
+    : isKnownNonRtx;
 
   const statusTooltip = [
     system.gpuName,

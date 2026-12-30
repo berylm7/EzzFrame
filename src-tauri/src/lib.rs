@@ -5,6 +5,7 @@ pub mod installer;
 pub mod logs;
 pub mod models;
 pub mod nvapi_drs;
+pub mod optiscaler;
 pub mod packages;
 pub mod scanner;
 pub mod state;
@@ -24,10 +25,15 @@ use crate::logs::inspect_game_log;
 use crate::models::{
     AppError, AppUpdateInfo, AutoUpdateResult, DlssManifestSummary, DlssPresetOverride,
     DlssPresetStatus, GameAnalysis, GameArtwork, GameEntry, GameSwappableDll, IniConfig,
-    LogDiagnostics, ManifestDllRecord, PackageCapabilities, PackageInfo, RestoreAllSummary,
-    SwappableDllKind, SystemReadiness,
+    LogDiagnostics, ManifestDllRecord, OptiScalerConfig, OptiScalerGameStatus,
+    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
+    SystemReadiness,
 };
 use crate::nvapi_drs::{read_game_dlss_preset, set_game_dlss_preset};
+use crate::optiscaler::{
+    build_optiscaler_status, download_optiscaler_archive, extract_optiscaler_archive,
+    fetch_latest_optiscaler_release, install_optiscaler, uninstall_optiscaler,
+};
 use crate::packages::{
     check_app_update, detect_download_zips, download_release_zip, fetch_latest_github_release,
     import_package_zip, should_update_engine,
@@ -396,6 +402,12 @@ fn install_game_mod(
     } else {
         None
     };
+
+    // Prevent conflict: cleanly remove OptiScaler first if installed on this game
+    if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
+        let _ = uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path));
+        guard.state.optiscaler_manifests.remove(&game_id);
+    }
 
     let req = InstallRequest {
         game_id: game.id.clone(),
@@ -857,7 +869,20 @@ fn restore_all_games_cmd(
             }
         }
 
-        // 2. Restore any DLSS Swapper backups for this game
+        // 2. Restore any OptiScaler install for this game
+        if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game.id).cloned() {
+            match uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path)) {
+                Ok(()) => {
+                    restored_frame_gen += 1;
+                    guard.state.optiscaler_manifests.remove(&game.id);
+                }
+                Err(_) => {
+                    skipped += 1;
+                }
+            }
+        }
+
+        // 3. Restore any DLSS Swapper backups for this game
         let dlls = scan_game_swappable_dlls(Path::new(&game.root_dir), &backups_dir, &game.id);
         for dll in dlls {
             if !dll.has_backup {
@@ -1125,6 +1150,201 @@ async fn auto_sync_engine_package(
     }
 }
 
+#[tauri::command]
+async fn auto_sync_optiscaler_cmd(
+    force: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Option<OptiScalerPackageInfo>, AppError> {
+    const CHECK_COOLDOWN_SECS: u64 = 12 * 3600;
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let (data_dir, current_pkg, last_check) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.data_dir.clone(),
+            guard.state.optiscaler_package.clone(),
+            guard.state.last_optiscaler_check_ts,
+        )
+    };
+
+    let has_valid = current_pkg
+        .as_ref()
+        .map(|p| Path::new(&p.root_dir).join("OptiScaler.dll").is_file())
+        .unwrap_or(false);
+
+    if !force && has_valid && now_ts.saturating_sub(last_check) < CHECK_COOLDOWN_SECS {
+        return Ok(current_pkg);
+    }
+
+    let current_ver = current_pkg.as_ref().map(|p| p.version.clone());
+    let opti_root = data_dir.join("optiscaler");
+    let cache_dir = data_dir.join("cache").join("optiscaler");
+
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        let release = fetch_latest_optiscaler_release()?;
+        if has_valid
+            && current_ver
+                .as_deref()
+                .map(|v| v.eq_ignore_ascii_case(&release.tag))
+                .unwrap_or(false)
+        {
+            return Ok(None);
+        }
+        let archive_path = cache_dir.join(&release.asset_name);
+        download_optiscaler_archive(&release.download_url, &archive_path)?;
+        let extracted = extract_optiscaler_archive(&archive_path, &opti_root, &release.tag);
+        let _ = std::fs::remove_file(&archive_path);
+        extracted.map(Some)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("OptiScaler sync task failed: {e}")))?;
+
+    match fetched {
+        Ok(Some(info)) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard.state.optiscaler_package = Some(info.clone());
+            guard.state.last_optiscaler_check_ts = now_ts;
+            guard.save()?;
+            Ok(Some(info))
+        }
+        Ok(None) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard.state.last_optiscaler_check_ts = now_ts;
+            let _ = guard.save();
+            Ok(current_pkg)
+        }
+        Err(e) => {
+            if has_valid {
+                Ok(current_pkg)
+            } else if force {
+                Err(e)
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn get_optiscaler_status_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<OptiScalerGameStatus, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    let sys = probe_system_readiness();
+    Ok(build_optiscaler_status(
+        &game,
+        analysis.graphics_api,
+        sys.gpu_family,
+        guard.state.optiscaler_package.as_ref(),
+        guard.state.optiscaler_manifests.get(&game_id),
+    ))
+}
+
+#[tauri::command]
+async fn install_optiscaler_cmd(
+    game_id: String,
+    config: OptiScalerConfig,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<OptiScalerGameStatus, AppError> {
+    // Ensure OptiScaler v0.9.5+ package is downloaded & cached first
+    let pkg = match auto_sync_optiscaler_cmd(false, ctx.clone()).await? {
+        Some(p) if Path::new(&p.root_dir).join("OptiScaler.dll").is_file() => p,
+        _ => auto_sync_optiscaler_cmd(true, ctx.clone())
+            .await?
+            .ok_or_else(|| {
+                AppError::Validation(
+                    "Could not download OptiScaler — please check your internet connection.".into(),
+                )
+            })?,
+    };
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+
+    // Prevent conflict: cleanly remove dlssg_for_sm86 first if installed on this game
+    if analysis.installed {
+        let exe_dir = PathBuf::from(&analysis.exe_dir);
+        let mut proxies: Vec<String> = Vec::new();
+        if let Some(ref p) = analysis.installed_proxy {
+            proxies.push(p.clone());
+        }
+        for lp in &analysis.legacy_proxies {
+            if !proxies.contains(lp) {
+                proxies.push(lp.clone());
+            }
+        }
+        proxies.retain(|p| PROXY_ORDER.iter().any(|k| k.eq_ignore_ascii_case(p)));
+        let backups = guard
+            .state
+            .manifests
+            .get(&game_id)
+            .map(|m| m.backups.clone())
+            .unwrap_or_default();
+        let _ = uninstall_mod(&exe_dir, &proxies, &backups);
+        guard.state.manifests.remove(&game_id);
+    }
+
+    let backups_dir = guard.data_dir.join("backups");
+    let prev = guard.state.optiscaler_manifests.get(&game_id).cloned();
+    let manifest = install_optiscaler(&game, &pkg, &config, &backups_dir, prev.as_ref())?;
+    guard
+        .state
+        .optiscaler_manifests
+        .insert(game_id.clone(), manifest);
+    guard.save()?;
+
+    let sys = probe_system_readiness();
+    Ok(build_optiscaler_status(
+        &game,
+        analysis.graphics_api,
+        sys.gpu_family,
+        guard.state.optiscaler_package.as_ref(),
+        guard.state.optiscaler_manifests.get(&game_id),
+    ))
+}
+
+#[tauri::command]
+fn uninstall_optiscaler_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<OptiScalerGameStatus, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    if let Some(manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
+        uninstall_optiscaler(&manifest, Path::new(&game.exe_path))?;
+        guard.state.optiscaler_manifests.remove(&game_id);
+        guard.save()?;
+    }
+    let sys = probe_system_readiness();
+    Ok(build_optiscaler_status(
+        &game,
+        analysis.graphics_api,
+        sys.gpu_family,
+        guard.state.optiscaler_package.as_ref(),
+        guard.state.optiscaler_manifests.get(&game_id),
+    ))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1137,6 +1357,10 @@ pub fn run() {
             set_active_package,
             delete_package,
             auto_sync_engine_package,
+            auto_sync_optiscaler_cmd,
+            get_optiscaler_status_cmd,
+            install_optiscaler_cmd,
+            uninstall_optiscaler_cmd,
             scan_games,
             add_manual_game,
             remove_game,

@@ -14,6 +14,9 @@ import type {
   IniConfig,
   LogDiagnostics,
   ManifestDllRecord,
+  OptiScalerConfig,
+  OptiScalerGameStatus,
+  OptiScalerPackageInfo,
   PackageInfo,
   PresetKind,
   RestoreAllSummary,
@@ -32,6 +35,14 @@ export const api = {
     invoke<void>("delete_package", { packageId }),
   autoSyncEnginePackage: (force: boolean) =>
     invoke<AutoUpdateResult>("auto_sync_engine_package", { force }),
+  autoSyncOptiScaler: (force: boolean) =>
+    invoke<OptiScalerPackageInfo | null>("auto_sync_optiscaler_cmd", { force }),
+  getOptiScalerStatus: (gameId: string) =>
+    invoke<OptiScalerGameStatus>("get_optiscaler_status_cmd", { gameId }),
+  installOptiScaler: (gameId: string, config: OptiScalerConfig) =>
+    invoke<OptiScalerGameStatus>("install_optiscaler_cmd", { gameId, config }),
+  uninstallOptiScaler: (gameId: string) =>
+    invoke<OptiScalerGameStatus>("uninstall_optiscaler_cmd", { gameId }),
   scanGames: () => invoke<GameEntry[]>("scan_games"),
   addManualGame: (inputPath: string) =>
     invoke<GameEntry>("add_manual_game", { inputPath }),

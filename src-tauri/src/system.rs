@@ -1,4 +1,4 @@
-use crate::models::{GpuTier, HagsStatus, SystemReadiness};
+use crate::models::{GpuFamily, GpuTier, HagsStatus, SystemReadiness};
 use winreg::enums::HKEY_LOCAL_MACHINE;
 use winreg::RegKey;
 
@@ -42,6 +42,37 @@ pub fn classify_gpu(name: &str) -> GpuTier {
     GpuTier::Unsupported
 }
 
+pub fn classify_gpu_family(name: &str) -> GpuFamily {
+    let up = name.to_uppercase();
+    if up.contains("NVIDIA") || up.contains("RTX") || up.contains("GTX") {
+        if up.contains("RTX") {
+            return GpuFamily::NvidiaRtx;
+        }
+        if up.contains("GTX") {
+            return GpuFamily::NvidiaGtx;
+        }
+    }
+    if up.contains("AMD") || up.contains("RADEON") || up.contains("RX ") {
+        if up.contains("RX 9") || up.contains("W9") {
+            return GpuFamily::AmdRdna4;
+        }
+        if up.contains("RX 7") || up.contains("W7") {
+            return GpuFamily::AmdRdna3;
+        }
+        if up.contains("RX 6") || up.contains("W6") {
+            return GpuFamily::AmdRdna2;
+        }
+        if up.contains("RX 5") {
+            return GpuFamily::AmdRdna1;
+        }
+        return GpuFamily::AmdOther;
+    }
+    if up.contains("INTEL") && up.contains("ARC") {
+        return GpuFamily::IntelArc;
+    }
+    GpuFamily::Unknown
+}
+
 pub fn parse_hags_reg_value(val: Option<u32>) -> HagsStatus {
     match val {
         Some(2) => HagsStatus::Enabled,
@@ -62,7 +93,7 @@ pub fn resolve_hags_status(reg_val: Option<u32>, windows_build: Option<u32>) -> 
 
 pub fn probe_system_readiness() -> SystemReadiness {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let mut best_gpu: Option<(String, GpuTier, Option<String>, Option<f32>)> = None;
+    let mut best_gpu: Option<(String, GpuTier, GpuFamily, Option<String>, Option<f32>)> = None;
 
     if let Ok(class_key) = hklm.open_subkey(
         r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}",
@@ -78,19 +109,29 @@ pub fn probe_system_readiness() -> SystemReadiness {
                 }
                 let raw_ver: Option<String> = sub.get_value("DriverVersion").ok();
                 let tier = classify_gpu(&desc);
+                let family = classify_gpu_family(&desc);
                 let parsed_ver = raw_ver.as_deref().and_then(parse_wddm_nvidia_driver);
-                let priority = |t: &GpuTier| match t {
-                    GpuTier::Rtx30Sm86 => 4,
-                    GpuTier::Rtx20Sm75 => 3,
-                    GpuTier::Rtx4050 => 2,
-                    GpuTier::Unsupported => 1,
+                let priority = |f: &GpuFamily, t: &GpuTier| match (f, t) {
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx30Sm86) => 10,
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx4050) => 9,
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx20Sm75) => 8,
+                    (GpuFamily::AmdRdna4, _) => 7,
+                    (GpuFamily::AmdRdna3, _) => 6,
+                    (GpuFamily::AmdRdna2, _) => 5,
+                    (GpuFamily::AmdRdna1, _) => 4,
+                    (GpuFamily::IntelArc, _) => 4,
+                    (GpuFamily::NvidiaGtx, _) => 3,
+                    (GpuFamily::AmdOther, _) => 2,
+                    _ => 1,
                 };
                 let replace = match &best_gpu {
                     None => true,
-                    Some((_, prev_tier, _, _)) => priority(&tier) > priority(prev_tier),
+                    Some((_, prev_tier, prev_fam, _, _)) => {
+                        priority(&family, &tier) > priority(prev_fam, prev_tier)
+                    }
                 };
                 if replace {
-                    best_gpu = Some((desc, tier, raw_ver, parsed_ver));
+                    best_gpu = Some((desc, tier, family, raw_ver, parsed_ver));
                 }
             }
         }
@@ -107,20 +148,23 @@ pub fn probe_system_readiness() -> SystemReadiness {
         .and_then(|s| s.parse::<u32>().ok());
     let hags = resolve_hags_status(hags_val, win_build);
 
-    let (gpu_name, gpu_tier, driver_version_raw, driver_version) = best_gpu.unwrap_or_else(|| {
-        (
-            "Unknown GPU".to_string(),
-            GpuTier::Unsupported,
-            None,
-            None,
-        )
-    });
+    let (gpu_name, gpu_tier, gpu_family, driver_version_raw, driver_version) =
+        best_gpu.unwrap_or_else(|| {
+            (
+                "Unknown GPU".to_string(),
+                GpuTier::Unsupported,
+                GpuFamily::Unknown,
+                None,
+                None,
+            )
+        });
 
     let driver_meets_floor = driver_version.map(|v| v >= 580.0).unwrap_or(false);
 
     SystemReadiness {
         gpu_name,
         gpu_tier,
+        gpu_family,
         driver_version,
         driver_version_raw,
         driver_meets_floor,
@@ -149,6 +193,15 @@ mod tests {
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 5070"), GpuTier::Rtx4050);
         assert_eq!(classify_gpu("NVIDIA GeForce GTX 1660 Super"), GpuTier::Unsupported);
         assert_eq!(classify_gpu("AMD Radeon RX 7900 XTX"), GpuTier::Unsupported);
+
+        assert_eq!(classify_gpu_family("AMD Radeon RX 9070 XT"), GpuFamily::AmdRdna4);
+        assert_eq!(classify_gpu_family("AMD Radeon RX 7800 XT"), GpuFamily::AmdRdna3);
+        assert_eq!(classify_gpu_family("AMD Radeon RX 6700 XT"), GpuFamily::AmdRdna2);
+        assert_eq!(classify_gpu_family("AMD Radeon RX 5700 XT"), GpuFamily::AmdRdna1);
+        assert_eq!(classify_gpu_family("AMD Radeon(TM) Graphics"), GpuFamily::AmdOther);
+        assert_eq!(classify_gpu_family("Intel(R) Arc(TM) B580 Graphics"), GpuFamily::IntelArc);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce GTX 1660 Super"), GpuFamily::NvidiaGtx);
+        assert_eq!(classify_gpu_family("NVIDIA GeForce RTX 3070 Ti"), GpuFamily::NvidiaRtx);
     }
 
     #[test]

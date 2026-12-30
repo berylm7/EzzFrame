@@ -1,4 +1,6 @@
-use crate::models::{AppError, GameEntry, InstallManifest, PackageInfo};
+use crate::models::{
+    AppError, GameEntry, InstallManifest, OptiScalerManifest, OptiScalerPackageInfo, PackageInfo,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,6 +18,12 @@ pub struct AppState {
     pub manifests: HashMap<String, InstallManifest>,
     #[serde(default)]
     pub last_engine_check_ts: u64,
+    #[serde(default)]
+    pub optiscaler_package: Option<OptiScalerPackageInfo>,
+    #[serde(default)]
+    pub optiscaler_manifests: HashMap<String, OptiScalerManifest>,
+    #[serde(default)]
+    pub last_optiscaler_check_ts: u64,
 }
 
 impl Default for AppState {
@@ -30,6 +38,9 @@ impl Default for AppState {
             exe_overrides: HashMap::new(),
             manifests: HashMap::new(),
             last_engine_check_ts: 0,
+            optiscaler_package: None,
+            optiscaler_manifests: HashMap::new(),
+            last_optiscaler_check_ts: 0,
         }
     }
 }

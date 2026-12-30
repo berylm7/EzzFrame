@@ -48,11 +48,33 @@ pub enum HagsStatus {
     Unknown,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GpuFamily {
+    NvidiaRtx,
+    NvidiaGtx,
+    AmdRdna4,
+    AmdRdna3,
+    AmdRdna2,
+    AmdRdna1,
+    AmdOther,
+    IntelArc,
+    Unknown,
+}
+
+impl Default for GpuFamily {
+    fn default() -> Self {
+        GpuFamily::Unknown
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemReadiness {
     pub gpu_name: String,
     pub gpu_tier: GpuTier,
+    #[serde(default)]
+    pub gpu_family: GpuFamily,
     pub driver_version: Option<f32>,
     pub driver_version_raw: Option<String>,
     pub driver_meets_floor: bool,
@@ -419,4 +441,55 @@ pub struct RestoreAllSummary {
     pub restored_frame_gen: usize,
     pub restored_dlls: usize,
     pub skipped: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptiScalerPackageInfo {
+    pub version: String,
+    pub root_dir: String,
+    pub downloaded_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptiScalerConfig {
+    /// "fsr4" | "fsr31" | "xess" | "auto"
+    pub upscaler: String,
+    /// "auto" | "forceLite" (Fsr4ForceEnableInt8=3) | "forceFull" (Fsr4ForceEnableInt8=1) | "off"
+    pub fsr4_int8_mode: String,
+    /// "fsrfg" | "nukems" | "off"
+    pub frame_gen: String,
+    /// Whether to spoof NVIDIA DXGI (recommended true for AMD/Intel so DLSS inputs work)
+    pub spoof_dxgi: bool,
+    /// Show live FSR 4 verification watermark in-game
+    pub watermark: bool,
+    /// Proxy DLL filename (e.g., "dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll")
+    pub proxy_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptiScalerManifest {
+    pub game_id: String,
+    pub version: String,
+    pub exe_dir: String,
+    pub proxy_name: String,
+    pub installed_files: Vec<String>,
+    pub installed_dirs: Vec<String>,
+    pub backups: Vec<BackupRecord>,
+    pub config: OptiScalerConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptiScalerGameStatus {
+    pub installed: bool,
+    pub installed_version: Option<String>,
+    pub active_proxy: Option<String>,
+    pub recommended_proxy: String,
+    pub available_proxies: Vec<String>,
+    pub config: OptiScalerConfig,
+    pub engine_ready: bool,
+    pub engine_version: Option<String>,
 }

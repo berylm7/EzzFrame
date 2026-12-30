@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { FolderCog, Plus, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type { GameAnalysis, GameArtwork, GameEntry } from "../types";
+import type {
+  GameAnalysis,
+  GameArtwork,
+  GameEntry,
+  OptiScalerGameStatus,
+} from "../types";
 
 interface GameLibraryViewProps {
   t: Dictionary;
   games: GameEntry[];
   artworks: Record<string, GameArtwork>;
   analyses: Record<string, GameAnalysis>;
+  optiStatuses: Record<string, OptiScalerGameStatus>;
   scanning: boolean;
   restoringAll: boolean;
   hasAnyModified: boolean;
@@ -25,6 +31,7 @@ export function GameLibraryView({
   games,
   artworks,
   analyses,
+  optiStatuses,
   scanning,
   restoringAll,
   hasAnyModified,
@@ -49,7 +56,9 @@ export function GameLibraryView({
       const q = query.trim().toLowerCase();
       if (q && !g.name.toLowerCase().includes(q)) return false;
       const blocked = isBlocked(g);
-      const installed = Boolean(analyses[g.id]?.installed);
+      const installed = Boolean(
+        analyses[g.id]?.installed || optiStatuses[g.id]?.installed
+      );
       if (filter === "safe") return !blocked;
       if (filter === "installed") return installed;
       return true;
@@ -233,7 +242,9 @@ export function GameLibraryView({
               const art = artworks[game.id];
               const analysis = analyses[game.id];
               const blocked = isBlocked(game);
-              const installed = Boolean(analysis?.installed);
+              const installed = Boolean(
+                analysis?.installed || optiStatuses[game.id]?.installed
+              );
 
               return (
                 <button

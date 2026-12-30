@@ -1,6 +1,6 @@
 # FrameShift
 
-**DLSS Frame Generation + DLSS Swapper** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
+**DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
 
 [![Download Latest Release](https://img.shields.io/github/v/release/berylm7/FrameShift?label=Download%20Installer&color=76b900&style=for-the-badge)](https://github.com/berylm7/FrameShift/releases/latest)
 
@@ -10,7 +10,7 @@
 
 Download and run the single-file installer from the Releases page:
 
-**[Download FrameShift_1.1.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.1.0_x64-setup.exe)**
+**[Download FrameShift_1.2.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.2.0_x64-setup.exe)**
 
 - Installs cleanly with Desktop & Start Menu shortcuts and an uninstaller.
 - Automatically handles Microsoft WebView2 Runtime if missing.
@@ -29,6 +29,9 @@ Download and run the single-file installer from the Releases page:
   - Automatic upgrade of legacy Gen-A `nvngx_dlssg.dll` files with full backup and 1-click restore.
   - One-click Windows HAGS settings shortcut when GPU scheduling is turned off.
   - Silent background auto-updates from official `dlssg_for_sm86` releases.
+- **AMD FSR 4.1.2 & Frame Gen (`OptiScaler`):**
+  - Full support for **AMD Radeon RX 9000 (RDNA 4 FP8)**, **RX 7000 (RDNA 3 INT8)**, **RX 6000 (RDNA 2 official INT8)**, **RX 5000 (RDNA 1 INT8 Lite)**, **Ryzen APUs**, **Intel Arc**, and **NVIDIA GTX/RTX**.
+  - Automatically downloads and extracts official signed `OptiScaler` releases (`.7z`), auto-selects conflict-free proxy DLLs, configures `OptiScaler.ini` (`Fsr4Update`, `Fsr4ForceEnableInt8`, `FSR-FG` / `Nukem FSR3`, `Fakenvapi` DXGI spoofing), and cleanly restores all backups on uninstall.
 - **DLSS Swapper + DLSS 4 Model Presets (`Preset K` / `Preset J` / `Latest`):**
   - Detects `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `nvngx_dlssd.dll`, `libxess.dll`, and `amd_fidelityfx_dx12.dll` inside each game.
   - Downloads only official digitally signed versions from the community DLSS Swapper manifest with **MD5 verification**, automatic backup, and 1-click restore.
@@ -44,13 +47,15 @@ Download and run the single-file installer from the Releases page:
 
 - **OS:** Windows 10 / Windows 11 (64-bit)
 - **For DLSS Frame Gen (`dlssg_for_sm86`):** NVIDIA RTX 20 / 30 / 40 / 50 series GPU, NVIDIA driver **580+**, Hardware-Accelerated GPU Scheduling (**HAGS**) enabled, and DirectX 12 single-player games.
+- **For AMD FSR 4 / OptiScaler:** AMD Radeon **RX 9000 / 7000 / 6000** (official FP8/INT8), **RX 5000 / Ryzen APU / Intel Arc / NVIDIA GTX** (FSR 4 Lite INT8 or FSR 3.1 + FSR-FG), single-player games.
 - **For DLSS Swapper:** Any supported game containing swappable DLSS / XeSS / FSR 3.1 DLLs.
 
 ---
 
 ## Credits
 
-- Frame Generation engine: [sdli1995/dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86)
+- Frame Generation engine (RTX): [sdli1995/dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86)
+- AMD FSR 4 / XeSS / FSR-FG engine: [optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler) *(free & open source; FrameShift is an independent community manager, not an official OptiScaler product)*
 - Signed upscaler DLL catalog: [beeradmoore/dlss-swapper](https://github.com/beeradmoore/dlss-swapper)
 
 ---

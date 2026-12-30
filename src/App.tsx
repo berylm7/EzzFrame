@@ -6,6 +6,7 @@ import { AdvancedPanel } from "./components/AdvancedPanel";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
+import { OptiScalerTab } from "./components/OptiScalerTab";
 import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
 import { dict, type Lang } from "./i18n";
@@ -22,6 +23,8 @@ import type {
   IniConfig,
   LogDiagnostics,
   ManifestDllRecord,
+  OptiScalerConfig,
+  OptiScalerGameStatus,
   PackageCapabilities,
   PresetKind,
   SwappableDllKind,
@@ -57,6 +60,15 @@ const EMPTY_CAPS: PackageCapabilities = {
   hasRr: false,
 };
 
+const DEFAULT_OPTI_CONFIG: OptiScalerConfig = {
+  upscaler: "fsr4",
+  fsr4Int8Mode: "auto",
+  frameGen: "fsrfg",
+  spoofDxgi: true,
+  watermark: false,
+  proxyName: "dxgi.dll",
+};
+
 export default function App() {
   const [boot, setBoot] = useState<BootstrapState | null>(null);
   const [lang, setLang] = useState<Lang>("ar");
@@ -66,7 +78,14 @@ export default function App() {
 
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"frameGen" | "swapper">("frameGen");
+  const [activeTab, setActiveTab] = useState<
+    "frameGen" | "optiscaler" | "swapper"
+  >("frameGen");
+  const [optiStatuses, setOptiStatuses] = useState<
+    Record<string, OptiScalerGameStatus>
+  >({});
+  const [optiConfig, setOptiConfig] =
+    useState<OptiScalerConfig>(DEFAULT_OPTI_CONFIG);
 
   const [selectedProxy, setSelectedProxy] = useState<string>("");
   const [allowBackupForeign, setAllowBackupForeign] = useState(false);
@@ -189,6 +208,10 @@ export default function App() {
             .analyzeGame(g.id)
             .then((res) => setAnalyses((prev) => ({ ...prev, [g.id]: res })))
             .catch(() => {});
+          api
+            .getOptiScalerStatus(g.id)
+            .then((st) => setOptiStatuses((prev) => ({ ...prev, [g.id]: st })))
+            .catch(() => {});
         }
       }
     } catch (e) {
@@ -260,8 +283,16 @@ export default function App() {
   const handleOpenGame = useCallback(
     async (gameId: string) => {
       setActiveGameId(gameId);
-      setActiveTab("frameGen");
+      const isRtxGpu = boot?.system?.gpuFamily === "nvidiaRtx";
+      setActiveTab(isRtxGpu ? "frameGen" : "optiscaler");
       await refreshAnalysis(gameId, true);
+      api
+        .getOptiScalerStatus(gameId)
+        .then((st) => {
+          setOptiStatuses((prev) => ({ ...prev, [gameId]: st }));
+          setOptiConfig(st.config);
+        })
+        .catch(() => {});
       api
         .scanGameDlssDlls(gameId)
         .then((dlls) => setGameDlls((prev) => ({ ...prev, [gameId]: dlls })))
@@ -271,7 +302,7 @@ export default function App() {
         .then((st) => setDlssPresets((prev) => ({ ...prev, [gameId]: st })))
         .catch(() => {});
     },
-    [refreshAnalysis]
+    [boot?.system?.gpuFamily, refreshAnalysis]
   );
 
   useEffect(() => {
@@ -677,6 +708,38 @@ export default function App() {
     }
   };
 
+  const handleInstallOptiScaler = async () => {
+    if (!selectedGame) return;
+    setBusyAction("optiInstall");
+    try {
+      const updated = await api.installOptiScaler(selectedGame.id, optiConfig);
+      setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      setOptiConfig(updated.config);
+      await refreshAnalysis(selectedGame.id, false);
+      pushToast("ok", t.toastOptiInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUninstallOptiScaler = async () => {
+    if (!selectedGame) return;
+    setBusyAction("optiUninstall");
+    try {
+      const updated = await api.uninstallOptiScaler(selectedGame.id);
+      setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      setOptiConfig(updated.config);
+      await refreshAnalysis(selectedGame.id, false);
+      pushToast("ok", t.toastOptiUninstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   if (!boot) {
     return (
       <div className="h-full flex items-center justify-center bg-[#141415] text-[15px] text-[#a1a1a6]">
@@ -758,9 +821,13 @@ export default function App() {
           games={games}
           artworks={artworks}
           analyses={analyses}
+          optiStatuses={optiStatuses}
           scanning={scanning}
           restoringAll={restoringAll}
-          hasAnyModified={Object.values(analyses).some((a) => a.installed)}
+          hasAnyModified={
+            Object.values(analyses).some((a) => a.installed) ||
+            Object.values(optiStatuses).some((s) => s.installed)
+          }
           customScanDirs={boot.customScanDirs}
           onOpenGame={(id) => void handleOpenGame(id)}
           onScanGames={handleScanGames}
@@ -817,9 +884,10 @@ export default function App() {
                     <span className="text-white/20">•</span>
                     {isBlocked ? (
                       <span className="text-[#f29ca0]">{t.blockedBadge}</span>
-                    ) : selectedAnalysis?.installed ? (
+                    ) : selectedAnalysis?.installed ||
+                      (activeGameId && optiStatuses[activeGameId]?.installed) ? (
                       <span className="text-[#4cc38a]">
-                        {selectedAnalysis.installedExternal
+                        {selectedAnalysis?.installedExternal
                           ? t.installedExternalBadge
                           : t.installedBadge}
                       </span>
@@ -878,33 +946,48 @@ export default function App() {
               <div className="py-10 text-[14px] text-[#a1a1a6]">...</div>
             ) : (
               <>
-                {/* Two Primary Feature Tabs: DLSS Frame Gen | DLSS Swapper */}
+                {/* Primary Feature Tabs ordered smartly by GPU */}
                 <div className="flex items-center gap-8 border-b border-white/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("frameGen")}
-                    className={`pb-3 text-[15px] border-b-2 transition-colors cursor-pointer ${
-                      activeTab === "frameGen"
-                        ? "border-[#76b900] text-[#ededed] font-semibold"
-                        : "border-transparent text-[#a1a1a6] hover:text-[#ededed]"
-                    }`}
-                  >
-                    <bdi dir="ltr">{t.tabFrameGen}</bdi>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("swapper")}
-                    className={`pb-3 text-[15px] border-b-2 transition-colors cursor-pointer ${
-                      activeTab === "swapper"
-                        ? "border-[#76b900] text-[#ededed] font-semibold"
-                        : "border-transparent text-[#a1a1a6] hover:text-[#ededed]"
-                    }`}
-                  >
-                    <bdi dir="ltr">{t.tabDlssSwapper}</bdi>
-                  </button>
+                  {(boot.system.gpuFamily === "nvidiaRtx"
+                    ? ([
+                        ["frameGen", t.tabFrameGen],
+                        ["optiscaler", t.tabOptiScaler],
+                        ["swapper", t.tabDlssSwapper],
+                      ] as const)
+                    : ([
+                        ["optiscaler", t.tabOptiScaler],
+                        ["swapper", t.tabDlssSwapper],
+                        ["frameGen", t.tabFrameGen],
+                      ] as const)
+                  ).map(([tabKey, tabLabel]) => (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setActiveTab(tabKey)}
+                      className={`pb-3 text-[15px] border-b-2 transition-colors cursor-pointer ${
+                        activeTab === tabKey
+                          ? "border-[#76b900] text-[#ededed] font-semibold"
+                          : "border-transparent text-[#a1a1a6] hover:text-[#ededed]"
+                      }`}
+                    >
+                      <bdi dir="ltr">{tabLabel}</bdi>
+                    </button>
+                  ))}
                 </div>
 
-                {activeTab === "swapper" ? (
+                {activeTab === "optiscaler" ? (
+                  <OptiScalerTab
+                    t={t}
+                    gpuFamily={boot.system.gpuFamily}
+                    status={optiStatuses[selectedGame.id] ?? null}
+                    config={optiConfig}
+                    busy={busyAction}
+                    onChangeConfig={setOptiConfig}
+                    onInstall={() => void handleInstallOptiScaler()}
+                    onUninstall={() => void handleUninstallOptiScaler()}
+                    onOpenFolder={() => api.openFolder(selectedAnalysis.exeDir)}
+                  />
+                ) : activeTab === "swapper" ? (
                   <DlssSwapperTab
                     t={t}
                     dlls={gameDlls[selectedGame.id] ?? []}

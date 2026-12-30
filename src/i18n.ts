@@ -6,6 +6,7 @@ export interface Dictionary {
   navPackages: string;
   backToLibrary: string;
   tabFrameGen: string;
+  tabOptiScaler: string;
   tabDlssSwapper: string;
   systemReady: string;
   systemAttention: string;
@@ -174,6 +175,33 @@ export interface Dictionary {
   restoreAllConfirm: string;
   restoringAll: string;
   toastRestoredAll: string;
+  optiUpscalerTitle: string;
+  optiFsr4Title: string;
+  optiFsr4Desc: string;
+  optiFsr31Title: string;
+  optiFsr31Desc: string;
+  optiXessTitle: string;
+  optiXessDesc: string;
+  optiInt8Title: string;
+  optiInt8Auto: string;
+  optiInt8Lite: string;
+  optiInt8Full: string;
+  optiFgTitle: string;
+  optiFgFsr: string;
+  optiFgNukem: string;
+  optiFgOff: string;
+  optiSpoofLabel: string;
+  optiWatermarkLabel: string;
+  optiProxyLabel: string;
+  optiInstallAction: string;
+  optiInstalling: string;
+  optiCredit: string;
+  optiGpuNoteRdna4: string;
+  optiGpuNoteRdna23: string;
+  optiGpuNoteLegacy: string;
+  optiGpuNoteRtx: string;
+  toastOptiInstalled: string;
+  toastOptiUninstalled: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -183,6 +211,7 @@ export const dict: Record<Lang, Dictionary> = {
     navPackages: "الحزم",
     backToLibrary: "العودة للمكتبة",
     tabFrameGen: "DLSS Frame Gen",
+    tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
     systemReady: "جاهز",
     systemAttention: "راجع التعريف",
@@ -402,6 +431,33 @@ export const dict: Record<Lang, Dictionary> = {
     restoreAllConfirm: "تأكيد استعادة الكل؟",
     restoringAll: "جاري الاستعادة...",
     toastRestoredAll: "تمت استعادة ملفات الألعاب الأصلية بنجاح",
+    optiUpscalerTitle: "محرك رفع الدقة (Upscaler)",
+    optiFsr4Title: "AMD FSR 4.1.2 (موصى به)",
+    optiFsr4Desc: "أوضح صورة وأقل تشويش — يدعم RX 6000/7000/9000 رسمياً وRX 5000/GTX عبر INT8 Lite",
+    optiFsr31Title: "AMD FSR 3.1 (أخف أداءً)",
+    optiFsr31Desc: "خيار سريع وخفيف للألعاب الثقيلة أو الكروت الأقدم",
+    optiXessTitle: "Intel XeSS 3",
+    optiXessDesc: "محرك بديل متوازن يعمل على معظم الكروت",
+    optiInt8Title: "وضع التوافق مع كرت الشاشة (INT8)",
+    optiInt8Auto: "تلقائي (RX 6000 / 7000 / 9000)",
+    optiInt8Lite: "FSR 4 Lite (RX 5000 / GTX)",
+    optiInt8Full: "إجبار INT8 كامل",
+    optiFgTitle: "توليد الإطارات (Frame Generation)",
+    optiFgFsr: "FSR-FG (يعمل في أغلب الألعاب)",
+    optiFgNukem: "Nukem FSR3 (عبر DLSS-FG)",
+    optiFgOff: "إيقاف",
+    optiSpoofLabel: "تفعيل محاكاة NVIDIA DXGI (Fakenvapi) لفتح خيارات DLSS على كروت AMD / Intel",
+    optiWatermarkLabel: "إظهار علامة التحقق داخل اللعبة (تؤكد عمل FSR4-i8 / FSR4L-i8)",
+    optiProxyLabel: "ملف التوجيه (Proxy DLL)",
+    optiInstallAction: "تفعيل FSR 4 / OptiScaler",
+    optiInstalling: "جاري التحميل والتفعيل...",
+    optiCredit: "يعمل بمحرك OptiScaler المجاني مفتوح المصدر — اضغط Insert داخل اللعبة لفتح القائمة",
+    optiGpuNoteRdna4: "كرت RX 9000 يدعم FSR 4.1.2 (FP8) وتوليد الإطارات FSR-FG 4.0.2 بشكل أصلي.",
+    optiGpuNoteRdna23: "كرتك يدعم FSR 4.1.2 (INT8) رسمياً عبر FFX 2.4 مع توليد الإطارات FSR-FG.",
+    optiGpuNoteLegacy: "تم ضبط FSR 4 Lite (INT8) تلقائياً لكرتك — ويمكنك التبديل إلى FSR 3.1 لأعلى أداء.",
+    optiGpuNoteRtx: "يتيح تجربة AMD FSR 4.1.2 وXeSS وتوليد إطارات FSR-FG كبديل داخل هذه اللعبة.",
+    toastOptiInstalled: "تم تفعيل FSR 4 / OptiScaler بنجاح (اضغط Insert داخل اللعبة للقائمة)",
+    toastOptiUninstalled: "تم إلغاء OptiScaler واستعادة الملفات الأصلية",
   },
   en: {
     appName: "FrameShift",
@@ -409,6 +465,7 @@ export const dict: Record<Lang, Dictionary> = {
     navPackages: "Packages",
     backToLibrary: "Back to library",
     tabFrameGen: "DLSS Frame Gen",
+    tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
     systemReady: "Ready",
     systemAttention: "Check driver",
@@ -624,5 +681,32 @@ export const dict: Record<Lang, Dictionary> = {
     restoreAllConfirm: "Confirm restore all?",
     restoringAll: "Restoring...",
     toastRestoredAll: "Original game files restored cleanly",
+    optiUpscalerTitle: "Upscaler Engine",
+    optiFsr4Title: "AMD FSR 4.1.2 (Recommended)",
+    optiFsr4Desc: "Sharpest AI upscaling — official INT8 on RX 6000/7000/9000 and INT8 Lite for RX 5000/GTX",
+    optiFsr31Title: "AMD FSR 3.1 (Lighter)",
+    optiFsr31Desc: "Fast analytical upscaler for heavier titles or older GPUs",
+    optiXessTitle: "Intel XeSS 3",
+    optiXessDesc: "Clean alternative upscaler across AMD, Intel & NVIDIA",
+    optiInt8Title: "FSR 4 INT8 Compatibility Mode",
+    optiInt8Auto: "Auto (RX 6000 / 7000 / 9000)",
+    optiInt8Lite: "FSR 4 Lite (RX 5000 / GTX)",
+    optiInt8Full: "Force Full INT8",
+    optiFgTitle: "Frame Generation",
+    optiFgFsr: "FSR-FG (Universal)",
+    optiFgNukem: "Nukem FSR3 (via DLSS-FG)",
+    optiFgOff: "Off",
+    optiSpoofLabel: "Enable NVIDIA DXGI spoofing (Fakenvapi) to unlock DLSS inputs on AMD / Intel",
+    optiWatermarkLabel: "Show live FSR 4 verification watermark in-game",
+    optiProxyLabel: "Proxy DLL filename",
+    optiInstallAction: "Enable FSR 4 / OptiScaler",
+    optiInstalling: "Downloading & enabling...",
+    optiCredit: "Powered by free open-source OptiScaler — press Insert in-game to open overlay",
+    optiGpuNoteRdna4: "Your RX 9000 GPU supports native FSR 4.1.2 (FP8) and FSR-FG 4.0.2.",
+    optiGpuNoteRdna23: "Your Radeon GPU supports official FSR 4.1.2 (INT8) via FFX 2.4 + FSR-FG.",
+    optiGpuNoteLegacy: "Auto-configured with FSR 4 Lite (INT8) for your GPU — switch to FSR 3.1 if needed for FPS.",
+    optiGpuNoteRtx: "Optional AMD FSR 4.1.2 / XeSS + FSR-FG engine for this game.",
+    toastOptiInstalled: "FSR 4 / OptiScaler enabled (press Insert in-game for overlay)",
+    toastOptiUninstalled: "OptiScaler removed and original files restored",
   },
 };

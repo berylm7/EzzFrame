@@ -1,9 +1,21 @@
 export type GpuTier = "rtx30Sm86" | "rtx20Sm75" | "rtx4050" | "unsupported";
 export type HagsStatus = "enabled" | "disabled" | "unknown";
 
+export type GpuFamily =
+  | "nvidiaRtx"
+  | "nvidiaGtx"
+  | "amdRdna4"
+  | "amdRdna3"
+  | "amdRdna2"
+  | "amdRdna1"
+  | "amdOther"
+  | "intelArc"
+  | "unknown";
+
 export interface SystemReadiness {
   gpuName: string;
   gpuTier: GpuTier;
+  gpuFamily: GpuFamily;
   driverVersion: number | null;
   driverVersionRaw: string | null;
   driverMeetsFloor: boolean;
@@ -242,6 +254,32 @@ export interface RestoreAllSummary {
   restoredFrameGen: number;
   restoredDlls: number;
   skipped: number;
+}
+
+export interface OptiScalerPackageInfo {
+  version: string;
+  rootDir: string;
+  downloadedAt: string;
+}
+
+export interface OptiScalerConfig {
+  upscaler: "fsr4" | "fsr31" | "xess" | "auto";
+  fsr4Int8Mode: "auto" | "forceLite" | "forceFull" | "off";
+  frameGen: "fsrfg" | "nukems" | "off";
+  spoofDxgi: boolean;
+  watermark: boolean;
+  proxyName: string;
+}
+
+export interface OptiScalerGameStatus {
+  installed: boolean;
+  installedVersion: string | null;
+  activeProxy: string | null;
+  recommendedProxy: string;
+  availableProxies: string[];
+  config: OptiScalerConfig;
+  engineReady: boolean;
+  engineVersion: string | null;
 }
 
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";
