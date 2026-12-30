@@ -61,7 +61,7 @@ pub fn fetch_or_load_arabic_catalog(
             .build();
         let body = agent
             .get(ARABIC_CATALOG_URL)
-            .set("User-Agent", "FrameShift/1.3")
+            .set("User-Agent", "EzzFrame/1.4")
             .call()
             .map_err(|e| AppError::Validation(format!("Failed fetching Arabic catalog: {e}")))?
             .into_string()
@@ -164,7 +164,7 @@ fn download_patch_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
         .build();
     let resp = agent
         .get(trimmed)
-        .set("User-Agent", "FrameShift/1.3")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("Patch download failed: {e}")))?;
     let mut reader = resp.into_reader();

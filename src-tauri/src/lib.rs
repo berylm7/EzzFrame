@@ -989,9 +989,9 @@ async fn install_app_update_cmd(
     let dest = tauri::async_runtime::spawn_blocking(move || -> Result<PathBuf, AppError> {
         let info = check_app_update(&current);
         let url = info.download_url.ok_or_else(|| {
-            AppError::Validation("No verified FrameShift update installer available".into())
+            AppError::Validation("No verified EzzFrame update installer available".into())
         })?;
-        if !url.starts_with("https://github.com/berylm7/FrameShift/releases/") {
+        if !url.starts_with("https://github.com/berylm7/EzzFrame/releases/") {
             return Err(AppError::Validation("Unexpected update URL host".into()));
         }
         let raw_leaf = url
@@ -1000,7 +1000,7 @@ async fn install_app_update_cmd(
             .unwrap_or("")
             .rsplit('/')
             .next()
-            .unwrap_or("FrameShift-setup.exe");
+            .unwrap_or("EzzFrame-setup.exe");
         let clean_name: String = raw_leaf
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_')
@@ -1010,7 +1010,7 @@ async fn install_app_update_cmd(
         {
             clean_name
         } else {
-            "FrameShift-setup.exe".into()
+            "EzzFrame-setup.exe".into()
         };
         let dest = updates_dir.join(filename);
         download_release_zip(&url, &dest)?;
@@ -1022,12 +1022,12 @@ async fn install_app_update_cmd(
     // Launch NSIS installer in passive update mode with auto-relaunch:
     //   /P      = passive progress UI only (no wizard clicks or reinstall prompts)
     //   /UPDATE = clean in-place upgrade preserving settings & shortcuts
-    //   /R      = automatically relaunch the updated FrameShift when finished
+    //   /R      = automatically relaunch the updated EzzFrame when finished
     Command::new(&dest)
         .args(["/P", "/UPDATE", "/R"])
         .spawn()?;
 
-    // Exit the current running instance right away so the installer replaces frameshift.exe cleanly
+    // Exit the current running instance right away so the installer replaces ezzframe.exe cleanly
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(200));
         app.exit(0);

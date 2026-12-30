@@ -75,7 +75,7 @@ pub fn fetch_latest_optiscaler_release() -> Result<OptiScalerReleaseAsset, AppEr
         .build();
     let body = agent
         .get(OPTISCALER_LATEST_RELEASE_URL)
-        .set("User-Agent", "FrameShift/1.2")
+        .set("User-Agent", "EzzFrame/1.4")
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| AppError::Validation(format!("OptiScaler GitHub API failed: {e}")))?
@@ -99,7 +99,7 @@ pub fn download_optiscaler_archive(url: &str, dest_path: &Path) -> Result<(), Ap
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.2")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("OptiScaler download failed: {e}")))?;
     let mut reader = resp.into_reader();

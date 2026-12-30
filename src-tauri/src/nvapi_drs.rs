@@ -277,9 +277,9 @@ impl NvapiLib {
         exe_name: &str,
     ) -> Result<*mut c_void, i32> {
         let candidates = [
-            format!("FrameShift: {game_name}"),
-            format!("FrameShift: {game_name} ({exe_name})"),
-            format!("FrameShift: {exe_name}"),
+            format!("EzzFrame: {game_name}"),
+            format!("EzzFrame: {game_name} ({exe_name})"),
+            format!("EzzFrame: {exe_name}"),
         ];
         let mut last_err = -1;
         for name in candidates {

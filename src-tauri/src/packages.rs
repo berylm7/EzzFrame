@@ -12,7 +12,7 @@ pub const GITHUB_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/sdli1995/dlssg_for_sm86/releases/latest";
 
 pub const APP_LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/berylm7/FrameShift/releases/latest";
+    "https://api.github.com/repos/berylm7/EzzFrame/releases/latest";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubReleaseInfo {
@@ -88,7 +88,7 @@ pub fn fetch_latest_github_release() -> Result<GithubReleaseInfo, AppError> {
         .build();
     let body = agent
         .get(GITHUB_LATEST_RELEASE_URL)
-        .set("User-Agent", "FrameShift/1.0")
+        .set("User-Agent", "EzzFrame/1.4")
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| AppError::Validation(format!("GitHub API request failed: {e}")))?
@@ -112,7 +112,7 @@ pub fn download_release_zip(url: &str, dest_path: &Path) -> Result<(), AppError>
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.1")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("Engine download failed: {e}")))?;
     let mut reader = resp.into_reader();
@@ -185,7 +185,7 @@ pub fn check_app_update(current_version: &str) -> AppUpdateInfo {
         .build();
     let res = agent
         .get(APP_LATEST_RELEASE_URL)
-        .set("User-Agent", "FrameShift/1.1")
+        .set("User-Agent", "EzzFrame/1.4")
         .set("Accept", "application/vnd.github+json")
         .call()
         .ok()
@@ -556,9 +556,9 @@ mod tests {
 
         let raw = r#"{
             "tag_name": "v1.2.0",
-            "html_url": "https://github.com/berylm7/FrameShift/releases/tag/v1.2.0",
+            "html_url": "https://github.com/berylm7/EzzFrame/releases/tag/v1.2.0",
             "assets": [
-                { "name": "FrameShift_1.2.0_x64-setup.exe", "browser_download_url": "https://github.com/berylm7/FrameShift/releases/download/v1.2.0/FrameShift_1.2.0_x64-setup.exe" }
+                { "name": "EzzFrame_1.2.0_x64-setup.exe", "browser_download_url": "https://github.com/berylm7/EzzFrame/releases/download/v1.2.0/EzzFrame_1.2.0_x64-setup.exe" }
             ]
         }"#;
         let info = parse_app_update_json(raw, "1.1.0").unwrap();

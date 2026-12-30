@@ -378,7 +378,7 @@ export default function App() {
     };
   }, [boot, loadBootstrap, pushToast]);
 
-  // Silent startup check for newer FrameShift releases on GitHub
+  // Silent startup check for newer EzzFrame releases on GitHub
   useEffect(() => {
     let cancelled = false;
     api

@@ -111,7 +111,7 @@ pub fn fetch_or_load_save_catalog(
             .build();
         let body = agent
             .get(SAVE_CATALOG_URL)
-            .set("User-Agent", "FrameShift/1.3")
+            .set("User-Agent", "EzzFrame/1.4")
             .call()
             .map_err(|e| AppError::Validation(format!("Failed fetching save catalog: {e}")))?
             .into_string()
@@ -443,7 +443,7 @@ fn download_save_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
         .build();
     let resp = agent
         .get(trimmed)
-        .set("User-Agent", "FrameShift/1.3")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("Save file download failed: {e}")))?;
     let mut reader = resp.into_reader();
@@ -843,7 +843,7 @@ mod tests {
 
     #[test]
     fn parses_save_catalog_with_utf8_bom() {
-        let raw = "\u{FEFF}{\"schemaVersion\":1,\"updatedAt\":\"2026-12-30\",\"saves\":[{\"id\":\"sh2-100\",\"name\":\"SILENT HILL 2\",\"title\":\"100% All Endings\",\"steamAppId\":\"2124490\",\"author\":\"FrameShift\",\"version\":\"1.06\",\"tags\":[\"100%\",\"NG+\"],\"downloadUrl\":\"https://example.com/sh2_save.zip\",\"savePath\":\"%LOCALAPPDATA%\\\\SilentHill2\\\\Saved\\\\SaveGames\",\"archiveType\":\"zip\",\"steamCloudWarning\":true}]}";
+        let raw = "\u{FEFF}{\"schemaVersion\":1,\"updatedAt\":\"2026-12-30\",\"saves\":[{\"id\":\"sh2-100\",\"name\":\"SILENT HILL 2\",\"title\":\"100% All Endings\",\"steamAppId\":\"2124490\",\"author\":\"EzzFrame\",\"version\":\"1.06\",\"tags\":[\"100%\",\"NG+\"],\"downloadUrl\":\"https://example.com/sh2_save.zip\",\"savePath\":\"%LOCALAPPDATA%\\\\SilentHill2\\\\Saved\\\\SaveGames\",\"archiveType\":\"zip\",\"steamCloudWarning\":true}]}";
         let cat = parse_save_catalog_json(raw).unwrap();
         assert_eq!(cat.saves.len(), 1);
         assert_eq!(cat.saves[0].id, "sh2-100");

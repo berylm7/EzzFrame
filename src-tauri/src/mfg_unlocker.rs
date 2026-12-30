@@ -124,7 +124,7 @@ pub fn fetch_latest_mfg_unlocker_release() -> Result<MfgUnlockerReleaseAsset, Ap
         .build();
     let body = agent
         .get(MFG_UNLOCKER_LATEST_RELEASE_URL)
-        .set("User-Agent", "FrameShift/1.3")
+        .set("User-Agent", "EzzFrame/1.4")
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| AppError::Validation(format!("MFG Unlocker GitHub API failed: {e}")))?
@@ -139,7 +139,7 @@ pub fn fetch_sha256sums(url: &str) -> Result<HashMap<String, String>, AppError> 
         .build();
     let body = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.3")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("Failed downloading SHA256SUMS.txt: {e}")))?
         .into_string()
@@ -162,7 +162,7 @@ pub fn download_mfg_unlocker_archive(url: &str, dest_path: &Path) -> Result<(), 
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.3")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("MFG Unlocker download failed: {e}")))?;
     let mut reader = resp.into_reader();

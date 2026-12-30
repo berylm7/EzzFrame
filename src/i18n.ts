@@ -352,7 +352,7 @@ export interface Dictionary {
 
 export const dict: Record<Lang, Dictionary> = {
   ar: {
-    appName: "FrameShift",
+    appName: "EzzFrame",
     navLibrary: "توليد الإطارات",
     navArabic: "تعريب الألعاب",
     navSaves: "ملفات الحفظ",
@@ -390,10 +390,10 @@ export const dict: Record<Lang, Dictionary> = {
     upgradeNow: "ترقية الآن",
     antiCheatBlockedTitle: "التعديل متوقف لحماية حسابك",
     antiCheatBlockedBody:
-      "تستخدم هذه اللعبة نظام مكافحة غش للأونلاين. تعديل ملفات DLL فيها سواء لتوليد الإطارات أو لتبديل DLSS قد يؤدي إلى حظر دائم لحسابك، لذلك يمنع FrameShift التعديل عليها تلقائياً.",
+      "تستخدم هذه اللعبة نظام مكافحة غش للأونلاين. تعديل ملفات DLL فيها سواء لتوليد الإطارات أو لتبديل DLSS قد يؤدي إلى حظر دائم لحسابك، لذلك يمنع EzzFrame التعديل عليها تلقائياً.",
     antiCheatDetectedLabel: "الحماية المكتشفة",
     antiCheatSafeNote:
-      "استخدم FrameShift في ألعاب الطور الفردي فقط.",
+      "استخدم EzzFrame في ألعاب الطور الفردي فقط.",
     genAUpgradeNote:
       "إصدار DLSS-G في هذه اللعبة قديم، وسيتم ترقيته تلقائياً إلى 310.9.16 مع حفظ نسخة احتياطية لاستعادتها عند الإلغاء.",
     genAUpgradeToggle:
@@ -541,7 +541,7 @@ export const dict: Record<Lang, Dictionary> = {
     supportButton: "دعم",
     supportTitle: "دعم التطوير",
     supportSubtitle:
-      "تطبيق FrameShift مجاني بالكامل. إذا أفادك التطبيق ورغبت في دعم التحديثات القادمة:",
+      "تطبيق EzzFrame مجاني بالكامل. إذا أفادك التطبيق ورغبت في دعم التحديثات القادمة:",
     supportKofiAction: "ادعمني عبر Ko-fi",
     supportKofiHint: "يقبل PayPal والبطاقات البنكية",
     supportDirectTransfers: "أو عبر التحويل المباشر (بدون عمولة)",
@@ -549,7 +549,7 @@ export const dict: Record<Lang, Dictionary> = {
     supportCopied: "تم النسخ",
     supportRedotNote: "تحويل داخلي فوري عبر RedotPay UID",
     supportBinanceNote: "تحويل داخلي عبر Binance UID",
-    appUpdateAvailable: "يتوفر تحديث جديد لتطبيق FrameShift",
+    appUpdateAvailable: "يتوفر تحديث جديد لتطبيق EzzFrame",
     appUpdateNow: "تحديث الآن",
     appUpdating: "جاري تحميل التحديث...",
     hagsFixBanner:
@@ -621,10 +621,10 @@ export const dict: Record<Lang, Dictionary> = {
     arabicRunningInstaller: "جاري التجهيز...",
     arabicDefenderThreatTitle: "أوقف Windows Defender مثبّت هذا التعريب",
     arabicDefenderThreatDesc:
-      "مثبّت التعريب الخارجي (.exe) غير موقّع رقمياً، لذلك قد يصنّفه Windows Defender أو SmartScreen كإنذار خاطئ (False Positive). يحترم FrameShift قرار الحماية ولا يتجاوزه تلقائياً.",
+      "مثبّت التعريب الخارجي (.exe) غير موقّع رقمياً، لذلك قد يصنّفه Windows Defender أو SmartScreen كإنذار خاطئ (False Positive). يحترم EzzFrame قرار الحماية ولا يتجاوزه تلقائياً.",
     arabicDefenderUnavailableTitle: "تعذّر فحص المثبّت عبر Windows Defender",
     arabicDefenderUnavailableDesc:
-      "يبدو أن خدمة Windows Defender غير نشطة على هذا الجهاز (غالباً بسبب وجود مضاد فيروسات آخر). لحمايتك، يرفض FrameShift تشغيل أي مثبّت خارجي دون اجتياز الفحص.",
+      "يبدو أن خدمة Windows Defender غير نشطة على هذا الجهاز (غالباً بسبب وجود مضاد فيروسات آخر). لحمايتك، يرفض EzzFrame تشغيل أي مثبّت خارجي دون اجتياز الفحص.",
     arabicDefenderHint:
       "إذا كنت تثق بالمترجم، يمكنك فتح المصدر الرسمي للتحقق أو التحميل مباشرة، أو مراجعة التنبيه بنفسك من: أمن Windows ← الحماية من الفيروسات والتهديدات ← محفوظات الحماية.",
     arabicOpenOfficialSource: "فتح المصدر الرسمي",
@@ -719,7 +719,7 @@ export const dict: Record<Lang, Dictionary> = {
     summarySpoofArch: "معمارية التزييف",
     modsTitle: "إدارة مودات اللعبة",
     modsSubtitle:
-      "حمّل المود الذي يعجبك من Nexus Mods ثم اختر الملف أو اسحبه هنا، وسيتولى FrameShift وضعه في المسار الصحيح مع نسخة احتياطية وإزالة آمنة.",
+      "حمّل المود الذي يعجبك من Nexus Mods ثم اختر الملف أو اسحبه هنا، وسيتولى EzzFrame وضعه في المسار الصحيح مع نسخة احتياطية وإزالة آمنة.",
     modsOpenNexusDirect: "فتح مودات اللعبة في Nexus Mods",
     modsOpenNexusSearch: "البحث عن اللعبة في Nexus Mods",
     modsInstallFileAction: "اختيار ملف مود وتثبيته",
@@ -737,14 +737,14 @@ export const dict: Record<Lang, Dictionary> = {
       "إذا كانت اللعبة تحتاج مشغّل مودات، ستجده بالأسفل بحالة واضحة — الأدوات المفتوحة المصدر تُثبّت هنا بضغطة زر، والباقي تحمّله من الرابط الرسمي وتسحبه هنا.",
     modsStep3Title: "اختر ملف المود أو اسحبه هنا",
     modsStep3Desc:
-      "يضع FrameShift كل ملف في مكانه الصحيح تلقائياً، ويحفظ نسخة احتياطية من أي ملف مستبدَل لتتمكن من الحذف بأمان في أي وقت.",
+      "يضع EzzFrame كل ملف في مكانه الصحيح تلقائياً، ويحفظ نسخة احتياطية من أي ملف مستبدَل لتتمكن من الحذف بأمان في أي وقت.",
     modsPrereqsHeading: "الأدوات الأساسية لتشغيل المودات",
     modsPrereqsReadyBadge: "جاهز",
     modsPrereqsMissingBadge: "مطلوب",
     modsPrereqsAutoInstall: "تثبيت تلقائي",
     modsPrereqsInstalling: "جاري التحميل والتثبيت...",
     modsPrereqsDownloadOfficial: "تحميل من الموقع الرسمي",
-    modsInstalledHeading: "المودات المثبّتة عبر FrameShift",
+    modsInstalledHeading: "المودات المثبّتة عبر EzzFrame",
     modsEmptyInstalled:
       "لم تُثبّت أي مودات لهذه اللعبة بعد. حمّل موداً من Nexus Mods ثم اختر الملف أو اسحبه هنا.",
     modsFilesCount: "ملفات",
@@ -754,7 +754,7 @@ export const dict: Record<Lang, Dictionary> = {
     modsSummaryDestination: "مسار التثبيت",
     modsSummaryInstalledCount: "المودات المثبّتة",
     modsSafetyFooter:
-      "يمنع FrameShift تشغيل ملفات .exe أو .bat داخل المودات تلقائياً ويحفظ نسخة احتياطية لكل ملف يتم استبداله.",
+      "يمنع EzzFrame تشغيل ملفات .exe أو .bat داخل المودات تلقائياً ويحفظ نسخة احتياطية لكل ملف يتم استبداله.",
     toastModInstalled: "تم تثبيت المود في المسار الصحيح بنجاح",
     toastModRemoved: "تمت إزالة المود واستعادة الملفات الأصلية",
     toastModPrereqInstalled: "تم تحميل وتثبيت الأداة الأساسية بنجاح",
@@ -779,7 +779,7 @@ export const dict: Record<Lang, Dictionary> = {
     modsManualDropBadge: "تحميل رسمي وسحب للتطبيق",
   },
   en: {
-    appName: "FrameShift",
+    appName: "EzzFrame",
     navLibrary: "Frame Generation",
     navArabic: "Arabic Patches",
     navSaves: "Save Files",
@@ -817,9 +817,9 @@ export const dict: Record<Lang, Dictionary> = {
     upgradeNow: "Upgrade",
     antiCheatBlockedTitle: "Disabled to protect your account",
     antiCheatBlockedBody:
-      "This title uses online anti-cheat protection. Modifying DLL files for Frame Generation or DLSS swapping can trigger permanent bans, so FrameShift locks this game automatically.",
+      "This title uses online anti-cheat protection. Modifying DLL files for Frame Generation or DLSS swapping can trigger permanent bans, so EzzFrame locks this game automatically.",
     antiCheatDetectedLabel: "Detected protection",
-    antiCheatSafeNote: "Use FrameShift only in single-player titles.",
+    antiCheatSafeNote: "Use EzzFrame only in single-player titles.",
     genAUpgradeNote:
       "This game ships a legacy DLSS-G file. It will be upgraded automatically to official NVIDIA 310.9.16 with a backup.",
     genAUpgradeToggle: "Upgrade DLSS-G automatically (backed up on disk)",
@@ -960,11 +960,11 @@ export const dict: Record<Lang, Dictionary> = {
     engineSyncingHint: "Fetching latest Frame Gen engine automatically...",
     toastEngineAutoUpdated: "Frame Gen engine updated automatically to",
     toastEngineOfflineNeeded:
-      "Could not fetch Frame Gen engine offline — connect once so FrameShift can download it automatically.",
+      "Could not fetch Frame Gen engine offline — connect once so EzzFrame can download it automatically.",
     supportButton: "Support",
     supportTitle: "Support Development",
     supportSubtitle:
-      "FrameShift is completely free. If it saved you time or boosted your FPS, you can support ongoing updates:",
+      "EzzFrame is completely free. If it saved you time or boosted your FPS, you can support ongoing updates:",
     supportKofiAction: "Buy me a coffee on Ko-fi",
     supportKofiHint: "Supports PayPal & bank cards",
     supportDirectTransfers: "Or direct transfers (zero platform fee)",
@@ -972,7 +972,7 @@ export const dict: Record<Lang, Dictionary> = {
     supportCopied: "Copied",
     supportRedotNote: "Instant internal transfer via RedotPay UID",
     supportBinanceNote: "Internal transfer via Binance UID",
-    appUpdateAvailable: "A new FrameShift update is available",
+    appUpdateAvailable: "A new EzzFrame update is available",
     appUpdateNow: "Update now",
     appUpdating: "Downloading update...",
     hagsFixBanner:
@@ -1043,10 +1043,10 @@ export const dict: Record<Lang, Dictionary> = {
     arabicRunningInstaller: "Preparing...",
     arabicDefenderThreatTitle: "Windows Defender blocked this installer",
     arabicDefenderThreatDesc:
-      "External community translation installers (.exe) are unsigned and can trigger Windows Defender or SmartScreen false positives. FrameShift respects Defender and never bypasses it.",
+      "External community translation installers (.exe) are unsigned and can trigger Windows Defender or SmartScreen false positives. EzzFrame respects Defender and never bypasses it.",
     arabicDefenderUnavailableTitle: "Windows Defender scan could not run",
     arabicDefenderUnavailableDesc:
-      "Windows Defender appears inactive on this PC (often because a third-party antivirus is installed). For your safety, FrameShift will not launch external installers without a passing scan.",
+      "Windows Defender appears inactive on this PC (often because a third-party antivirus is installed). For your safety, EzzFrame will not launch external installers without a passing scan.",
     arabicDefenderHint:
       "If you trust the translator, open the official source page to verify or download directly, or review the alert in Windows Security → Virus & threat protection → Protection history.",
     arabicOpenOfficialSource: "Open official source",
@@ -1141,7 +1141,7 @@ export const dict: Record<Lang, Dictionary> = {
     summarySpoofArch: "Spoofed arch",
     modsTitle: "Game Mod Manager",
     modsSubtitle:
-      "Download any mod from Nexus Mods, then pick or drop the archive here — FrameShift routes every file safely with automatic backup and 1-click removal.",
+      "Download any mod from Nexus Mods, then pick or drop the archive here — EzzFrame routes every file safely with automatic backup and 1-click removal.",
     modsOpenNexusDirect: "Browse Mods on Nexus Mods",
     modsOpenNexusSearch: "Find Game on Nexus Mods",
     modsInstallFileAction: "Select & Install Mod File",
@@ -1149,7 +1149,7 @@ export const dict: Record<Lang, Dictionary> = {
     modsPickFileTitle: "Choose a mod file (.zip / .7z / .rar / .pak / .asi)",
     modsDropHint: "Or drag and drop the mod archive anywhere on this screen",
     modsDropOverlayTitle: "Drop mod file here to install",
-    modsDropOverlaySub: "FrameShift will route the files into this game with automatic backup",
+    modsDropOverlaySub: "EzzFrame will route the files into this game with automatic backup",
     modsStepsHeading: "How to install a mod in 3 steps",
     modsStep1Title: "Open Nexus Mods & download the mod",
     modsStep1Desc:
@@ -1159,7 +1159,7 @@ export const dict: Record<Lang, Dictionary> = {
       "If this game needs a mod loader, you will see it listed below — open-source loaders install in 1 click, and others can be downloaded officially and dropped right here.",
     modsStep3Title: "Pick or drop the mod file here",
     modsStep3Desc:
-      "FrameShift automatically places every file in the right folder, backs up overwritten files, and lets you remove any mod cleanly.",
+      "EzzFrame automatically places every file in the right folder, backs up overwritten files, and lets you remove any mod cleanly.",
     modsPrereqsHeading: "Core Mod Loaders & Requirements",
     modsPrereqsReadyBadge: "Ready",
     modsPrereqsMissingBadge: "Missing",
@@ -1176,7 +1176,7 @@ export const dict: Record<Lang, Dictionary> = {
     modsSummaryDestination: "Install path",
     modsSummaryInstalledCount: "Installed mods",
     modsSafetyFooter:
-      "FrameShift blocks untrusted .exe/.bat scripts inside mod archives and backs up any overwritten game files automatically.",
+      "EzzFrame blocks untrusted .exe/.bat scripts inside mod archives and backs up any overwritten game files automatically.",
     toastModInstalled: "Mod installed cleanly",
     toastModRemoved: "Mod removed and original files restored",
     toastModPrereqInstalled: "Core framework downloaded and installed",

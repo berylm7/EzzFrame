@@ -1,9 +1,10 @@
-# FrameShift Manager (فريم شيفت)
+# EzzFrame (إيز فريم)
 
-**FrameShift Manager** by [berylm7](https://github.com/berylm7) — **DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic Game Translations** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
+**EzzFrame** by [berylm7](https://github.com/berylm7) (part of [EZZPC](https://ezzpc.store/ezzframe)) — **DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic Game Translations** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
 
-[![Download Latest Release](https://img.shields.io/github/v/release/berylm7/FrameShift?label=Download%20Installer&color=76b900&style=for-the-badge)](https://github.com/berylm7/FrameShift/releases/latest)
-[![Website](https://img.shields.io/badge/Website-FrameShift%20Manager-76b900?style=for-the-badge)](https://berylm7.github.io/FrameShift/)
+[![Download Latest Release](https://img.shields.io/github/v/release/berylm7/EzzFrame?label=Download%20Installer&color=76b900&style=for-the-badge)](https://github.com/berylm7/EzzFrame/releases/latest)
+[![Website](https://img.shields.io/badge/Website-EzzFrame-76b900?style=for-the-badge)](https://berylm7.github.io/EzzFrame/)
+[![EZZPC Page](https://img.shields.io/badge/EZZPC-ezzpc.store%2Fezzframe-00E5FF?style=for-the-badge)](https://ezzpc.store/ezzframe)
 
 ---
 
@@ -11,13 +12,13 @@
 
 Download and run the single-file installer from the Releases page:
 
-**[Download Latest FrameShift Installer (Windows x64)](https://github.com/berylm7/FrameShift/releases/latest)**
+**[Download Latest EzzFrame Installer (Windows x64)](https://github.com/berylm7/EzzFrame/releases/latest)**
 
 - Installs cleanly with Desktop & Start Menu shortcuts and an uninstaller.
 - Automatically handles Microsoft WebView2 Runtime if missing.
-- Automatically checks for newer `FrameShift` releases and keeps the `dlssg_for_sm86` engine updated in the background.
+- Automatically checks for newer `EzzFrame` releases and keeps the `dlssg_for_sm86` engine updated in the background.
 
-> **Note on Windows SmartScreen:** Because FrameShift is an independent free open-source release without a paid EV code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first run. Click **More info → Run anyway**, or verify the SHA-256 hash listed on the Release page.
+> **Note on Windows SmartScreen:** Because EzzFrame is an independent free open-source release without a paid EV code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first run. Click **More info → Run anyway**, or verify the SHA-256 hash listed on the Release page.
 
 ---
 
@@ -62,27 +63,27 @@ Download and run the single-file installer from the Releases page:
 ## Credits
 
 - Frame Generation engine (RTX): [sdli1995/dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86)
-- AMD FSR 4 / XeSS / FSR-FG engine: [optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler) *(free & open source; FrameShift is an independent community manager, not an official OptiScaler product)*
+- AMD FSR 4 / XeSS / FSR-FG engine: [optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler) *(free & open source; EzzFrame is an independent community manager, not an official OptiScaler product)*
 - Signed upscaler DLL catalog: [beeradmoore/dlss-swapper](https://github.com/beeradmoore/dlss-swapper)
 
 ---
 
-## نبذة بالعربية — فريم شيفت مانجر (FrameShift Manager)
+## نبذة بالعربية — إيز فريم (EzzFrame)
 
-**FrameShift Manager (فريم شيفت / فريم شيفت مانجر)** من تطوير **berylm7** هو برنامج مجاني ومفتوح المصدر لنظام ويندوز (Windows 10/11 64-bit) يجمع في واجهة واحدة عربية وإنجليزية:
+**EzzFrame (إيز فريم)** من تطوير **berylm7** (ضمن منظومة [EZZPC](https://ezzpc.store/ezzframe)) هو برنامج مجاني ومفتوح المصدر لنظام ويندوز (Windows 10/11 64-bit) يجمع في واجهة واحدة عربية وإنجليزية:
 
 - **توليد الإطارات DLSS Frame Generation & Multi-Frame Gen** لكروت NVIDIA RTX 20 / 30 / 40 / 50.
 - **AMD FSR 4 (OptiScaler) & FSR-FG** لكروت AMD Radeon RX 5000 / 6000 / 7000 / 9000 و Intel Arc و NVIDIA.
 - **DLSS Swapper + DLSS 4 Model Presets** لتحديث ملفات DLL الرسمية بأمان مع نسخ احتياطي واسترجاع بضغطة زر.
-- **قسم تعريب الألعاب (Arabic Game Translations)** لتثبيت التعريبات الجاهزة تلقائياً مع دعم الألعاب المحمية من الغش (Anti-Cheat Protection).
+- **قسم تعريب الألعاب (Arabic Game Translations)** لتثبيت التعريبات الجاهزة تلقائياً مع دعم حماية ألعاب الأونلاين (Anti-Cheat Protection).
 
-رابط التحميل الرسمي: [berylm7/FrameShift Releases](https://github.com/berylm7/FrameShift/releases/latest) | الموقع الرسمي: [FrameShift Manager](https://berylm7.github.io/FrameShift/)
+رابط التحميل الرسمي: [berylm7/EzzFrame Releases](https://github.com/berylm7/EzzFrame/releases/latest) | الموقع الرسمي: [EzzFrame](https://berylm7.github.io/EzzFrame/) | صفحة EZZPC: [ezzpc.store/ezzframe](https://ezzpc.store/ezzframe)
 
 ---
 
 ## Support
 
-FrameShift Manager is completely free and open source. If it helped you, you can support ongoing development:
+EzzFrame is completely free and open source. If it helped you, you can support ongoing development:
 
 - **Ko-fi (PayPal / Card):** https://ko-fi.com/berylm7
 - **RedotPay UID:** `1458954306`

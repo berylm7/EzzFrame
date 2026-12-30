@@ -265,7 +265,7 @@ fn download_small_image(url: &str, dest: &Path) -> bool {
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(8))
         .build();
-    let Ok(resp) = agent.get(url).set("User-Agent", "FrameShift/1.1").call() else {
+    let Ok(resp) = agent.get(url).set("User-Agent", "EzzFrame/1.4").call() else {
         return false;
     };
     let mut buf = Vec::new();
@@ -299,7 +299,7 @@ fn lookup_steam_app_id_by_name(game_name: &str) -> Option<String> {
         .build();
     let body = agent
         .get(&url)
-        .set("User-Agent", "FrameShift/1.1")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .ok()?
         .into_string()
@@ -322,7 +322,7 @@ pub fn load_game_artwork(
         }
     }
 
-    // 2. Local FrameShift disk cache
+    // 2. Local EzzFrame disk cache
     let cover_file = artwork_cache_dir.join(format!("{}_cover.jpg", game.id));
     let hero_file = artwork_cache_dir.join(format!("{}_hero.jpg", game.id));
     let miss_file = artwork_cache_dir.join(format!("{}.miss", game.id));

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://berylm7.github.io/FrameShift/sitemap.xml
+Sitemap: https://berylm7.github.io/EzzFrame/sitemap.xml

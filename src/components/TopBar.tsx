@@ -1,4 +1,4 @@
-import { FrameShiftLogo } from "./FrameShiftLogo";
+import { EzzFrameLogo } from "./EzzFrameLogo";
 import type { Dictionary, Lang } from "../i18n";
 import type { SystemReadiness } from "../types";
 
@@ -60,7 +60,7 @@ export function TopBar({
           onClick={() => onSelectSection("library")}
           className="flex items-center gap-2.5 cursor-pointer shrink-0"
         >
-          <FrameShiftLogo size={26} />
+          <EzzFrameLogo size={26} />
           <bdi
             dir="ltr"
             className="text-[17px] font-semibold text-[#ededed] leading-none"

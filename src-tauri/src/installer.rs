@@ -574,7 +574,7 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
                     .map_err(|e| AppError::Validation(format!("Invalid source DLL: {e}")))?;
                 if !canon_src.starts_with(&data_root) || !canon_src.is_file() {
                     return Err(AppError::Validation(
-                        "Refused elevated SwapDll: source outside FrameShift data directory".into(),
+                        "Refused elevated SwapDll: source outside EzzFrame data directory".into(),
                     ));
                 }
                 let allowed_dst = [

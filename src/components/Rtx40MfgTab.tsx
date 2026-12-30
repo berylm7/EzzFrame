@@ -292,7 +292,7 @@ export function Rtx40MfgTab({
         </section>
       </div>
 
-      {/* Side Action & Summary Rail (single primary action, matching FrameShift chrome) */}
+      {/* Side Action & Summary Rail (single primary action, matching EzzFrame chrome) */}
       <aside className="rounded-xl bg-[#1a1a1c] border border-white/[0.08] p-5 space-y-5 lg:sticky lg:top-6">
         <div className="space-y-3">
           {!isInstalled || proxyChanged ? (

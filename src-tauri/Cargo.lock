@@ -833,6 +833,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ezzframe"
+version = "1.4.7"
+dependencies = [
+ "base64 0.22.1",
+ "hex",
+ "md-5",
+ "pelite",
+ "serde",
+ "serde_json",
+ "sevenz-rust",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "thiserror 2.0.27",
+ "ureq",
+ "walkdir",
+ "windows-sys 0.59.0",
+ "winreg 0.52.0",
+ "zip",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -941,31 +966,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
-]
-
-[[package]]
-name = "frameshift"
-version = "1.4.7"
-dependencies = [
- "base64 0.22.1",
- "hex",
- "md-5",
- "pelite",
- "serde",
- "serde_json",
- "sevenz-rust",
- "sha2 0.10.9",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tempfile",
- "thiserror 2.0.27",
- "ureq",
- "walkdir",
- "windows-sys 0.59.0",
- "winreg 0.52.0",
- "zip",
 ]
 
 [[package]]

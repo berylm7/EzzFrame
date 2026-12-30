@@ -2173,8 +2173,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 description_ar: "مطلوب لتشغيل أغلب مودات السكربتات (.asi) في Red Dead Redemption 2",
                 description_en: "Required by most .asi script mods in Red Dead Redemption 2",
                 official_url: "https://www.dev-c.com/rdr2/scripthookrdr2/",
-                drop_hint_ar: Some("حمّل ملف الـ ZIP من الموقع الرسمي ثم اسحبه هنا وسيثبته FrameShift تلقائياً"),
-                drop_hint_en: Some("Download the ZIP from the official site and drop it here — FrameShift installs it cleanly"),
+                drop_hint_ar: Some("حمّل ملف الـ ZIP من الموقع الرسمي ثم اسحبه هنا وسيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download the ZIP from the official site and drop it here — EzzFrame installs it cleanly"),
                 spec: PrereqDownloadSpec::ManualDrop,
                 detect_fn: detect_rdr2_scripthook,
             },
@@ -2184,8 +2184,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 description_ar: "مطلوب لمودات الملابس، الشخصيات، والأسلحة التي توضع داخل مجلد lml",
                 description_en: "Required for model, texture, and asset mods installed into lml/",
                 official_url: "https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/",
-                drop_hint_ar: Some("حمّل ملف LML المضغوط من الموقع الرسمي واسحبه هنا — سيستخرج FrameShift ملفات ModLoader تلقائياً"),
-                drop_hint_en: Some("Download the official LML ZIP and drop it here — FrameShift extracts ModLoader automatically"),
+                drop_hint_ar: Some("حمّل ملف LML المضغوط من الموقع الرسمي واسحبه هنا — سيستخرج EzzFrame ملفات ModLoader تلقائياً"),
+                drop_hint_en: Some("Download the official LML ZIP and drop it here — EzzFrame extracts ModLoader automatically"),
                 spec: PrereqDownloadSpec::ManualDrop,
                 detect_fn: detect_rdr2_lml,
             },
@@ -2197,8 +2197,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 description_ar: "المشغّل الأساسي لمودات GTA V في طور القصة",
                 description_en: "Core script loader for GTA V Story Mode mods",
                 official_url: "https://www.dev-c.com/gtav/scripthookv/",
-                drop_hint_ar: Some("حمّل ملف الـ ZIP الرسمي ثم اسحبه هنا وسيثبته FrameShift تلقائياً"),
-                drop_hint_en: Some("Download the official ZIP and drop it here — FrameShift installs it cleanly"),
+                drop_hint_ar: Some("حمّل ملف الـ ZIP الرسمي ثم اسحبه هنا وسيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download the official ZIP and drop it here — EzzFrame installs it cleanly"),
                 spec: PrereqDownloadSpec::ManualDrop,
                 detect_fn: detect_gtav_scripthook,
             },
@@ -2358,8 +2358,8 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             default_destination_hint: "Game Root / lml/",
             online_warning_ar: Some("تنبيه مهم: استخدم المودات في طور القصة فقط، وأزلها قبل الدخول إلى Red Dead Online لتجنب حظر الحساب."),
             online_warning_en: Some("Important: Use mods in Story Mode only, and remove them before launching Red Dead Online."),
-            guide_note_ar: "بعد تثبيت الأدوات الأساسية بالأسفل، اسحب أي مود (.zip أو .7z أو .asi) هنا. يوجّه FrameShift ملفات .asi إلى جذر اللعبة ومودات LML إلى مجلد lml تلقائياً.",
-            guide_note_en: "Once the prerequisites below are ready, drop any mod (.zip, .7z, or .asi) here. FrameShift automatically routes .asi plugins to the game root and LML packages into lml/.",
+            guide_note_ar: "بعد تثبيت الأدوات الأساسية بالأسفل، اسحب أي مود (.zip أو .7z أو .asi) هنا. يوجّه EzzFrame ملفات .asi إلى جذر اللعبة ومودات LML إلى مجلد lml تلقائياً.",
+            guide_note_en: "Once the prerequisites below are ready, drop any mod (.zip, .7z, or .asi) here. EzzFrame automatically routes .asi plugins to the game root and LML packages into lml/.",
         },
         ProfileKind::Gta5 => ProfileKindMeta {
             engine_label: "RAGE / GTA V",
@@ -2376,8 +2376,8 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             default_destination_hint: "archive/pc/mod • r6/ • red4ext/",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "ثبّت الأدوات الأساسية بضغطة زر بالأسفل (RED4ext و CET وغيرها)، ثم اسحب أي مود من Nexus Mods هنا ليضعه FrameShift في مساره الصحيح تلقائياً.",
-            guide_note_en: "Install the core frameworks below with 1 click (RED4ext, CET, etc.), then drop any Nexus Mods archive here and FrameShift places every folder automatically.",
+            guide_note_ar: "ثبّت الأدوات الأساسية بضغطة زر بالأسفل (RED4ext و CET وغيرها)، ثم اسحب أي مود من Nexus Mods هنا ليضعه EzzFrame في مساره الصحيح تلقائياً.",
+            guide_note_en: "Install the core frameworks below with 1 click (RED4ext, CET, etc.), then drop any Nexus Mods archive here and EzzFrame places every folder automatically.",
         },
         ProfileKind::Witcher3 => ProfileKindMeta {
             engine_label: "REDengine 3",
@@ -2385,8 +2385,8 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             default_destination_hint: "mods/ • dlc/",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "اسحب أرشيف المود من Nexus Mods هنا وسيضعه FrameShift تلقائياً داخل مجلد mods/ أو dlc/ مع إمكانية الحذف بضغطة زر.",
-            guide_note_en: "Drop any Nexus Mods archive here and FrameShift automatically places mod* folders into mods/ and dlc* folders into dlc/ with 1-click removal.",
+            guide_note_ar: "اسحب أرشيف المود من Nexus Mods هنا وسيضعه EzzFrame تلقائياً داخل مجلد mods/ أو dlc/ مع إمكانية الحذف بضغطة زر.",
+            guide_note_en: "Drop any Nexus Mods archive here and EzzFrame automatically places mod* folders into mods/ and dlc* folders into dlc/ with 1-click removal.",
         },
         ProfileKind::BethesdaData => ProfileKindMeta {
             engine_label: "Creation Engine",
@@ -2412,8 +2412,8 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             default_destination_hint: r"Content\Paks\~mods",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "ألعاب Unreal Engine لا تحتاج أدوات إضافية لأغلب المودات. حمّل المود من Nexus Mods واسحبه هنا ليضعه FrameShift تلقائياً داخل مجلد ~mods.",
-            guide_note_en: "Most Unreal Engine mods need no extra tools. Download the mod from Nexus Mods and drop it here — FrameShift places .pak/.ucas/.utoc files directly into ~mods.",
+            guide_note_ar: "ألعاب Unreal Engine لا تحتاج أدوات إضافية لأغلب المودات. حمّل المود من Nexus Mods واسحبه هنا ليضعه EzzFrame تلقائياً داخل مجلد ~mods.",
+            guide_note_en: "Most Unreal Engine mods need no extra tools. Download the mod from Nexus Mods and drop it here — EzzFrame places .pak/.ucas/.utoc files directly into ~mods.",
         },
         ProfileKind::UnityBepInEx => ProfileKindMeta {
             engine_label: "Unity / BepInEx",
@@ -2439,8 +2439,8 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             default_destination_hint: "Game Root",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "حمّل المود من Nexus Mods واسحبه هنا. يحتفظ FrameShift بنسخة احتياطية من أي ملف يتم استبداله لتتمكن من إزالة المود بأمان في أي وقت.",
-            guide_note_en: "Download the mod from Nexus Mods and drop it here. FrameShift backs up any overwritten game files so you can uninstall cleanly anytime.",
+            guide_note_ar: "حمّل المود من Nexus Mods واسحبه هنا. يحتفظ EzzFrame بنسخة احتياطية من أي ملف يتم استبداله لتتمكن من إزالة المود بأمان في أي وقت.",
+            guide_note_en: "Download the mod from Nexus Mods and drop it here. EzzFrame backs up any overwritten game files so you can uninstall cleanly anytime.",
         },
     }
 }
@@ -2924,7 +2924,7 @@ fn plan_mod_routing(
 
     if safe_files.is_empty() {
         return Err(AppError::Validation(
-            "This archive only contains executable installers (.exe/.bat) and no installable mod files. FrameShift blocks external mod installers for your safety.".into(),
+            "This archive only contains executable installers (.exe/.bat) and no installable mod files. EzzFrame blocks external mod installers for your safety.".into(),
         ));
     }
 
@@ -3298,7 +3298,7 @@ fn check_proxy_conflict(
             .any(|p| p.eq_ignore_ascii_case(fname))
         {
             return Err(AppError::Validation(format!(
-                "File conflict: '{fname}' is currently used by FrameShift (Frame Gen / OptiScaler / MFG) in this game. Please switch FrameShift to a different proxy DLL (e.g. version.dll or winmm.dll) first, then install this mod."
+                "File conflict: '{fname}' is currently used by EzzFrame (Frame Gen / OptiScaler / MFG) in this game. Please switch EzzFrame to a different proxy DLL (e.g. version.dll or winmm.dll) first, then install this mod."
             )));
         }
     }
@@ -3474,7 +3474,7 @@ fn fetch_github_release_asset(
         .build();
     let body = agent
         .get(&url)
-        .set("User-Agent", "FrameShift/1.4")
+        .set("User-Agent", "EzzFrame/1.4")
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| AppError::Validation(format!("GitHub API request failed for {repo}: {e}")))?
@@ -3516,7 +3516,7 @@ fn download_https_file(url: &str, dest: &Path) -> Result<(), AppError> {
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.4")
+        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .map_err(|e| AppError::Validation(format!("Download failed: {e}")))?;
     let mut reader = resp.into_reader();
@@ -3575,7 +3575,7 @@ pub fn install_prerequisite_for_game(
         } => (repo, asset_match, extract_only_file, create_subdirs),
         PrereqDownloadSpec::ManualDrop => {
             return Err(AppError::Validation(format!(
-                "{} must be downloaded from its official site and dropped into FrameShift.",
+                "{} must be downloaded from its official site and dropped into EzzFrame.",
                 def.name
             )));
         }
@@ -3897,7 +3897,7 @@ mod tests {
         write_zip(&oiv_zip, &[("IronMan.oiv", b"OIV")]);
         assert!(install_local_mod_for_game(&gta, &oiv_zip, &data_dir, &[]).is_err());
 
-        // Proxy DLL conflict with active FrameShift proxy is blocked
+        // Proxy DLL conflict with active EzzFrame proxy is blocked
         let conflict_zip = tmp.path().join("ProxyMod.zip");
         write_zip(&conflict_zip, &[("version.dll", b"MOD_DLL")]);
         let conflict_err = install_local_mod_for_game(
