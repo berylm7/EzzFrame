@@ -1,3 +1,4 @@
+import { Coffee } from "lucide-react";
 import { EzzFrameLogo } from "./EzzFrameLogo";
 import type { Dictionary, Lang } from "../i18n";
 import type { SystemReadiness } from "../types";
@@ -137,9 +138,13 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenSupport}
-          className="h-8 px-3 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[13px] font-medium text-[#a1a1a6] hover:text-[#ededed] transition-colors cursor-pointer"
+          className="h-8 px-3 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[13px] font-medium text-[#a1a1a6] hover:text-[#ededed] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         >
-          {t.supportButton}
+          <Coffee
+            className="w-3.5 h-3.5 text-[#e0a346] shrink-0"
+            strokeWidth={1.8}
+          />
+          <span>{t.supportButton}</span>
         </button>
 
         <button

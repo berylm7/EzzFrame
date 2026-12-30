@@ -10,7 +10,6 @@ export interface Dictionary {
   tabFrameGen: string;
   tabOptiScaler: string;
   tabDlssSwapper: string;
-  tabMods: string;
   systemReady: string;
   systemAttention: string;
   driver: string;
@@ -361,7 +360,6 @@ export const dict: Record<Lang, Dictionary> = {
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
-    tabMods: "المودات",
     systemReady: "جاهز",
     systemAttention: "راجع التعريف",
     driver: "التعريف",
@@ -538,7 +536,7 @@ export const dict: Record<Lang, Dictionary> = {
     toastEngineAutoUpdated: "تم تحديث محرك Frame Gen تلقائياً إلى الإصدار",
     toastEngineOfflineNeeded:
       "تعذر تحميل محرك Frame Gen بدون إنترنت — اتصل بالإنترنت لمرة واحدة ليتم تحميله تلقائياً.",
-    supportButton: "دعم",
+    supportButton: "دعم المطور",
     supportTitle: "دعم التطوير",
     supportSubtitle:
       "تطبيق EzzFrame مجاني بالكامل. إذا أفادك التطبيق ورغبت في دعم التحديثات القادمة:",
@@ -788,7 +786,6 @@ export const dict: Record<Lang, Dictionary> = {
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
-    tabMods: "Mods",
     systemReady: "Ready",
     systemAttention: "Check driver",
     driver: "Driver",
@@ -961,7 +958,7 @@ export const dict: Record<Lang, Dictionary> = {
     toastEngineAutoUpdated: "Frame Gen engine updated automatically to",
     toastEngineOfflineNeeded:
       "Could not fetch Frame Gen engine offline — connect once so EzzFrame can download it automatically.",
-    supportButton: "Support",
+    supportButton: "Support Developer",
     supportTitle: "Support Development",
     supportSubtitle:
       "EzzFrame is completely free. If it saved you time or boosted your FPS, you can support ongoing updates:",

@@ -10,7 +10,6 @@ import {
 } from "./components/ArabicPatchesView";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
-import { GameModsTab } from "./components/GameModsTab";
 import { LogDrawer } from "./components/LogDrawer";
 import { ModsSectionView } from "./components/ModsSectionView";
 import { OptiScalerTab } from "./components/OptiScalerTab";
@@ -127,7 +126,7 @@ export default function App() {
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "frameGen" | "optiscaler" | "swapper" | "mods"
+    "frameGen" | "optiscaler" | "swapper"
   >("frameGen");
   const [gameModStatuses, setGameModStatuses] = useState<
     Record<string, GameModStatus>
@@ -191,9 +190,6 @@ export default function App() {
     "library"
   );
   const activeModsGameIdRef = useRef<string | null>(null);
-  const activeTabRef = useRef<"frameGen" | "optiscaler" | "swapper" | "mods">(
-    "frameGen"
-  );
   const busyActionRef = useRef<string | null>(null);
   const busyModOpRef = useRef<string | null>(null);
   const langRef = useRef<Lang>(lang);
@@ -209,9 +205,6 @@ export default function App() {
   useEffect(() => {
     activeModsGameIdRef.current = activeModsGameId;
   }, [activeModsGameId]);
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
   useEffect(() => {
     busyActionRef.current = busyAction;
   }, [busyAction]);
@@ -488,19 +481,7 @@ export default function App() {
     if (activeTab === "swapper" && !manifest && !loadingManifest) {
       void loadManifest(false);
     }
-    if (
-      activeTab === "mods" &&
-      activeGameId &&
-      !gameModStatuses[activeGameId]
-    ) {
-      api
-        .getGameModStatus(activeGameId)
-        .then((st) =>
-          setGameModStatuses((prev) => ({ ...prev, [activeGameId]: st }))
-        )
-        .catch(() => {});
-    }
-  }, [activeTab, activeGameId, gameModStatuses, manifest, loadingManifest, loadManifest]);
+  }, [activeTab, manifest, loadingManifest, loadManifest]);
 
   const loadArabicCatalog = useCallback(
     async (forceRefresh = false) => {
@@ -717,14 +698,6 @@ export default function App() {
             activeModsGameIdRef.current
           ) {
             void handleInstallGameModFile(activeModsGameIdRef.current, first);
-            return;
-          }
-          if (
-            activeSectionRef.current === "library" &&
-            activeGameIdRef.current &&
-            activeTabRef.current === "mods"
-          ) {
-            void handleInstallGameModFile(activeGameIdRef.current, first);
             return;
           }
           if (first.toLowerCase().endsWith(".zip")) {
@@ -1874,10 +1847,7 @@ export default function App() {
                   {!isBlocked &&
                     (selectedAnalysis?.installed ||
                       (activeGameId && mfgStatuses[activeGameId]?.installed) ||
-                      (activeGameId && optiStatuses[activeGameId]?.installed) ||
-                      (activeGameId &&
-                        (gameModStatuses[activeGameId]?.installedMods.length ??
-                          0) > 0)) &&
+                      (activeGameId && optiStatuses[activeGameId]?.installed)) &&
                     selectedAnalysis && (
                       <button
                         type="button"
@@ -1936,13 +1906,11 @@ export default function App() {
                         ["frameGen", t.tabFrameGen],
                         ["optiscaler", t.tabOptiScaler],
                         ["swapper", t.tabDlssSwapper],
-                        ["mods", t.tabMods],
                       ] as const)
                     : ([
                         ["optiscaler", t.tabOptiScaler],
                         ["swapper", t.tabDlssSwapper],
                         ["frameGen", t.tabFrameGen],
-                        ["mods", t.tabMods],
                       ] as const)
                   ).map(([tabKey, tabLabel]) => (
                     <button
@@ -1960,31 +1928,7 @@ export default function App() {
                   ))}
                 </div>
 
-                {activeTab === "mods" ? (
-                  <GameModsTab
-                    t={t}
-                    lang={lang}
-                    status={gameModStatuses[selectedGame.id] ?? null}
-                    busyOp={busyModOp}
-                    onOpenNexus={(url) => {
-                      api
-                        .openExternalUrl(url)
-                        .catch((e) => pushToast("err", String(e)));
-                    }}
-                    onPickAndInstallMod={() =>
-                      void handlePickAndInstallGameMod()
-                    }
-                    onInstallPrerequisite={(pid) =>
-                      void handleInstallModPrerequisite(pid)
-                    }
-                    onUninstallMod={(modId) =>
-                      void handleUninstallGameModEntry(modId)
-                    }
-                    onOpenFolder={() =>
-                      handleOpenFolderSafe(selectedGame.rootDir)
-                    }
-                  />
-                ) : activeTab === "optiscaler" ? (
+                {activeTab === "optiscaler" ? (
                   <OptiScalerTab
                     t={t}
                     gpuFamily={boot.system.gpuFamily}
@@ -2379,20 +2323,12 @@ export default function App() {
       {dragging && (
         <div className="fixed inset-0 z-50 bg-[#141415]/90 border-2 border-dashed border-[#76b900] m-4 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <div className="text-[18px] font-semibold text-[#ededed]">
-            {(activeSection === "mods" && activeModsGameId) ||
-            (activeSection === "library" &&
-              activeGameId &&
-              activeTab === "mods" &&
-              !isBlocked)
+            {activeSection === "mods" && activeModsGameId
               ? t.modsDropOverlayTitle
               : t.dropOverlayTitle}
           </div>
           <div className="text-[14px] text-[#a1a1a6]">
-            {(activeSection === "mods" && activeModsGameId) ||
-            (activeSection === "library" &&
-              activeGameId &&
-              activeTab === "mods" &&
-              !isBlocked)
+            {activeSection === "mods" && activeModsGameId
               ? t.modsDropOverlaySub
               : t.dropOverlaySub}
           </div>
