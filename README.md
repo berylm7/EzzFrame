@@ -1,10 +1,9 @@
 # EzzFrame (إيز فريم)
 
-**EzzFrame** by [berylm7](https://github.com/berylm7) (part of [EZZPC](https://ezzpc.store/ezzframe)) — **DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic Game Translations** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
+**EzzFrame** by [berylm7](https://github.com/berylm7) — **DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic Game Translations** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
 
 [![Download Latest Release](https://img.shields.io/github/v/release/berylm7/EzzFrame?label=Download%20Installer&color=76b900&style=for-the-badge)](https://github.com/berylm7/EzzFrame/releases/latest)
 [![Website](https://img.shields.io/badge/Website-EzzFrame-76b900?style=for-the-badge)](https://berylm7.github.io/EzzFrame/)
-[![EZZPC Page](https://img.shields.io/badge/EZZPC-ezzpc.store%2Fezzframe-00E5FF?style=for-the-badge)](https://ezzpc.store/ezzframe)
 
 ---
 
@@ -70,14 +69,14 @@ Download and run the single-file installer from the Releases page:
 
 ## نبذة بالعربية — إيز فريم (EzzFrame)
 
-**EzzFrame (إيز فريم)** من تطوير **berylm7** (ضمن منظومة [EZZPC](https://ezzpc.store/ezzframe)) هو برنامج مجاني ومفتوح المصدر لنظام ويندوز (Windows 10/11 64-bit) يجمع في واجهة واحدة عربية وإنجليزية:
+**EzzFrame (إيز فريم)** من تطوير **berylm7** هو برنامج مجاني ومفتوح المصدر لنظام ويندوز (Windows 10/11 64-bit) يجمع في واجهة واحدة عربية وإنجليزية:
 
 - **توليد الإطارات DLSS Frame Generation & Multi-Frame Gen** لكروت NVIDIA RTX 20 / 30 / 40 / 50.
 - **AMD FSR 4 (OptiScaler) & FSR-FG** لكروت AMD Radeon RX 5000 / 6000 / 7000 / 9000 و Intel Arc و NVIDIA.
 - **DLSS Swapper + DLSS 4 Model Presets** لتحديث ملفات DLL الرسمية بأمان مع نسخ احتياطي واسترجاع بضغطة زر.
 - **قسم تعريب الألعاب (Arabic Game Translations)** لتثبيت التعريبات الجاهزة تلقائياً مع دعم حماية ألعاب الأونلاين (Anti-Cheat Protection).
 
-رابط التحميل الرسمي: [berylm7/EzzFrame Releases](https://github.com/berylm7/EzzFrame/releases/latest) | الموقع الرسمي: [EzzFrame](https://berylm7.github.io/EzzFrame/) | صفحة EZZPC: [ezzpc.store/ezzframe](https://ezzpc.store/ezzframe)
+رابط التحميل الرسمي: [berylm7/EzzFrame Releases](https://github.com/berylm7/EzzFrame/releases/latest) | الموقع الرسمي: [EzzFrame](https://berylm7.github.io/EzzFrame/)
 
 ---
 
