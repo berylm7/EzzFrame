@@ -12,6 +12,7 @@ import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { GameModsTab } from "./components/GameModsTab";
 import { LogDrawer } from "./components/LogDrawer";
+import { ModsSectionView } from "./components/ModsSectionView";
 import { OptiScalerTab } from "./components/OptiScalerTab";
 import { Rtx40MfgTab } from "./components/Rtx40MfgTab";
 import { SaveFilesView } from "./components/SaveFilesView";
@@ -95,10 +96,11 @@ export default function App() {
   const [artworks, setArtworks] = useState<Record<string, GameArtwork>>({});
   const [analyses, setAnalyses] = useState<Record<string, GameAnalysis>>({});
 
-  // Top-level section: "library" (Frame Gen / FSR 4 / Swapper) vs "arabic" (Arabic Patches) vs "saves" (Save Files)
+  // Top-level section: "library" vs "arabic" vs "saves" vs "mods"
   const [activeSection, setActiveSection] = useState<
-    "library" | "arabic" | "saves"
+    "library" | "arabic" | "saves" | "mods"
   >("library");
+  const [activeModsGameId, setActiveModsGameId] = useState<string | null>(null);
   const [arabicCatalog, setArabicCatalog] = useState<ArabicCatalog | null>(
     null
   );
@@ -182,6 +184,10 @@ export default function App() {
   } | null>(null);
 
   const activeGameIdRef = useRef<string | null>(null);
+  const activeSectionRef = useRef<"library" | "arabic" | "saves" | "mods">(
+    "library"
+  );
+  const activeModsGameIdRef = useRef<string | null>(null);
   const activeTabRef = useRef<"frameGen" | "optiscaler" | "swapper" | "mods">(
     "frameGen"
   );
@@ -194,6 +200,12 @@ export default function App() {
   useEffect(() => {
     activeGameIdRef.current = activeGameId;
   }, [activeGameId]);
+  useEffect(() => {
+    activeSectionRef.current = activeSection;
+  }, [activeSection]);
+  useEffect(() => {
+    activeModsGameIdRef.current = activeModsGameId;
+  }, [activeModsGameId]);
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
@@ -295,6 +307,10 @@ export default function App() {
         api
           .getMfgUnlockerStatus(g.id)
           .then((st) => setMfgStatuses((prev) => ({ ...prev, [g.id]: st })))
+          .catch(() => {});
+        api
+          .getGameModStatus(g.id)
+          .then((st) => setGameModStatuses((prev) => ({ ...prev, [g.id]: st })))
           .catch(() => {});
       }
     }
@@ -589,8 +605,9 @@ export default function App() {
     [pushToast]
   );
 
-  const handlePickAndInstallGameMod = async () => {
-    if (!selectedGame) return;
+  const handlePickAndInstallGameMod = async (targetGameId?: string) => {
+    const gid = targetGameId ?? selectedGame?.id;
+    if (!gid) return;
     let filePath: string | null = null;
     try {
       filePath = await api.pickModFile(t.modsPickFileTitle);
@@ -599,18 +616,19 @@ export default function App() {
       return;
     }
     if (!filePath) return;
-    await handleInstallGameModFile(selectedGame.id, filePath);
+    await handleInstallGameModFile(gid, filePath);
   };
 
-  const handleInstallModPrerequisite = async (prerequisiteId: string) => {
-    if (!selectedGame) return;
+  const handleInstallModPrerequisite = async (
+    prerequisiteId: string,
+    targetGameId?: string
+  ) => {
+    const gid = targetGameId ?? selectedGame?.id;
+    if (!gid) return;
     setBusyModOp(`prereq:${prerequisiteId}`);
     try {
-      const updated = await api.installModPrerequisite(
-        selectedGame.id,
-        prerequisiteId
-      );
-      setGameModStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      const updated = await api.installModPrerequisite(gid, prerequisiteId);
+      setGameModStatuses((prev) => ({ ...prev, [gid]: updated }));
       pushToast("ok", t.toastModPrereqInstalled);
     } catch (e) {
       pushToast("err", String(e));
@@ -619,12 +637,16 @@ export default function App() {
     }
   };
 
-  const handleUninstallGameModEntry = async (modId: string) => {
-    if (!selectedGame) return;
+  const handleUninstallGameModEntry = async (
+    modId: string,
+    targetGameId?: string
+  ) => {
+    const gid = targetGameId ?? selectedGame?.id;
+    if (!gid) return;
     setBusyModOp(`remove:${modId}`);
     try {
-      const updated = await api.uninstallGameModEntry(selectedGame.id, modId);
-      setGameModStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      const updated = await api.uninstallGameModEntry(gid, modId);
+      setGameModStatuses((prev) => ({ ...prev, [gid]: updated }));
       pushToast("ok", t.toastModRemoved);
     } catch (e) {
       pushToast("err", String(e));
@@ -632,6 +654,21 @@ export default function App() {
       setBusyModOp(null);
     }
   };
+
+  const handleSelectModsGame = useCallback(
+    (gameId: string | null) => {
+      setActiveModsGameId(gameId);
+      if (gameId) {
+        api
+          .getGameModStatus(gameId)
+          .then((st) =>
+            setGameModStatuses((prev) => ({ ...prev, [gameId]: st }))
+          )
+          .catch(() => {});
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     let disposed = false;
@@ -649,7 +686,18 @@ export default function App() {
             return;
           const first = event.payload.paths?.[0];
           if (!first) return;
-          if (activeGameIdRef.current && activeTabRef.current === "mods") {
+          if (
+            activeSectionRef.current === "mods" &&
+            activeModsGameIdRef.current
+          ) {
+            void handleInstallGameModFile(activeModsGameIdRef.current, first);
+            return;
+          }
+          if (
+            activeSectionRef.current === "library" &&
+            activeGameIdRef.current &&
+            activeTabRef.current === "mods"
+          ) {
             void handleInstallGameModFile(activeGameIdRef.current, first);
             return;
           }
@@ -1548,6 +1596,7 @@ export default function App() {
           setActiveSection(sec);
           if (sec === "library") setActiveGameId(null);
           if (sec === "saves") setSavesResetTick((n) => n + 1);
+          if (sec === "mods") setActiveModsGameId(null);
         }}
         onOpenSupport={() => setShowSupport(true)}
         onToggleLang={handleToggleLang}
@@ -1649,6 +1698,37 @@ export default function App() {
           onOpenFolder={handleOpenFolderSafe}
           onOpenExternal={(url) => {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+        />
+      ) : activeSection === "mods" ? (
+        <ModsSectionView
+          t={t}
+          lang={lang}
+          games={games}
+          artworks={artworks}
+          analyses={analyses}
+          modStatuses={gameModStatuses}
+          selectedGameId={activeModsGameId}
+          scanning={scanning}
+          busyOp={busyModOp}
+          onSelectGame={handleSelectModsGame}
+          onScanGames={handleScanGames}
+          onAddFolder={handlePickFolder}
+          onOpenNexus={(url) => {
+            api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+          onPickAndInstallMod={(gid) => void handlePickAndInstallGameMod(gid)}
+          onInstallPrerequisite={(gid, pid) =>
+            void handleInstallModPrerequisite(pid, gid)
+          }
+          onUninstallMod={(gid, mid) =>
+            void handleUninstallGameModEntry(mid, gid)
+          }
+          onOpenFolder={handleOpenFolderSafe}
+          onLaunchGame={(g) => {
+            api
+              .launchGame(g.exePath, g.id)
+              .catch((e) => pushToast("err", String(e)));
           }}
         />
       ) : !selectedGame ? (
@@ -2259,12 +2339,20 @@ export default function App() {
       {dragging && (
         <div className="fixed inset-0 z-50 bg-[#141415]/90 border-2 border-dashed border-[#76b900] m-4 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <div className="text-[18px] font-semibold text-[#ededed]">
-            {activeGameId && activeTab === "mods" && !isBlocked
+            {(activeSection === "mods" && activeModsGameId) ||
+            (activeSection === "library" &&
+              activeGameId &&
+              activeTab === "mods" &&
+              !isBlocked)
               ? t.modsDropOverlayTitle
               : t.dropOverlayTitle}
           </div>
           <div className="text-[14px] text-[#a1a1a6]">
-            {activeGameId && activeTab === "mods" && !isBlocked
+            {(activeSection === "mods" && activeModsGameId) ||
+            (activeSection === "library" &&
+              activeGameId &&
+              activeTab === "mods" &&
+              !isBlocked)
               ? t.modsDropOverlaySub
               : t.dropOverlaySub}
           </div>

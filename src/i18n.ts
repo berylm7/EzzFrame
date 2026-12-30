@@ -5,6 +5,7 @@ export interface Dictionary {
   navLibrary: string;
   navArabic: string;
   navSaves: string;
+  navMods: string;
   backToLibrary: string;
   tabFrameGen: string;
   tabOptiScaler: string;
@@ -331,6 +332,9 @@ export interface Dictionary {
   toastModInstalled: string;
   toastModRemoved: string;
   toastModPrereqInstalled: string;
+  modsPageSubtitle: string;
+  modsBackToGames: string;
+  modsOpenGameAction: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -339,6 +343,7 @@ export const dict: Record<Lang, Dictionary> = {
     navLibrary: "توليد الإطارات",
     navArabic: "تعريب الألعاب",
     navSaves: "ملفات الحفظ",
+    navMods: "المودات",
     backToLibrary: "العودة للمكتبة",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -740,12 +745,17 @@ export const dict: Record<Lang, Dictionary> = {
     toastModInstalled: "تم تثبيت المود في المسار الصحيح بنجاح",
     toastModRemoved: "تمت إزالة المود واستعادة الملفات الأصلية",
     toastModPrereqInstalled: "تم تحميل وتثبيت الأداة الأساسية بنجاح",
+    modsPageSubtitle:
+      "اختر أي لعبة من مكتبتك لفتح صفحتها على Nexus Mods وتركيب المودات والمتطلبات تلقائياً بأمان",
+    modsBackToGames: "العودة لقائمة الألعاب",
+    modsOpenGameAction: "إدارة المودات",
   },
   en: {
     appName: "FrameShift",
     navLibrary: "Frame Generation",
     navArabic: "Arabic Patches",
     navSaves: "Save Files",
+    navMods: "Mods",
     backToLibrary: "Back to library",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -1142,5 +1152,9 @@ export const dict: Record<Lang, Dictionary> = {
     toastModInstalled: "Mod installed cleanly",
     toastModRemoved: "Mod removed and original files restored",
     toastModPrereqInstalled: "Core framework downloaded and installed",
+    modsPageSubtitle:
+      "Pick any game from your library to open its Nexus Mods page and install mods and frameworks safely",
+    modsBackToGames: "Back to games",
+    modsOpenGameAction: "Manage mods",
   },
 };
