@@ -20,15 +20,77 @@ use walkdir::WalkDir;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BethesdaGame {
+    SkyrimSe,
+    Fallout4,
+    Starfield,
+    FalloutNv,
+    Fallout76,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FromSoftTitle {
+    EldenRing,
+    DarkSouls3,
+    ArmoredCore6,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileKind {
     Rdr2,
     Gta5,
+    RockstarAsi { x64: bool },
     Cyberpunk2077,
     Witcher3,
-    BethesdaData,
+    WitcherClassic(&'static str),
+    Bethesda(BethesdaGame),
     ReEngine(&'static str),
     UnrealEngine,
+    UnrealEngineOnline,
     UnityBepInEx,
+    SekiroModEngine,
+    FromSoftModEngine2(FromSoftTitle),
+    BaldursGate3,
+    DivinityOs2,
+    DragonEngineSrmm,
+    InsomniacOverstrike,
+    AlanWake2,
+    ControlNorthlight,
+    BorderlandsWillow2,
+    Hades1,
+    Hades2,
+    NiohModEnabler,
+    StardewSmapi,
+    BannerlordModules,
+    Xcom2Mods,
+    Sims4Documents,
+    GhostOfTsushima,
+    NoMansSky,
+    DyingLight2,
+    NierAutomata,
+    TotalWarData,
+    CobraOvldata,
+    SpaceMarine2,
+    HorizonPacked,
+    PersonaReloaded,
+    DoomEternal,
+    ParadoxDocuments(&'static str),
+    FactorioAppData,
+    Civ5Documents,
+    Civ7LocalAppData,
+    TerrariaTmod,
+    Aoe2DeUserMods,
+    SlayTheSpire,
+    ArkhamUe3,
+    DuniaPatch(&'static str),
+    PreyPrecache,
+    DivinityOs1Ee,
+    CapcomNativePc,
+    Re4Classic,
+    HitmanSmf,
+    FrostyModManager,
+    MgsvSnakeBite,
+    MassEffectTweaks,
     ModsSubdir,
     Generic,
 }
@@ -85,7 +147,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "skyrimse",
         display_name: "Skyrim Special Edition",
         nexus_domain: "skyrimspecialedition",
-        kind: ProfileKind::BethesdaData,
+        kind: ProfileKind::Bethesda(BethesdaGame::SkyrimSe),
         steam_app_ids: &["489830"],
         name_tokens: &["skyrim special edition", "skyrim anniversary"],
         exe_names: &["skyrimse.exe"],
@@ -94,7 +156,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "fallout4",
         display_name: "Fallout 4",
         nexus_domain: "fallout4",
-        kind: ProfileKind::BethesdaData,
+        kind: ProfileKind::Bethesda(BethesdaGame::Fallout4),
         steam_app_ids: &["377160"],
         name_tokens: &["fallout 4"],
         exe_names: &["fallout4.exe"],
@@ -103,7 +165,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "starfield",
         display_name: "Starfield",
         nexus_domain: "starfield",
-        kind: ProfileKind::BethesdaData,
+        kind: ProfileKind::Bethesda(BethesdaGame::Starfield),
         steam_app_ids: &["1716740"],
         name_tokens: &["starfield"],
         exe_names: &["starfield.exe"],
@@ -301,7 +363,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "arkhamknight",
         display_name: "Batman: Arkham Knight",
         nexus_domain: "batmanarkhamknight",
-        kind: ProfileKind::UnrealEngine,
+        kind: ProfileKind::ArkhamUe3,
         steam_app_ids: &["208650"],
         name_tokens: &["arkham knight"],
         exe_names: &["batmanak.exe"],
@@ -328,7 +390,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "stardewvalley",
         display_name: "Stardew Valley",
         nexus_domain: "stardewvalley",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::StardewSmapi,
         steam_app_ids: &["413150"],
         name_tokens: &["stardew valley"],
         exe_names: &["stardew valley.exe"],
@@ -355,7 +417,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "eldenring",
         display_name: "ELDEN RING",
         nexus_domain: "eldenring",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FromSoftModEngine2(FromSoftTitle::EldenRing),
         steam_app_ids: &["1245620"],
         name_tokens: &["elden ring"],
         exe_names: &["eldenring.exe"],
@@ -364,7 +426,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "sekiro",
         display_name: "Sekiro: Shadows Die Twice",
         nexus_domain: "sekiro",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::SekiroModEngine,
         steam_app_ids: &["814380"],
         name_tokens: &["sekiro"],
         exe_names: &["sekiro.exe"],
@@ -391,7 +453,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "spidermanremastered",
         display_name: "Marvel's Spider-Man Remastered",
         nexus_domain: "marvelsspidermanremastered",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::InsomniacOverstrike,
         steam_app_ids: &["1817070"],
         name_tokens: &["spider-man remastered"],
         exe_names: &["spider-man.exe"],
@@ -400,7 +462,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "spidermanmiles",
         display_name: "Marvel's Spider-Man: Miles Morales",
         nexus_domain: "spidermanmilesmorales",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::InsomniacOverstrike,
         steam_app_ids: &["1817190"],
         name_tokens: &["miles morales"],
         exe_names: &["milesmorales.exe"],
@@ -409,7 +471,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "spiderman2",
         display_name: "Marvel's Spider-Man 2",
         nexus_domain: "marvelsspiderman2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::InsomniacOverstrike,
         steam_app_ids: &["2651280"],
         name_tokens: &["spider-man 2"],
         exe_names: &["spider-man2.exe"],
@@ -436,7 +498,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "ghostoftsushima",
         display_name: "Ghost of Tsushima",
         nexus_domain: "ghostoftsushima",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::GhostOfTsushima,
         steam_app_ids: &["2215430"],
         name_tokens: &["ghost of tsushima"],
         exe_names: &["ghostoftsushima.exe"],
@@ -445,7 +507,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "bg3",
         display_name: "Baldur's Gate 3",
         nexus_domain: "baldursgate3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::BaldursGate3,
         steam_app_ids: &["1086940"],
         name_tokens: &["baldur's gate 3", "baldurs gate 3"],
         exe_names: &["bg3.exe", "bg3_dx11.exe"],
@@ -454,7 +516,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "control",
         display_name: "Control",
         nexus_domain: "control",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ControlNorthlight,
         steam_app_ids: &["870780"],
         name_tokens: &["control"],
         exe_names: &["control_dx12.exe", "control_dx11.exe"],
@@ -463,7 +525,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "alanwake2",
         display_name: "Alan Wake 2",
         nexus_domain: "alanwake2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AlanWake2,
         steam_app_ids: &[],
         name_tokens: &["alan wake 2", "alan wake ii"],
         exe_names: &["alanwake2.exe"],
@@ -472,7 +534,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "horizonzerodawn",
         display_name: "Horizon Zero Dawn",
         nexus_domain: "horizonzerodawn",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::HorizonPacked,
         steam_app_ids: &["1151640", "2561580"],
         name_tokens: &["horizon zero dawn"],
         exe_names: &["horizonzerodawn.exe"],
@@ -481,7 +543,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "horizonforbiddenwest",
         display_name: "Horizon Forbidden West",
         nexus_domain: "horizonforbiddenwest",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::HorizonPacked,
         steam_app_ids: &["2420110"],
         name_tokens: &["horizon forbidden west"],
         exe_names: &["horizonforbiddenwest.exe"],
@@ -490,7 +552,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "dyinglight2",
         display_name: "Dying Light 2 Stay Human",
         nexus_domain: "dyinglight2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DyingLight2,
         steam_app_ids: &["534380"],
         name_tokens: &["dying light 2"],
         exe_names: &["dyinglightgame_x64_rwdi.exe"],
@@ -499,7 +561,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "nomanssky",
         display_name: "No Man's Sky",
         nexus_domain: "nomanssky",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::NoMansSky,
         steam_app_ids: &["275850"],
         name_tokens: &["no man's sky", "no mans sky"],
         exe_names: &["nms.exe"],
@@ -508,7 +570,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "falloutnv",
         display_name: "Fallout: New Vegas",
         nexus_domain: "newvegas",
-        kind: ProfileKind::BethesdaData,
+        kind: ProfileKind::Bethesda(BethesdaGame::FalloutNv),
         steam_app_ids: &["22380"],
         name_tokens: &["fallout: new vegas", "fallout new vegas"],
         exe_names: &["falloutnv.exe"],
@@ -517,7 +579,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "fallout76",
         display_name: "Fallout 76",
         nexus_domain: "fallout76",
-        kind: ProfileKind::BethesdaData,
+        kind: ProfileKind::Bethesda(BethesdaGame::Fallout76),
         steam_app_ids: &["1151340"],
         name_tokens: &["fallout 76"],
         exe_names: &["fallout76.exe"],
@@ -670,7 +732,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "bannerlord",
         display_name: "Mount & Blade II: Bannerlord",
         nexus_domain: "mountandblade2bannerlord",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::BannerlordModules,
         steam_app_ids: &["261550"],
         name_tokens: &["mount & blade ii: bannerlord", "bannerlord"],
         exe_names: &["bannerlord.exe", "taleworlds.mountandblade.launcher.exe"],
@@ -688,7 +750,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "sims4",
         display_name: "The Sims 4",
         nexus_domain: "thesims4",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::Sims4Documents,
         steam_app_ids: &["1222670"],
         name_tokens: &["the sims 4", "sims 4"],
         exe_names: &["ts4_x64.exe"],
@@ -697,7 +759,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "terraria",
         display_name: "Terraria",
         nexus_domain: "terraria",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::TerrariaTmod,
         steam_app_ids: &["105600"],
         name_tokens: &["terraria"],
         exe_names: &["terraria.exe"],
@@ -706,7 +768,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "factorio",
         display_name: "Factorio",
         nexus_domain: "factorio",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::FactorioAppData,
         steam_app_ids: &["427520"],
         name_tokens: &["factorio"],
         exe_names: &["factorio.exe"],
@@ -715,7 +777,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "darksouls3",
         display_name: "DARK SOULS III",
         nexus_domain: "darksouls3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FromSoftModEngine2(FromSoftTitle::DarkSouls3),
         steam_app_ids: &["374320"],
         name_tokens: &["dark souls iii", "dark souls 3"],
         exe_names: &["darksoulsiii.exe"],
@@ -733,7 +795,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "armoredcore6",
         display_name: "ARMORED CORE VI",
         nexus_domain: "armoredcore6firesofrubicon",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FromSoftModEngine2(FromSoftTitle::ArmoredCore6),
         steam_app_ids: &["1888160"],
         name_tokens: &["armored core vi", "armored core 6"],
         exe_names: &["armoredcore6.exe"],
@@ -742,7 +804,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "nierautomata",
         display_name: "NieR:Automata",
         nexus_domain: "nierautomata",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::NierAutomata,
         steam_app_ids: &["524220"],
         name_tokens: &["nier:automata", "nier automata"],
         exe_names: &["nierautomata.exe"],
@@ -751,7 +813,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "nioh2",
         display_name: "Nioh 2: Complete Edition",
         nexus_domain: "nioh2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::NiohModEnabler,
         steam_app_ids: &["1325200"],
         name_tokens: &["nioh 2"],
         exe_names: &["nioh2.exe"],
@@ -760,7 +822,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "nioh1",
         display_name: "Nioh: Complete Edition",
         nexus_domain: "nioh",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::NiohModEnabler,
         steam_app_ids: &["485510"],
         name_tokens: &["nioh"],
         exe_names: &["nioh.exe"],
@@ -769,7 +831,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "persona5royal",
         display_name: "Persona 5 Royal",
         nexus_domain: "persona5royal",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::PersonaReloaded,
         steam_app_ids: &["1687950"],
         name_tokens: &["persona 5 royal"],
         exe_names: &["p5r.exe"],
@@ -778,7 +840,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "persona3reload",
         display_name: "Persona 3 Reload",
         nexus_domain: "persona3reload",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnrealEngine,
         steam_app_ids: &["2161700"],
         name_tokens: &["persona 3 reload"],
         exe_names: &["p3r.exe"],
@@ -787,7 +849,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "rdr1",
         display_name: "Red Dead Redemption",
         nexus_domain: "reddeadredemption",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::RockstarAsi { x64: true },
         steam_app_ids: &["2668510"],
         name_tokens: &["red dead redemption"],
         exe_names: &["rdr.exe"],
@@ -796,7 +858,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "gta4",
         display_name: "Grand Theft Auto IV",
         nexus_domain: "gta4",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::RockstarAsi { x64: false },
         steam_app_ids: &["12210"],
         name_tokens: &["grand theft auto iv", "gta iv", "gta 4"],
         exe_names: &["gtaiv.exe"],
@@ -805,7 +867,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "gtasa",
         display_name: "GTA: San Andreas",
         nexus_domain: "gtasanandreas",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::RockstarAsi { x64: false },
         steam_app_ids: &["1547000"],
         name_tokens: &["san andreas"],
         exe_names: &["sanandreas.exe"],
@@ -841,7 +903,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "masseffectle",
         display_name: "Mass Effect Legendary Edition",
         nexus_domain: "masseffectlegendaryedition",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::MassEffectTweaks,
         steam_app_ids: &["1328670"],
         name_tokens: &["mass effect legendary edition"],
         exe_names: &["masseffectlauncher.exe"],
@@ -859,7 +921,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "deadspace",
         display_name: "Dead Space",
         nexus_domain: "deadspaceremake",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FrostyModManager,
         steam_app_ids: &["1693980"],
         name_tokens: &["dead space"],
         exe_names: &["dead space.exe"],
@@ -868,7 +930,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "doometernal",
         display_name: "DOOM Eternal",
         nexus_domain: "doometernal",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DoomEternal,
         steam_app_ids: &["782330"],
         name_tokens: &["doom eternal"],
         exe_names: &["doometernalx64vk.exe"],
@@ -886,7 +948,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "arkhamorigins",
         display_name: "Batman: Arkham Origins",
         nexus_domain: "batmanarkhamorigins",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ArkhamUe3,
         steam_app_ids: &["209000"],
         name_tokens: &["arkham origins"],
         exe_names: &["batmanorigins.exe"],
@@ -895,7 +957,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "arkhamcity",
         display_name: "Batman: Arkham City",
         nexus_domain: "batmanarkhamcity",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ArkhamUe3,
         steam_app_ids: &["200260"],
         name_tokens: &["arkham city"],
         exe_names: &["batmanac.exe"],
@@ -904,7 +966,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "borderlands2",
         display_name: "Borderlands 2",
         nexus_domain: "borderlands2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::BorderlandsWillow2,
         steam_app_ids: &["49520"],
         name_tokens: &["borderlands 2"],
         exe_names: &["borderlands2.exe"],
@@ -913,7 +975,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "borderlands3",
         display_name: "Borderlands 3",
         nexus_domain: "borderlands3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnrealEngine,
         steam_app_ids: &["397540"],
         name_tokens: &["borderlands 3"],
         exe_names: &["borderlands3.exe"],
@@ -922,7 +984,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "cuphead",
         display_name: "Cuphead",
         nexus_domain: "cuphead",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnityBepInEx,
         steam_app_ids: &["268910"],
         name_tokens: &["cuphead"],
         exe_names: &["cuphead.exe"],
@@ -931,7 +993,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "spacemarine2",
         display_name: "Warhammer 40,000: Space Marine 2",
         nexus_domain: "warhammer40000spacemarine2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::SpaceMarine2,
         steam_app_ids: &["2183900"],
         name_tokens: &["space marine 2"],
         exe_names: &["warhammer 40000 space marine 2 - retail.exe"],
@@ -940,7 +1002,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "divinityos2",
         display_name: "Divinity: Original Sin 2",
         nexus_domain: "divinityoriginalsin2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DivinityOs2,
         steam_app_ids: &["435150"],
         name_tokens: &["divinity: original sin 2", "divinity original sin 2"],
         exe_names: &["eocapp.exe"],
@@ -949,7 +1011,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza0",
         display_name: "Yakuza 0",
         nexus_domain: "yakuza0",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["638970"],
         name_tokens: &["yakuza 0"],
         exe_names: &["yakuza0.exe"],
@@ -958,7 +1020,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "mgsv",
         display_name: "Metal Gear Solid V: The Phantom Pain",
         nexus_domain: "metalgearsolidvtpp",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::MgsvSnakeBite,
         steam_app_ids: &["287700"],
         name_tokens: &["metal gear solid v", "phantom pain"],
         exe_names: &["mgsvtpp.exe"],
@@ -1012,7 +1074,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "slaythespire",
         display_name: "Slay the Spire",
         nexus_domain: "slaythespire",
-        kind: ProfileKind::UnityBepInEx,
+        kind: ProfileKind::SlayTheSpire,
         steam_app_ids: &["646570"],
         name_tokens: &["slay the spire"],
         exe_names: &["slaythespire.exe"],
@@ -1093,7 +1155,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "ck3",
         display_name: "Crusader Kings III",
         nexus_domain: "crusaderkings3",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::ParadoxDocuments("Crusader Kings III"),
         steam_app_ids: &["1158310"],
         name_tokens: &["crusader kings iii", "crusader kings 3"],
         exe_names: &["ck3.exe"],
@@ -1102,7 +1164,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "hoi4",
         display_name: "Hearts of Iron IV",
         nexus_domain: "heartsofiron4",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::ParadoxDocuments("Hearts of Iron IV"),
         steam_app_ids: &["394360"],
         name_tokens: &["hearts of iron iv", "hearts of iron 4"],
         exe_names: &["hoi4.exe"],
@@ -1111,7 +1173,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "stellaris",
         display_name: "Stellaris",
         nexus_domain: "stellaris",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::ParadoxDocuments("Stellaris"),
         steam_app_ids: &["281990"],
         name_tokens: &["stellaris"],
         exe_names: &["stellaris.exe"],
@@ -1120,7 +1182,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "victoria3",
         display_name: "Victoria 3",
         nexus_domain: "victoria3",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::ParadoxDocuments("Victoria 3"),
         steam_app_ids: &["529340"],
         name_tokens: &["victoria 3"],
         exe_names: &["victoria3.exe"],
@@ -1129,7 +1191,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "xcom2",
         display_name: "XCOM 2",
         nexus_domain: "xcom2",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::Xcom2Mods,
         steam_app_ids: &["268500"],
         name_tokens: &["xcom 2"],
         exe_names: &["xcom2.exe"],
@@ -1147,7 +1209,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "hades",
         display_name: "Hades",
         nexus_domain: "hades",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::Hades1,
         steam_app_ids: &["1145360"],
         name_tokens: &["hades"],
         exe_names: &["hades.exe"],
@@ -1156,7 +1218,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "hades2",
         display_name: "Hades II",
         nexus_domain: "hades2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::Hades2,
         steam_app_ids: &["1145350"],
         name_tokens: &["hades ii", "hades 2"],
         exe_names: &["hades2.exe"],
@@ -1165,7 +1227,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "hitmanwoa",
         display_name: "HITMAN World of Assassination",
         nexus_domain: "hitman3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::HitmanSmf,
         steam_app_ids: &["1659040"],
         name_tokens: &["hitman world of assassination", "hitman 3"],
         exe_names: &["hitman3.exe"],
@@ -1183,7 +1245,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza7",
         display_name: "Yakuza: Like a Dragon",
         nexus_domain: "yakuzalikeadragon",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["1235140"],
         name_tokens: &["yakuza: like a dragon", "yakuza like a dragon"],
         exe_names: &["yakuzalikeadragon.exe"],
@@ -1192,7 +1254,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "infinitewealth",
         display_name: "Like a Dragon: Infinite Wealth",
         nexus_domain: "likeadragoninfinitewealth",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["2072450"],
         name_tokens: &["like a dragon: infinite wealth", "infinite wealth"],
         exe_names: &["likeadragon8.exe"],
@@ -1201,7 +1263,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "judgment",
         display_name: "Judgment",
         nexus_domain: "judgment",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["2058180"],
         name_tokens: &["judgment"],
         exe_names: &["judgment.exe"],
@@ -1210,7 +1272,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "lostjudgment",
         display_name: "Lost Judgment",
         nexus_domain: "lostjudgment",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["2058190"],
         name_tokens: &["lost judgment"],
         exe_names: &["lostjudgment.exe"],
@@ -1219,7 +1281,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuzakiwami",
         display_name: "Yakuza Kiwami",
         nexus_domain: "yakuzakiwami",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["3717330"],
         name_tokens: &["yakuza kiwami"],
         exe_names: &["yakuzakiwami.exe"],
@@ -1228,7 +1290,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuzakiwami2",
         display_name: "Yakuza Kiwami 2",
         nexus_domain: "yakuzakiwami2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["3717340"],
         name_tokens: &["yakuza kiwami 2"],
         exe_names: &["yakuzakiwami2.exe"],
@@ -1237,7 +1299,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "nierreplicant",
         display_name: "NieR Replicant",
         nexus_domain: "nierreplicant",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::NierAutomata,
         steam_app_ids: &["1113560"],
         name_tokens: &["nier replicant"],
         exe_names: &["nier replicant ver.1.22474487139.exe"],
@@ -1246,7 +1308,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "watchdogs",
         display_name: "Watch Dogs",
         nexus_domain: "watchdogs",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DuniaPatch("data_win64"),
         steam_app_ids: &["243470"],
         name_tokens: &["watch dogs"],
         exe_names: &["watch_dogs.exe"],
@@ -1264,7 +1326,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "maxpayne3",
         display_name: "Max Payne 3",
         nexus_domain: "maxpayne3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::RockstarAsi { x64: false },
         steam_app_ids: &["204100"],
         name_tokens: &["max payne 3"],
         exe_names: &["maxpayne3.exe"],
@@ -1282,7 +1344,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "farcry3",
         display_name: "Far Cry 3",
         nexus_domain: "farcry3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DuniaPatch("data_win32"),
         steam_app_ids: &["220240"],
         name_tokens: &["far cry 3"],
         exe_names: &["farcry3.exe", "farcry3_d3d11.exe"],
@@ -1291,7 +1353,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "farcry4",
         display_name: "Far Cry 4",
         nexus_domain: "farcry4",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DuniaPatch("data_win32"),
         steam_app_ids: &["298110"],
         name_tokens: &["far cry 4"],
         exe_names: &["farcry4.exe"],
@@ -1300,7 +1362,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "farcry2",
         display_name: "Far Cry 2",
         nexus_domain: "farcry2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DuniaPatch("Data_Win32"),
         steam_app_ids: &["19900"],
         name_tokens: &["far cry 2"],
         exe_names: &["farcry2.exe"],
@@ -1318,7 +1380,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "prey",
         display_name: "Prey",
         nexus_domain: "prey2017",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::PreyPrecache,
         steam_app_ids: &["480490"],
         name_tokens: &["prey"],
         exe_names: &["prey.exe"],
@@ -1327,7 +1389,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "arkhamasylum",
         display_name: "Batman: Arkham Asylum",
         nexus_domain: "batmanarkhamasylum",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ArkhamUe3,
         steam_app_ids: &["35140"],
         name_tokens: &["arkham asylum"],
         exe_names: &["shippingpc-bmgame.exe"],
@@ -1345,7 +1407,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "halomcc",
         display_name: "Halo: The Master Chief Collection",
         nexus_domain: "halothemasterchiefcollection",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnrealEngineOnline,
         steam_app_ids: &["976730"],
         name_tokens: &["master chief collection", "halo: mcc"],
         exe_names: &["mcc-win64-shipping.exe"],
@@ -1354,7 +1416,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "re4_2005",
         display_name: "Resident Evil 4 (2005)",
         nexus_domain: "residentevil4",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::Re4Classic,
         steam_app_ids: &["254700"],
         name_tokens: &["resident evil 4 (2005)", "bio4"],
         exe_names: &["bio4.exe"],
@@ -1363,7 +1425,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "re5",
         display_name: "Resident Evil 5",
         nexus_domain: "residentevil5goldedition",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CapcomNativePc,
         steam_app_ids: &["21690"],
         name_tokens: &["resident evil 5"],
         exe_names: &["re5dx9.exe"],
@@ -1372,7 +1434,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "re6",
         display_name: "Resident Evil 6",
         nexus_domain: "residentevil6",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CapcomNativePc,
         steam_app_ids: &["221040"],
         name_tokens: &["resident evil 6"],
         exe_names: &["bh6.exe"],
@@ -1381,7 +1443,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "witcher2",
         display_name: "The Witcher 2: Enhanced Edition",
         nexus_domain: "witcher2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::WitcherClassic("CookedPC"),
         steam_app_ids: &["20920"],
         name_tokens: &["witcher 2", "the witcher 2"],
         exe_names: &["witcher2.exe"],
@@ -1390,7 +1452,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "witcher1",
         display_name: "The Witcher: Enhanced Edition",
         nexus_domain: "witcher",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::WitcherClassic("Data/Override"),
         steam_app_ids: &["20900"],
         name_tokens: &["the witcher: enhanced edition", "witcher enhanced"],
         exe_names: &["witcher.exe"],
@@ -1399,7 +1461,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "deadcells",
         display_name: "Dead Cells",
         nexus_domain: "deadcells",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ModsSubdir,
         steam_app_ids: &["588650"],
         name_tokens: &["dead cells"],
         exe_names: &["deadcells.exe"],
@@ -1579,7 +1641,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "civ5",
         display_name: "Sid Meier's Civilization V",
         nexus_domain: "civilisationv",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::Civ5Documents,
         steam_app_ids: &["8930"],
         name_tokens: &["civilization v", "civilization 5"],
         exe_names: &["civilizationv.exe"],
@@ -1588,7 +1650,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "civ7",
         display_name: "Sid Meier's Civilization VII",
         nexus_domain: "civilizationvii",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::Civ7LocalAppData,
         steam_app_ids: &["1295660"],
         name_tokens: &["civilization vii", "civilization 7"],
         exe_names: &["civ7_win64_dx12_finalrelease.exe"],
@@ -1597,7 +1659,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "aoe2de",
         display_name: "Age of Empires II: Definitive Edition",
         nexus_domain: "ageofempires2definitiveedition",
-        kind: ProfileKind::ModsSubdir,
+        kind: ProfileKind::Aoe2DeUserMods,
         steam_app_ids: &["813780"],
         name_tokens: &["age of empires ii", "age of empires 2"],
         exe_names: &["aoe2de_s.exe"],
@@ -1696,7 +1758,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "grimdawn",
         display_name: "Grim Dawn",
         nexus_domain: "grimdawn",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ModsSubdir,
         steam_app_ids: &["219990"],
         name_tokens: &["grim dawn"],
         exe_names: &["grim dawn.exe"],
@@ -1705,7 +1767,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "divinityosee",
         display_name: "Divinity: Original Sin EE",
         nexus_domain: "divinityoriginalsin",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DivinityOs1Ee,
         steam_app_ids: &["373420"],
         name_tokens: &["divinity: original sin ee", "divinity original sin ee"],
         exe_names: &[],
@@ -1714,7 +1776,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "totalwarthreekingdoms",
         display_name: "Total War: THREE KINGDOMS",
         nexus_domain: "totalwarthreekingdoms",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::TotalWarData,
         steam_app_ids: &["779340"],
         name_tokens: &["total war: three kingdoms", "total war three kingdoms"],
         exe_names: &["three_kingdoms.exe"],
@@ -1723,7 +1785,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "totalwarshogun2",
         display_name: "Total War: SHOGUN 2",
         nexus_domain: "shogun2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::TotalWarData,
         steam_app_ids: &["201270"],
         name_tokens: &["total war: shogun 2", "shogun 2"],
         exe_names: &["shogun2.exe"],
@@ -1732,7 +1794,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "planetzoo",
         display_name: "Planet Zoo",
         nexus_domain: "planetzoo",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CobraOvldata,
         steam_app_ids: &["703080"],
         name_tokens: &["planet zoo"],
         exe_names: &["planetzoo.exe"],
@@ -1741,7 +1803,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "jwe2",
         display_name: "Jurassic World Evolution 2",
         nexus_domain: "jurassicworldevolution2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CobraOvldata,
         steam_app_ids: &["1244460"],
         name_tokens: &["jurassic world evolution 2"],
         exe_names: &["jwe2.exe"],
@@ -1759,7 +1821,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "rehd",
         display_name: "Resident Evil HD Remaster",
         nexus_domain: "residentevilbiohazardhdremaster",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CapcomNativePc,
         steam_app_ids: &["304240"],
         name_tokens: &["resident evil hd remaster"],
         exe_names: &["bhd.exe"],
@@ -1768,7 +1830,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "re0",
         display_name: "Resident Evil 0",
         nexus_domain: "residentevil0biohazard0hdremaster",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CapcomNativePc,
         steam_app_ids: &["339340"],
         name_tokens: &["resident evil 0"],
         exe_names: &["re0hd.exe"],
@@ -1777,7 +1839,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "rerevelations",
         display_name: "Resident Evil Revelations",
         nexus_domain: "residentevilrevelations",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::CapcomNativePc,
         steam_app_ids: &["222480"],
         name_tokens: &["resident evil revelations"],
         exe_names: &["rerev.exe"],
@@ -1786,7 +1848,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza6",
         display_name: "Yakuza 6: The Song of Life",
         nexus_domain: "yakuza6",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["1388590"],
         name_tokens: &["yakuza 6"],
         exe_names: &["yakuza6.exe"],
@@ -1795,7 +1857,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza3",
         display_name: "Yakuza 3 Remastered",
         nexus_domain: "yakuza3remastered",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["1088710"],
         name_tokens: &["yakuza 3"],
         exe_names: &["yakuza3.exe"],
@@ -1804,7 +1866,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza4",
         display_name: "Yakuza 4 Remastered",
         nexus_domain: "yakuza4remastered",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["1105500"],
         name_tokens: &["yakuza 4"],
         exe_names: &["yakuza4.exe"],
@@ -1813,7 +1875,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "yakuza5",
         display_name: "Yakuza 5 Remastered",
         nexus_domain: "yakuza5remastered",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["1105510"],
         name_tokens: &["yakuza 5"],
         exe_names: &["yakuza5.exe"],
@@ -1822,7 +1884,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "likeadragongaiden",
         display_name: "Like a Dragon Gaiden",
         nexus_domain: "likeadragongaiden",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DragonEngineSrmm,
         steam_app_ids: &["2375550"],
         name_tokens: &["like a dragon gaiden"],
         exe_names: &["likeadragongaiden.exe"],
@@ -1831,7 +1893,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "gtavc",
         display_name: "GTA: Vice City",
         nexus_domain: "gtavicecity",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::RockstarAsi { x64: false },
         steam_app_ids: &["1546990"],
         name_tokens: &["vice city"],
         exe_names: &["vicecity.exe"],
@@ -1858,7 +1920,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "borderlandstps",
         display_name: "Borderlands: The Pre-Sequel",
         nexus_domain: "borderlandsthepresequel",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::BorderlandsWillow2,
         steam_app_ids: &["261640"],
         name_tokens: &["borderlands: the pre-sequel", "the pre-sequel"],
         exe_names: &["borderlandspresequel.exe"],
@@ -1867,7 +1929,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "ittakestwo",
         display_name: "It Takes Two",
         nexus_domain: "ittakestwo",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnrealEngine,
         steam_app_ids: &["1426210"],
         name_tokens: &["it takes two"],
         exe_names: &["ittakestwo.exe"],
@@ -1876,7 +1938,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "oriwillowisps",
         display_name: "Ori and the Will of the Wisps",
         nexus_domain: "oriandthewillofthewisps",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::UnityBepInEx,
         steam_app_ids: &["1057090"],
         name_tokens: &["ori and the will of the wisps", "will of the wisps"],
         exe_names: &["oriwotw.exe"],
@@ -2028,6 +2090,21 @@ pub fn resolve_game_mod_profile(game: &GameEntry) -> ResolvedProfile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InstallTarget {
+    GameRoot,
+    ExeDir,
+    GameSubdir(&'static str),
+}
+
+fn resolve_install_target(target: InstallTarget, game_root: &Path, exe_dir: &Path) -> PathBuf {
+    match target {
+        InstallTarget::GameRoot => game_root.to_path_buf(),
+        InstallTarget::ExeDir => exe_dir.to_path_buf(),
+        InstallTarget::GameSubdir(sub) => game_root.join(sub),
+    }
+}
+
 #[derive(Debug, Clone)]
 enum PrereqDownloadSpec {
     GitHubZip {
@@ -2035,6 +2112,8 @@ enum PrereqDownloadSpec {
         asset_match: AssetMatcher,
         extract_only_file: Option<&'static str>,
         create_subdirs: &'static [&'static str],
+        install_target: InstallTarget,
+        unwrap_single_root: bool,
     },
     ManualDrop,
 }
@@ -2049,7 +2128,8 @@ enum AssetMatcher {
 impl AssetMatcher {
     fn matches(&self, asset_name: &str) -> bool {
         let low = asset_name.to_ascii_lowercase();
-        if !low.ends_with(".zip") {
+        let is_supported = low.ends_with(".zip") || low.ends_with(".7z") || low.ends_with(".dll");
+        if !is_supported {
             return false;
         }
         match *self {
@@ -2057,7 +2137,8 @@ impl AssetMatcher {
                 low == exact.to_ascii_lowercase() || low == fallback.to_ascii_lowercase()
             }
             AssetMatcher::PrefixAndNotContains(prefix, excluded) => {
-                low.starts_with(&prefix.to_ascii_lowercase())
+                (low.ends_with(".zip") || low.ends_with(".7z"))
+                    && low.starts_with(&prefix.to_ascii_lowercase())
                     && (excluded.is_empty() || !low.contains(&excluded.to_ascii_lowercase()))
             }
             AssetMatcher::ContainsAndEndsWith(sub, suffix) => {
@@ -2077,7 +2158,7 @@ struct PrereqDef {
     drop_hint_ar: Option<&'static str>,
     drop_hint_en: Option<&'static str>,
     spec: PrereqDownloadSpec,
-    detect_fn: fn(&Path) -> bool,
+    detect_fn: fn(&Path, &Path) -> bool,
 }
 
 fn has_file_ci(dir: &Path, name: &str) -> bool {
@@ -2096,53 +2177,187 @@ fn has_file_ci(dir: &Path, name: &str) -> bool {
     false
 }
 
-fn detect_rdr2_asi_loader(root: &Path) -> bool {
-    has_file_ci(root, "dinput8.dll") || has_file_ci(root, "version.dll")
+fn detect_rdr2_asi_loader(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(root, "dinput8.dll")
+        || has_file_ci(root, "version.dll")
+        || has_file_ci(exe_dir, "dinput8.dll")
 }
-fn detect_rdr2_scripthook(root: &Path) -> bool {
+fn detect_rdr2_scripthook(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "ScriptHookRDR2.dll")
 }
-fn detect_rdr2_lml(root: &Path) -> bool {
+fn detect_rdr2_lml(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "vfs.asi") && root.join("lml").is_dir()
 }
-fn detect_gtav_scripthook(root: &Path) -> bool {
+fn detect_gtav_scripthook(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "ScriptHookV.dll")
 }
-fn detect_gtav_shvdn(root: &Path) -> bool {
+fn detect_gtav_shvdn(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "ScriptHookVDotNet.asi")
 }
-fn detect_cp_red4ext(root: &Path) -> bool {
+fn detect_asi_loader_exe(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "dinput8.dll")
+        || has_file_ci(exe_dir, "version.dll")
+        || has_file_ci(root, "dinput8.dll")
+}
+fn detect_cp_red4ext(root: &Path, _exe_dir: &Path) -> bool {
     root.join("red4ext").join("RED4ext.dll").is_file()
 }
-fn detect_cp_cet(root: &Path) -> bool {
+fn detect_cp_cet(root: &Path, _exe_dir: &Path) -> bool {
     root.join("bin")
         .join("x64")
         .join("plugins")
         .join("cyber_engine_tweaks.asi")
         .is_file()
 }
-fn detect_cp_redscript(root: &Path) -> bool {
+fn detect_cp_redscript(root: &Path, _exe_dir: &Path) -> bool {
     root.join("engine").join("tools").join("scc.exe").is_file()
 }
-fn detect_cp_archivexl(root: &Path) -> bool {
+fn detect_cp_archivexl(root: &Path, _exe_dir: &Path) -> bool {
     root.join("red4ext")
         .join("plugins")
         .join("ArchiveXL")
         .join("ArchiveXL.dll")
         .is_file()
 }
-fn detect_cp_tweakxl(root: &Path) -> bool {
+fn detect_cp_tweakxl(root: &Path, _exe_dir: &Path) -> bool {
     root.join("red4ext")
         .join("plugins")
         .join("TweakXL")
         .join("TweakXL.dll")
         .is_file()
 }
-fn detect_reframework(root: &Path) -> bool {
-    has_file_ci(root, "dinput8.dll") && root.join("reframework").is_dir()
+fn detect_reframework(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(root, "dinput8.dll") && root.join("reframework").is_dir())
+        || (has_file_ci(exe_dir, "dinput8.dll") && exe_dir.join("reframework").is_dir())
 }
-fn detect_bepinex5(root: &Path) -> bool {
+fn detect_bepinex5(root: &Path, exe_dir: &Path) -> bool {
     root.join("BepInEx").join("core").join("BepInEx.dll").is_file()
+        || exe_dir.join("BepInEx").join("core").join("BepInEx.dll").is_file()
+}
+fn detect_ue4ss(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(exe_dir, "dwmapi.dll") && exe_dir.join("ue4ss").is_dir())
+        || (has_file_ci(root, "dwmapi.dll") && root.join("ue4ss").is_dir())
+}
+fn detect_sekiro_modengine(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(exe_dir, "dinput8.dll") && has_file_ci(exe_dir, "modengine.ini"))
+        || (has_file_ci(root, "dinput8.dll") && has_file_ci(root, "modengine.ini"))
+}
+fn detect_modengine2(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "modengine2_launcher.exe")
+        || has_file_ci(root, "modengine2_launcher.exe")
+        || has_file_ci(&root.join("Game"), "modengine2_launcher.exe")
+}
+fn detect_elden_mod_loader(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(exe_dir, "dinput8.dll") && has_file_ci(exe_dir, "mod_loader_config.ini"))
+        || (has_file_ci(&root.join("Game"), "dinput8.dll")
+            && has_file_ci(&root.join("Game"), "mod_loader_config.ini"))
+}
+fn detect_skse64(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "skse64_loader.exe")
+}
+fn detect_f4se(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "f4se_loader.exe")
+}
+fn detect_sfse(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "sfse_loader.exe")
+}
+fn detect_xnvse(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "nvse_loader.exe")
+}
+fn detect_bg3se(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "DWrite.dll") || has_file_ci(&root.join("bin"), "DWrite.dll")
+}
+fn detect_dos2se(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "dxgi.dll")
+        || has_file_ci(&root.join("DefEd").join("bin"), "dxgi.dll")
+}
+fn detect_srmm(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "YakuzaParless.asi")
+        || has_file_ci(exe_dir, "ShinRyuModManager.exe")
+        || has_file_ci(root, "YakuzaParless.asi")
+        || has_file_ci(root, "ShinRyuModManager.exe")
+}
+fn detect_overstrike(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Overstrike"), "Overstrike.exe")
+        || has_file_ci(root, "Overstrike.exe")
+}
+fn detect_aw2_modloader(root: &Path, exe_dir: &Path) -> bool {
+    root.join("plugins").join("mod-loader.asi").is_file()
+        || exe_dir.join("plugins").join("mod-loader.asi").is_file()
+}
+fn detect_control_loose_loader(root: &Path, exe_dir: &Path) -> bool {
+    root.join("plugins").join("LooseFileLoader.asi").is_file()
+        || exe_dir.join("plugins").join("LooseFileLoader.asi").is_file()
+        || (has_file_ci(root, "dinput8.dll") && root.join("data_pc").is_dir())
+}
+fn detect_willow2_sdk(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Binaries")
+        .join("Win32")
+        .join("Plugins")
+        .join("unrealsdk.dll")
+        .is_file()
+}
+fn detect_hades1_modimporter(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Content"), "modimporter.exe")
+        || has_file_ci(root, "modimporter.exe")
+}
+fn detect_hades2_hell2modding(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "d3d12.dll") || has_file_ci(&root.join("Ship"), "d3d12.dll")
+}
+fn detect_nioh_mod_enabler(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(exe_dir, "d3d11.dll") && has_file_ci(exe_dir, "d3dx.ini"))
+        || (has_file_ci(root, "d3d11.dll") && has_file_ci(root, "d3dx.ini"))
+}
+fn detect_smapi(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "StardewModdingAPI.exe")
+}
+fn detect_reloaded2(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Reloaded-II"), "Reloaded-II.exe")
+        || has_file_ci(root, "Reloaded-II.exe")
+}
+fn detect_doom_eternal_injector(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "EternalModInjector.bat") || has_file_ci(root, "DEternal_loadMods.exe")
+}
+fn detect_tmodloader(root: &Path, _exe_dir: &Path) -> bool {
+    if let Some(parent) = root.parent() {
+        if parent.join("tModLoader").is_dir() {
+            return true;
+        }
+    }
+    if let Ok(up) = std::env::var("USERPROFILE") {
+        if PathBuf::from(up)
+            .join("Documents")
+            .join("My Games")
+            .join("Terraria")
+            .join("tModLoader")
+            .is_dir()
+        {
+            return true;
+        }
+    }
+    false
+}
+fn detect_modthespire(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "ModTheSpire.jar")
+}
+fn detect_re4_tweaks(root: &Path, exe_dir: &Path) -> bool {
+    (has_file_ci(exe_dir, "dinput8.dll") && exe_dir.join("re4_tweaks").is_dir())
+        || (has_file_ci(&root.join("Bin32"), "dinput8.dll")
+            && root.join("Bin32").join("re4_tweaks").is_dir())
+}
+fn detect_hitman_smf(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Simple Mod Framework").is_dir()
+}
+fn detect_frosty_mm(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("FrostyModManager"), "FrostyModManager.exe")
+        || has_file_ci(root, "FrostyModManager.exe")
+}
+fn detect_snakebite(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "SnakeBite.exe") || has_file_ci(&root.join("SnakeBite"), "SnakeBite.exe")
+}
+fn detect_me3tweaks(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "ME3TweaksModManager.exe")
+        || has_file_ci(&root.join("ME3TweaksModManager"), "ME3TweaksModManager.exe")
 }
 
 fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
@@ -2164,6 +2379,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     ),
                     extract_only_file: Some("dinput8.dll"),
                     create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_rdr2_asi_loader,
             },
@@ -2218,10 +2435,48 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     ),
                     extract_only_file: None,
                     create_subdirs: &["scripts"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_gtav_shvdn,
             },
         ],
+        ProfileKind::RockstarAsi { x64 } => vec![PrereqDef {
+            id: if x64 {
+                "ultimate-asi-loader-x64"
+            } else {
+                "ultimate-asi-loader-x86"
+            },
+            name: if x64 {
+                "Ultimate ASI Loader (x64)"
+            } else {
+                "Ultimate ASI Loader (x86)"
+            },
+            description_ar: "مشغّل ملفات .asi الأساسي — مفتوح المصدر ويُثبّت بضغطة زر من GitHub",
+            description_en: "Core .asi plugin loader — open-source, 1-click install from GitHub",
+            official_url: "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "ThirteenAG/Ultimate-ASI-Loader",
+                asset_match: if x64 {
+                    AssetMatcher::ExactOrFallback(
+                        "Ultimate-ASI-Loader-NoPDB_x64.zip",
+                        "Ultimate-ASI-Loader_x64.zip",
+                    )
+                } else {
+                    AssetMatcher::ExactOrFallback(
+                        "Ultimate-ASI-Loader-NoPDB.zip",
+                        "Ultimate-ASI-Loader.zip",
+                    )
+                },
+                extract_only_file: Some("dinput8.dll"),
+                create_subdirs: &["scripts"],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_asi_loader_exe,
+        }],
         ProfileKind::Cyberpunk2077 => vec![
             PrereqDef {
                 id: "red4ext",
@@ -2236,6 +2491,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     asset_match: AssetMatcher::PrefixAndNotContains("red4ext-", "symbols"),
                     extract_only_file: None,
                     create_subdirs: &["archive/pc/mod"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_cp_red4ext,
             },
@@ -2252,6 +2509,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     asset_match: AssetMatcher::PrefixAndNotContains("cet_", "pdb"),
                     extract_only_file: None,
                     create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_cp_cet,
             },
@@ -2268,6 +2527,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     asset_match: AssetMatcher::ContainsAndEndsWith("windows", ".zip"),
                     extract_only_file: None,
                     create_subdirs: &["r6/scripts"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_cp_redscript,
             },
@@ -2284,6 +2545,8 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     asset_match: AssetMatcher::PrefixAndNotContains("ArchiveXL-", "pdb"),
                     extract_only_file: None,
                     create_subdirs: &["archive/pc/mod"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_cp_archivexl,
             },
@@ -2300,10 +2563,66 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     asset_match: AssetMatcher::PrefixAndNotContains("TweakXL-", "pdb"),
                     extract_only_file: None,
                     create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
                 },
                 detect_fn: detect_cp_tweakxl,
             },
         ],
+        ProfileKind::Bethesda(bg) => match bg {
+            BethesdaGame::SkyrimSe => vec![PrereqDef {
+                id: "skse64",
+                name: "SKSE64 (Skyrim Script Extender)",
+                description_ar: "مطلوب لأغلب مودات السكربتات والقوائم في Skyrim Special / Anniversary Edition",
+                description_en: "Required by most script and UI mods in Skyrim Special / Anniversary Edition",
+                official_url: "https://skse.silverlock.org/",
+                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download the 7z matching your Skyrim version from skse.silverlock.org and drop it here"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_skse64,
+            }],
+            BethesdaGame::Fallout4 => vec![PrereqDef {
+                id: "f4se",
+                name: "F4SE (Fallout 4 Script Extender)",
+                description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Fallout 4",
+                description_en: "Required by script-based and advanced mods in Fallout 4",
+                official_url: "https://f4se.silverlock.org/",
+                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download the 7z matching your Fallout 4 version from f4se.silverlock.org and drop it here"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_f4se,
+            }],
+            BethesdaGame::Starfield => vec![PrereqDef {
+                id: "sfse",
+                name: "SFSE (Starfield Script Extender)",
+                description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Starfield",
+                description_en: "Required by script-based and plugin mods in Starfield",
+                official_url: "https://sfse.silverlock.org/",
+                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download the 7z matching your Starfield version from sfse.silverlock.org and drop it here"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_sfse,
+            }],
+            BethesdaGame::FalloutNv => vec![PrereqDef {
+                id: "xnvse",
+                name: "xNVSE (New Vegas Script Extender)",
+                description_ar: "مشغّل السكربتات الأساسي لـ Fallout: New Vegas — مفتوح المصدر ويُثبّت بضغطة زر",
+                description_en: "Core script extender for Fallout: New Vegas — open-source, 1-click install from GitHub",
+                official_url: "https://github.com/xNVSE/NVSE/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "xNVSE/NVSE",
+                    asset_match: AssetMatcher::PrefixAndNotContains("nvse_", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &["Data/NVSE/Plugins"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_xnvse,
+            }],
+            BethesdaGame::Fallout76 => Vec::new(),
+        },
         ProfileKind::ReEngine(asset_name) => vec![PrereqDef {
             id: "reframework",
             name: "REFramework",
@@ -2317,8 +2636,28 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 asset_match: AssetMatcher::ExactOrFallback(asset_name, "REFramework.zip"),
                 extract_only_file: Some("dinput8.dll"),
                 create_subdirs: &["reframework/autorun"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
             },
             detect_fn: detect_reframework,
+        }],
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => vec![PrereqDef {
+            id: "ue4ss",
+            name: "UE4SS (اختياري لمودات السكربتات)",
+            description_ar: "مطلوب فقط لمودات Lua و Blueprint — مودات .pak العادية تعمل بدونه. يُثبّت بضغطة زر في مجلد Win64",
+            description_en: "Optional: only needed for Lua / Blueprint mods (standard .pak mods need nothing). 1-click install into Win64",
+            official_url: "https://github.com/UE4SS-RE/RE-UE4SS/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "UE4SS-RE/RE-UE4SS",
+                asset_match: AssetMatcher::PrefixAndNotContains("UE4SS_v", "zDEV"),
+                extract_only_file: None,
+                create_subdirs: &["ue4ss/Mods"],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_ue4ss,
         }],
         ProfileKind::UnityBepInEx => vec![PrereqDef {
             id: "bepinex5",
@@ -2333,8 +2672,408 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 asset_match: AssetMatcher::PrefixAndNotContains("BepInEx_win_x64_", ""),
                 extract_only_file: None,
                 create_subdirs: &["BepInEx/plugins"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
             },
             detect_fn: detect_bepinex5,
+        }],
+        ProfileKind::SekiroModEngine => vec![PrereqDef {
+            id: "sekiro-mod-engine",
+            name: "Sekiro Mod Engine",
+            description_ar: "المشغّل الأساسي المطلوب لتشغيل جميع مودات الشخصيات والملابس والملفات في Sekiro (dinput8.dll + modengine.ini)",
+            description_en: "Required loader for Sekiro skin, model, and asset mods (dinput8.dll + modengine.ini)",
+            official_url: "https://www.nexusmods.com/sekiro/mods/6",
+            drop_hint_ar: Some("حمّل ملف Sekiro Mod Engine المضغوط من Nexus Mods واسحبه هنا — سيثبته EzzFrame ويجهّز مجلد mods وملف modengine.ini تلقائياً"),
+            drop_hint_en: Some("Download Sekiro Mod Engine from Nexus Mods and drop the archive here — EzzFrame installs and configures modengine.ini + mods/ automatically"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_sekiro_modengine,
+        }],
+        ProfileKind::FromSoftModEngine2(title) => {
+            let mut list = vec![PrereqDef {
+                id: "modengine2",
+                name: "Mod Engine 2",
+                description_ar: "مشغّل مودات FromSoftware الرسمي المفتوح المصدر — يُثبّت بضغطة زر ويجهّز مجلد mod/",
+                description_en: "Official open-source FromSoftware mod loader — 1-click install from GitHub into the Game folder",
+                official_url: "https://github.com/soulsmods/ModEngine2/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "soulsmods/ModEngine2",
+                    asset_match: AssetMatcher::PrefixAndNotContains("ModEngine-", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &["mod"],
+                    install_target: InstallTarget::ExeDir,
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_modengine2,
+            }];
+            if matches!(title, FromSoftTitle::EldenRing) {
+                list.push(PrereqDef {
+                    id: "elden-mod-loader",
+                    name: "Elden Mod Loader (.dll)",
+                    description_ar: "مطلوب لمودات الـ .dll (مثل إزالة حد الفريمات أو الكاميرا) — يُثبّت بضغطة زر من GitHub",
+                    description_en: "Loads .dll plugin mods from Game/mods/ (FPS unlock, camera, etc.) — 1-click install from GitHub",
+                    official_url: "https://github.com/techiew/EldenRingModLoader/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "techiew/EldenRingModLoader",
+                        asset_match: AssetMatcher::ExactOrFallback(
+                            "EldenModLoader.zip",
+                            "EldenModLoader.zip",
+                        ),
+                        extract_only_file: None,
+                        create_subdirs: &["mods"],
+                        install_target: InstallTarget::ExeDir,
+                        unwrap_single_root: true,
+                    },
+                    detect_fn: detect_elden_mod_loader,
+                });
+            }
+            list
+        }
+        ProfileKind::BaldursGate3 => vec![PrereqDef {
+            id: "bg3se",
+            name: "BG3 Script Extender (Norbyte)",
+            description_ar: "مطلوب لأغلب مودات Baldur's Gate 3 المتقدمة — مفتوح المصدر ويُثبّت بضغطة زر في bin/",
+            description_en: "Required by most advanced Baldur's Gate 3 mods — open-source, 1-click install into bin/",
+            official_url: "https://github.com/Norbyte/bg3se/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Norbyte/bg3se",
+                asset_match: AssetMatcher::PrefixAndNotContains("BG3SE-Updater-", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_bg3se,
+        }],
+        ProfileKind::DivinityOs2 => vec![PrereqDef {
+            id: "dos2se",
+            name: "Norbyte's Script Extender (DOS2)",
+            description_ar: "مطلوب لمودات السكربتات في Divinity: Original Sin 2 — يُثبّت بضغطة زر من GitHub",
+            description_en: "Script Extender for Divinity: Original Sin 2 DE — 1-click install from GitHub",
+            official_url: "https://github.com/Norbyte/ositools/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Norbyte/ositools",
+                asset_match: AssetMatcher::PrefixAndNotContains("ScriptExtender-Updater-", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_dos2se,
+        }],
+        ProfileKind::DragonEngineSrmm => vec![PrereqDef {
+            id: "srmm",
+            name: "Shin Ryu Mod Manager (SRMM)",
+            description_ar: "المشغّل الرسمي المفتوح المصدر لمودات ألعاب Yakuza و Like a Dragon و Judgment — يُثبّت بضغطة زر",
+            description_en: "Official open-source mod loader for Yakuza / Like a Dragon / Judgment — 1-click install from GitHub",
+            official_url: "https://github.com/SRMM-Studio/ShinRyuModManager/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "SRMM-Studio/ShinRyuModManager",
+                asset_match: AssetMatcher::PrefixAndNotContains(
+                    "ShinRyuModManager-Windows-",
+                    "Slim",
+                ),
+                extract_only_file: None,
+                create_subdirs: &["mods"],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_srmm,
+        }],
+        ProfileKind::InsomniacOverstrike => vec![PrereqDef {
+            id: "overstrike",
+            name: "Overstrike Mod Manager",
+            description_ar: "أداة التثبيت الرسمية لمودات .stage و .smpcmod و .suit في ألعاب Spider-Man — تُثبّت بضغطة زر من GitHub",
+            description_en: "Official open-source mod installer for Spider-Man .stage / .smpcmod / .suit mods — 1-click install from GitHub",
+            official_url: "https://github.com/Tkachov/Overstrike/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Tkachov/Overstrike",
+                asset_match: AssetMatcher::PrefixAndNotContains("Overstrike_", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &["Mods"],
+                install_target: InstallTarget::GameSubdir("Overstrike"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_overstrike,
+        }],
+        ProfileKind::AlanWake2 => vec![PrereqDef {
+            id: "aw2-mod-loader",
+            name: "Alan Wake 2 Loose File Loader",
+            description_ar: "المشغّل المفتوح المصدر (praydog) لتشغيل مودات مجلد data/ في Alan Wake 2 — يُثبّت بضغطة زر",
+            description_en: "Open-source loose file loader by praydog for Alan Wake 2 data/ mods — 1-click install from GitHub",
+            official_url: "https://github.com/praydog/alan-wake-2-mod-loader/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "praydog/alan-wake-2-mod-loader",
+                asset_match: AssetMatcher::ExactOrFallback("mod-loader.zip", "mod-loader.zip"),
+                extract_only_file: None,
+                create_subdirs: &["data"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_aw2_modloader,
+        }],
+        ProfileKind::ControlNorthlight => vec![
+            PrereqDef {
+                id: "ultimate-asi-loader-x64",
+                name: "Ultimate ASI Loader (x64)",
+                description_ar: "مشغّل إضافات .asi الأساسي — مفتوح المصدر ويُثبّت بضغطة زر من GitHub",
+                description_en: "Core x64 .asi plugin loader — open-source, 1-click install from GitHub",
+                official_url: "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "ThirteenAG/Ultimate-ASI-Loader",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "Ultimate-ASI-Loader-NoPDB_x64.zip",
+                        "Ultimate-ASI-Loader_x64.zip",
+                    ),
+                    extract_only_file: Some("dinput8.dll"),
+                    create_subdirs: &["plugins", "data_pc"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_asi_loader_exe,
+            },
+            PrereqDef {
+                id: "control-loose-loader",
+                name: "Control Loose Files Loader",
+                description_ar: "مطلوب لتفعيل قراءة ملفات المودات داخل مجلد data_pc/ في Control",
+                description_en: "Enables loose file mods inside data_pc/ for Control",
+                official_url: "https://www.nexusmods.com/control/mods/11",
+                drop_hint_ar: Some("حمّل ملف Loose Files Loader من Nexus Mods واسحبه هنا وسيثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download Loose Files Loader from Nexus Mods and drop it here — EzzFrame installs it cleanly"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_control_loose_loader,
+            },
+        ],
+        ProfileKind::BorderlandsWillow2 => vec![PrereqDef {
+            id: "willow2-sdk",
+            name: "Willow2 PythonSDK",
+            description_ar: "إطار عمل مودات Borderlands 2 و The Pre-Sequel الرسمي — يُثبّت بضغطة زر من GitHub",
+            description_en: "Official PythonSDK mod loader for Borderlands 2 & TPS — 1-click install from GitHub",
+            official_url: "https://github.com/bl-sdk/willow2-mod-manager/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "bl-sdk/willow2-mod-manager",
+                asset_match: AssetMatcher::ExactOrFallback("willow2-sdk.zip", "willow2-sdk.zip"),
+                extract_only_file: None,
+                create_subdirs: &["sdk_mods"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_willow2_sdk,
+        }],
+        ProfileKind::Hades1 => vec![PrereqDef {
+            id: "hades-modimporter",
+            name: "Hades Mod Importer",
+            description_ar: "أداة تفعيل مودات Hades الرسمية داخل مجلد Content/Mods — تُثبّت بضغطة زر من GitHub",
+            description_en: "Official Hades Mod Importer installed into Content/ — 1-click install from GitHub",
+            official_url: "https://github.com/SGG-Modding/ModImporter/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "SGG-Modding/ModImporter",
+                asset_match: AssetMatcher::ExactOrFallback(
+                    "modimporter-windows.zip",
+                    "modimporter-windows.zip",
+                ),
+                extract_only_file: None,
+                create_subdirs: &["Mods"],
+                install_target: InstallTarget::GameSubdir("Content"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_hades1_modimporter,
+        }],
+        ProfileKind::Hades2 => vec![PrereqDef {
+            id: "hell2modding",
+            name: "Hell2Modding (ReturnOfModding)",
+            description_ar: "مشغّل مودات Hades II الرسمي (d3d12.dll في مجلد Ship) — يُثبّت بضغطة زر من GitHub",
+            description_en: "Official Hades II mod loader (d3d12.dll in Ship/) — 1-click install from GitHub",
+            official_url: "https://github.com/SGG-Modding/Hell2Modding/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "SGG-Modding/Hell2Modding",
+                asset_match: AssetMatcher::ExactOrFallback("d3d12.dll", "d3d12.dll"),
+                extract_only_file: None,
+                create_subdirs: &["ReturnOfModding/plugins"],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_hades2_hell2modding,
+        }],
+        ProfileKind::NiohModEnabler => vec![PrereqDef {
+            id: "nioh-mod-enabler",
+            name: "Nioh Mod Enabler (3DMigoto)",
+            description_ar: "المشغّل المطلوب لمودات الشخصيات والملابس في Nioh 1 & 2 (d3d11.dll + d3dx.ini)",
+            description_en: "Required 3DMigoto mod loader for Nioh 1 & 2 (d3d11.dll + d3dx.ini)",
+            official_url: "https://www.nexusmods.com/nioh2/mods/18",
+            drop_hint_ar: Some("حمّل Nioh Mod Enabler من Nexus Mods واسحبه هنا — سيثبته EzzFrame ويجهّز مجلد Mods تلقائياً"),
+            drop_hint_en: Some("Download Nioh Mod Enabler from Nexus Mods and drop it here — EzzFrame installs it automatically"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_nioh_mod_enabler,
+        }],
+        ProfileKind::StardewSmapi => vec![PrereqDef {
+            id: "smapi",
+            name: "SMAPI (Stardew Modding API)",
+            description_ar: "المشغّل الرسمي المطلوب لـ 99% من مودات Stardew Valley",
+            description_en: "Official mod loader required by almost all Stardew Valley mods",
+            official_url: "https://github.com/Pathoschild/SMAPI/releases",
+            drop_hint_ar: Some("حمّل SMAPI من GitHub وشغّل المثبّت (install on Windows.bat)، ثم اسحب موداتك هنا داخل EzzFrame"),
+            drop_hint_en: Some("Download SMAPI from GitHub and run 'install on Windows.bat', then drop all mods directly into EzzFrame"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_smapi,
+        }],
+        ProfileKind::PersonaReloaded => vec![PrereqDef {
+            id: "reloaded-ii",
+            name: "Reloaded-II Mod Loader",
+            description_ar: "مشغّل مودات Persona 5 Royal الرسمي المفتوح المصدر — يُثبّت بضغطة زر في مجلد Reloaded-II",
+            description_en: "Official open-source mod loader for Persona 5 Royal — 1-click install from GitHub",
+            official_url: "https://github.com/Reloaded-Project/Reloaded-II/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Reloaded-Project/Reloaded-II",
+                asset_match: AssetMatcher::ExactOrFallback("Release.zip", "Release.zip"),
+                extract_only_file: None,
+                create_subdirs: &["Mods"],
+                install_target: InstallTarget::GameSubdir("Reloaded-II"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_reloaded2,
+        }],
+        ProfileKind::DoomEternal => vec![PrereqDef {
+            id: "eternal-mod-injector",
+            name: "EternalModInjector",
+            description_ar: "أداة حقن وتفعيل مودات مجلد Mods في DOOM Eternal",
+            description_en: "Required mod injector for DOOM Eternal Mods/ archives",
+            official_url: "https://www.nexusmods.com/doometernal/mods/1",
+            drop_hint_ar: Some("حمّل EternalModInjector من Nexus Mods واسحبه هنا لتجهيز اللعبة، ثم اسحب موداتك داخل مجلد Mods"),
+            drop_hint_en: Some("Download EternalModInjector from Nexus Mods and drop it here, then drop your mod zips into EzzFrame"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_doom_eternal_injector,
+        }],
+        ProfileKind::TerrariaTmod => vec![PrereqDef {
+            id: "tmodloader",
+            name: "tModLoader",
+            description_ar: "المشغّل الرسمي المجاني لمودات Terraria (.tmod) — ثبّته من Steam أو GitHub",
+            description_en: "Official free mod loader for Terraria (.tmod) — install via Steam or GitHub",
+            official_url: "https://github.com/tModLoader/tModLoader/releases",
+            drop_hint_ar: Some("ثبّت tModLoader (مجاني على Steam) ثم اسحب ملفات .tmod هنا ليضعها EzzFrame تلقائياً في Documents\\My Games\\Terraria\\tModLoader\\Mods"),
+            drop_hint_en: Some("Install tModLoader (free on Steam), then drop .tmod files here to install into Documents\\My Games\\Terraria\\tModLoader\\Mods"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_tmodloader,
+        }],
+        ProfileKind::SlayTheSpire => vec![PrereqDef {
+            id: "modthespire",
+            name: "ModTheSpire",
+            description_ar: "المشغّل الرسمي المفتوح المصدر لمودات Slay the Spire (.jar) — يُثبّت بضغطة زر من GitHub",
+            description_en: "Official open-source mod loader for Slay the Spire (.jar) — 1-click install from GitHub",
+            official_url: "https://github.com/kiooeht/ModTheSpire/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "kiooeht/ModTheSpire",
+                asset_match: AssetMatcher::ExactOrFallback("ModTheSpire.zip", "ModTheSpire.zip"),
+                extract_only_file: None,
+                create_subdirs: &["mods"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_modthespire,
+        }],
+        ProfileKind::Re4Classic => vec![PrereqDef {
+            id: "re4-tweaks",
+            name: "re4_tweaks",
+            description_ar: "إصلاحات وإطار عمل مودات Resident Evil 4 (2005) — يُثبّت بضغطة زر في Bin32/",
+            description_en: "Core fixes and mod framework for Resident Evil 4 (2005) — 1-click install into Bin32/",
+            official_url: "https://github.com/nipkownix/re4_tweaks/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "nipkownix/re4_tweaks",
+                asset_match: AssetMatcher::PrefixAndNotContains("re4_tweaks", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_re4_tweaks,
+        }],
+        ProfileKind::HitmanSmf => vec![PrereqDef {
+            id: "hitman-smf",
+            name: "Simple Mod Framework (SMF)",
+            description_ar: "إطار عمل مودات HITMAN World of Assassination الرسمي — يُثبّت بضغطة زر من GitHub",
+            description_en: "Official Simple Mod Framework for HITMAN World of Assassination — 1-click install from GitHub",
+            official_url: "https://github.com/atampy25/simple-mod-framework/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "atampy25/simple-mod-framework",
+                asset_match: AssetMatcher::ExactOrFallback("Release.zip", "Release.zip"),
+                extract_only_file: None,
+                create_subdirs: &["Mods"],
+                install_target: InstallTarget::GameSubdir("Simple Mod Framework"),
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_hitman_smf,
+        }],
+        ProfileKind::FrostyModManager => vec![PrereqDef {
+            id: "frosty-mm",
+            name: "Frosty Mod Manager",
+            description_ar: "الأداة الرسمية المفتوحة المصدر لتطبيق مودات .fbmod لمحرك Frostbite (Dead Space) — بضغطة زر",
+            description_en: "Official open-source Frostbite .fbmod manager (Dead Space) — 1-click install from GitHub",
+            official_url: "https://github.com/CadeEvs/FrostyToolsuite/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "CadeEvs/FrostyToolsuite",
+                asset_match: AssetMatcher::ExactOrFallback(
+                    "FrostyModManager.zip",
+                    "FrostyModManager.zip",
+                ),
+                extract_only_file: None,
+                create_subdirs: &["Mods"],
+                install_target: InstallTarget::GameSubdir("FrostyModManager"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_frosty_mm,
+        }],
+        ProfileKind::MgsvSnakeBite => vec![PrereqDef {
+            id: "snakebite",
+            name: "SnakeBite Mod Manager",
+            description_ar: "المثبّت الرسمي لمودات .mgsv في Metal Gear Solid V: The Phantom Pain",
+            description_en: "Official mod manager for .mgsv mods in Metal Gear Solid V: The Phantom Pain",
+            official_url: "https://github.com/topher-au/SnakeBite/releases",
+            drop_hint_ar: Some("حمّل وثبّت SnakeBite من GitHub، ثم اسحب ملفات .mgsv هنا ليجمعها EzzFrame داخل SnakeBiteMods/ لتثبيتها بسهولة"),
+            drop_hint_en: Some("Download and install SnakeBite from GitHub, then drop .mgsv mods here into SnakeBiteMods/"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_snakebite,
+        }],
+        ProfileKind::MassEffectTweaks => vec![PrereqDef {
+            id: "me3tweaks",
+            name: "ME3Tweaks Mod Manager",
+            description_ar: "الأداة الرسمية المفتوحة المصدر لتثبيت وتوافق مودات Mass Effect Legendary Edition",
+            description_en: "Official open-source mod manager required by Mass Effect Legendary Edition mods",
+            official_url: "https://github.com/ME3Tweaks/ME3TweaksModManager/releases",
+            drop_hint_ar: Some("حمّل ME3Tweaks Mod Manager من GitHub لتطبيق حزم المودات بأمان دون إتلاف ملفات اللعبة"),
+            drop_hint_en: Some("Download ME3Tweaks Mod Manager from GitHub to safely apply Mass Effect LE mod packages"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_me3tweaks,
         }],
         _ => Vec::new(),
     }
@@ -2370,6 +3109,15 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             guide_note_ar: "اسحب ملفات مودات السكربتات (.asi أو scripts/.cs) هنا. ملاحظة: حزم OpenIV (.oiv) التي تعدل ملفات .rpf غير مدعومة تلقائياً لحماية ملفات اللعبة.",
             guide_note_en: "Drop .asi or scripts/ mods here. Note: OpenIV (.oiv) packages that patch .rpf archives are safely skipped to protect your game files.",
         },
+        ProfileKind::RockstarAsi { .. } => ProfileKindMeta {
+            engine_label: "RAGE / ASI Loader",
+            supported_extensions: &[".zip", ".7z", ".rar", ".asi", ".dll"],
+            default_destination_hint: "Game Root / scripts/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Ultimate ASI Loader بضغطة زر بالأسفل، ثم اسحب أي مود (.asi أو scripts/) هنا لتثبيته في مساره الصحيح تلقائياً.",
+            guide_note_en: "Install Ultimate ASI Loader with 1 click below, then drop any .asi or scripts/ mod archive here.",
+        },
         ProfileKind::Cyberpunk2077 => ProfileKindMeta {
             engine_label: "REDengine 4",
             supported_extensions: &[".zip", ".7z", ".rar", ".archive", ".xl", ".reds"],
@@ -2388,14 +3136,31 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             guide_note_ar: "اسحب أرشيف المود من Nexus Mods هنا وسيضعه EzzFrame تلقائياً داخل مجلد mods/ أو dlc/ مع إمكانية الحذف بضغطة زر.",
             guide_note_en: "Drop any Nexus Mods archive here and EzzFrame automatically places mod* folders into mods/ and dlc* folders into dlc/ with 1-click removal.",
         },
-        ProfileKind::BethesdaData => ProfileKindMeta {
+        ProfileKind::WitcherClassic(dest) => ProfileKindMeta {
+            engine_label: "Aurora / REDengine",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: dest,
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود من Nexus Mods هنا وسيضعه EzzFrame تلقائياً في مجلد التعديلات الصحيح مع نسخ احتياطي.",
+            guide_note_en: "Drop any Nexus Mods archive here and EzzFrame places it into the game's override folder automatically with backups.",
+        },
+        ProfileKind::Bethesda(bg) => ProfileKindMeta {
             engine_label: "Creation Engine",
             supported_extensions: &[".zip", ".7z", ".rar", ".esp", ".esm", ".esl", ".ba2", ".bsa"],
             default_destination_hint: "Data/",
-            online_warning_ar: None,
-            online_warning_en: None,
-            guide_note_ar: "اسحب أرشيف المود هنا ليتم وضعه تلقائياً داخل مجلد Data/ مع نسخ احتياطي لأي ملفات أصلية.",
-            guide_note_en: "Drop any mod archive here to install cleanly into Data/ with automatic backups of overwritten files.",
+            online_warning_ar: if matches!(bg, BethesdaGame::Fallout76) {
+                Some("تنبيه: Fallout 76 لعبة أونلاين؛ استخدم مودات الواجهة والتعديلات البصرية فقط وتجنب أي مودات تعدّل أسلوب اللعب.")
+            } else {
+                None
+            },
+            online_warning_en: if matches!(bg, BethesdaGame::Fallout76) {
+                Some("Note: Fallout 76 is online-only — stick to cosmetic/UI .ba2 mods and avoid gameplay cheats.")
+            } else {
+                None
+            },
+            guide_note_ar: "ثبّت الـ Script Extender بالأسفل إذا تطلبه المود، ثم اسحب أي مود هنا ليضعه EzzFrame تلقائياً داخل Data/ مع نسخ احتياطي كامل.",
+            guide_note_en: "Install the Script Extender below if required by your mods, then drop any mod archive here to install cleanly into Data/.",
         },
         ProfileKind::ReEngine(_) => ProfileKindMeta {
             engine_label: "RE Engine",
@@ -2408,12 +3173,21 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
         },
         ProfileKind::UnrealEngine => ProfileKindMeta {
             engine_label: "Unreal Engine",
-            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak", ".ucas", ".utoc"],
             default_destination_hint: r"Content\Paks\~mods",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "ألعاب Unreal Engine لا تحتاج أدوات إضافية لأغلب المودات. حمّل المود من Nexus Mods واسحبه هنا ليضعه EzzFrame تلقائياً داخل مجلد ~mods.",
-            guide_note_en: "Most Unreal Engine mods need no extra tools. Download the mod from Nexus Mods and drop it here — EzzFrame places .pak/.ucas/.utoc files directly into ~mods.",
+            guide_note_ar: "مودات .pak العادية تعمل مباشرة بدون أي أداة إضافية — اسحبها هنا ليضعها EzzFrame داخل ~mods. وإذا طلب المود UE4SS، ثبّته بضغطة زر بالأسفل.",
+            guide_note_en: "Standard .pak mods need no extra tools — drop them here into ~mods. If a mod requires Lua/Blueprint scripting, install UE4SS with 1 click below.",
+        },
+        ProfileKind::UnrealEngineOnline => ProfileKindMeta {
+            engine_label: "Unreal Engine",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak", ".ucas", ".utoc"],
+            default_destination_hint: r"Content\Paks\~mods",
+            online_warning_ar: Some("تنبيه مهم: شغّل اللعبة بوضع تعطيل Anti-Cheat (أوفلاين) عند استخدام المودات وتجنب اللعب التنافسي الأونلاين."),
+            online_warning_en: Some("Important: Launch with Anti-Cheat disabled (offline / custom games only) when using mods."),
+            guide_note_ar: "اسحب مودات .pak هنا ليضعها EzzFrame تلقائياً داخل ~mods، أو ثبّت UE4SS بضغطة زر لمودات السكربتات.",
+            guide_note_en: "Drop .pak mods here for ~mods routing, or install UE4SS with 1 click below for script mods.",
         },
         ProfileKind::UnityBepInEx => ProfileKindMeta {
             engine_label: "Unity / BepInEx",
@@ -2423,6 +3197,411 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             online_warning_en: None,
             guide_note_ar: "ثبّت BepInEx 5 بضغطة زر بالأسفل ثم اسحب أي مود هنا لتثبيته تلقائياً داخل BepInEx/plugins.",
             guide_note_en: "Install BepInEx 5 with 1 click below, then drop any mod archive or plugin .dll here to place it in BepInEx/plugins.",
+        },
+        ProfileKind::SekiroModEngine => ProfileKindMeta {
+            engine_label: "FromSoftware / Mod Engine",
+            supported_extensions: &[".zip", ".7z", ".rar", ".dcx"],
+            default_destination_hint: "mods/ (parts • mtd • chr)",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Sekiro Mod Engine أولاً (حمّله من الرابط بالأسفل واسحبه هنا ليجهّز EzzFrame ملف modengine.ini تلقائياً)، ثم اسحب أي مود (parts / mtd / chr / .dcx) ليُثبّت داخل مجلد mods/.",
+            guide_note_en: "Install Sekiro Mod Engine first (download via the link below and drop the zip here so EzzFrame configures modengine.ini + mods/), then drop any Sekiro mod archive or .dcx file.",
+        },
+        ProfileKind::FromSoftModEngine2(title) => {
+            let bat_name = match title {
+                FromSoftTitle::EldenRing => "launchmod_eldenring.bat",
+                FromSoftTitle::DarkSouls3 => "launchmod_darksouls3.bat",
+                FromSoftTitle::ArmoredCore6 => "launchmod_armoredcore6.bat",
+            };
+            ProfileKindMeta {
+                engine_label: "FromSoftware / Mod Engine 2",
+                supported_extensions: &[".zip", ".7z", ".rar", ".dcx", ".dll"],
+                default_destination_hint: "Game/mod/ (Mod Engine 2)",
+                online_warning_ar: Some("تنبيه مهم: شغّل اللعبة دائماً بالوضع الأوفلاين عبر ملف launchmod_*.bat الخاص بـ Mod Engine 2 (بدون Easy Anti-Cheat) لتجنب الحظر."),
+                online_warning_en: Some("Important: Always launch offline via Mod Engine 2's launchmod_*.bat (with Anti-Cheat disabled) to avoid online bans."),
+                guide_note_ar: match title {
+                    FromSoftTitle::EldenRing => "ثبّت Mod Engine 2 بضغطة زر بالأسفل، ثم اسحب أي مود (parts / chr / regulation.bin) ليضعه EzzFrame داخل Game/mod/. لمودات الـ .dll ثبّت Elden Mod Loader أيضاً، وشغّل اللعبة عبر launchmod_eldenring.bat.",
+                    FromSoftTitle::DarkSouls3 => "ثبّت Mod Engine 2 بضغطة زر بالأسفل، ثم اسحب أي مود ليضعه EzzFrame داخل Game/mod/، وشغّل اللعبة عبر launchmod_darksouls3.bat.",
+                    FromSoftTitle::ArmoredCore6 => "ثبّت Mod Engine 2 بضغطة زر بالأسفل، ثم اسحب أي مود ليضعه EzzFrame داخل Game/mod/، وشغّل اللعبة عبر launchmod_armoredcore6.bat.",
+                },
+                guide_note_en: match title {
+                    FromSoftTitle::EldenRing => "Install Mod Engine 2 with 1 click below, then drop asset mods into Game/mod/ (or install Elden Mod Loader for .dll mods). Launch via launchmod_eldenring.bat.",
+                    _ => if bat_name == "launchmod_darksouls3.bat" {
+                        "Install Mod Engine 2 with 1 click below, drop mods into Game/mod/, and launch via launchmod_darksouls3.bat."
+                    } else {
+                        "Install Mod Engine 2 with 1 click below, drop mods into Game/mod/, and launch via launchmod_armoredcore6.bat."
+                    },
+                },
+            }
+        }
+        ProfileKind::BaldursGate3 => ProfileKindMeta {
+            engine_label: "Divinity 4 / BG3",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: r"%LocalAppData%\Larian Studios\BG3\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت BG3 Script Extender بضغطة زر بالأسفل، ثم اسحب ملفات .pak لتُنسخ تلقائياً إلى مجلد Larian Mods، أو مودات Data/Generated لتُثبّت داخل مجلد اللعبة.",
+            guide_note_en: "Install BG3 Script Extender with 1 click below, then drop .pak mods (routed to Larian Mods) or loose Data/Generated replacers.",
+        },
+        ProfileKind::DivinityOs2 => ProfileKindMeta {
+            engine_label: "Divinity 3 / DOS2",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: r"Documents\Larian Studios\DOS2 DE\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Norbyte's Script Extender بضغطة زر بالأسفل، ثم اسحب مودات .pak هنا ليضعها EzzFrame تلقائياً في مجلد Mods الخاص باللعبة.",
+            guide_note_en: "Install Norbyte's Script Extender with 1 click below, then drop .pak mod archives here.",
+        },
+        ProfileKind::DragonEngineSrmm => ProfileKindMeta {
+            engine_label: "Dragon Engine / SRMM",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "mods/ (Shin Ryu Mod Manager)",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Shin Ryu Mod Manager بضغطة زر بالأسفل، ثم اسحب موداتك هنا ليضعها EzzFrame داخل مجلد mods/، وشغّل ShinRyuModManager.exe مرة لتفعيل القائمة.",
+            guide_note_en: "Install Shin Ryu Mod Manager with 1 click below, drop mods here into mods/, then run ShinRyuModManager.exe once to refresh the load order.",
+        },
+        ProfileKind::InsomniacOverstrike => ProfileKindMeta {
+            engine_label: "Insomniac / Overstrike",
+            supported_extensions: &[".zip", ".7z", ".rar", ".stage", ".smpcmod", ".suit"],
+            default_destination_hint: "Overstrike/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Overstrike بضغطة زر بالأسفل، ثم اسحب مودات البدلات والملفات (.stage / .smpcmod / .suit) هنا وشغّل Overstrike.exe لتفعيلها على اللعبة.",
+            guide_note_en: "Install Overstrike with 1 click below, drop .stage / .smpcmod / .suit mods here into Overstrike/Mods/, then apply them via Overstrike.exe.",
+        },
+        ProfileKind::AlanWake2 => ProfileKindMeta {
+            engine_label: "Northlight / AW2",
+            supported_extensions: &[".zip", ".7z", ".rar", ".asi"],
+            default_destination_hint: "data/ • plugins/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Alan Wake 2 Loose File Loader بضغطة زر بالأسفل، ثم اسحب مودات مجلد data/ أو ملفات .asi هنا لتثبيتها تلقائياً.",
+            guide_note_en: "Install Alan Wake 2 Loose File Loader with 1 click below, then drop data/ or .asi mod archives here.",
+        },
+        ProfileKind::ControlNorthlight => ProfileKindMeta {
+            engine_label: "Northlight / Control",
+            supported_extensions: &[".zip", ".7z", ".rar", ".asi"],
+            default_destination_hint: "data_pc/ • plugins/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Ultimate ASI Loader بضغطة زر وأضف Control Loose Files Loader بالأسفل، ثم اسحب أي مود (data_pc/ أو .asi) هنا.",
+            guide_note_en: "Install Ultimate ASI Loader with 1 click and add Control Loose Files Loader below, then drop data_pc/ or .asi mods here.",
+        },
+        ProfileKind::BorderlandsWillow2 => ProfileKindMeta {
+            engine_label: "UE3 / Willow2 PythonSDK",
+            supported_extensions: &[".zip", ".7z", ".rar", ".sdkmod"],
+            default_destination_hint: "sdk_mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Willow2 PythonSDK بضغطة زر بالأسفل، ثم اسحب أي مود (.sdkmod أو أرشيف) هنا ليضعه EzzFrame داخل sdk_mods/ وتفعّله من قائمة Mods داخل اللعبة.",
+            guide_note_en: "Install Willow2 PythonSDK with 1 click below, then drop .sdkmod or PythonSDK mod archives here into sdk_mods/.",
+        },
+        ProfileKind::Hades1 => ProfileKindMeta {
+            engine_label: "Supergiant / ModImporter",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Content/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Hades Mod Importer بضغطة زر بالأسفل، ثم اسحب المودات هنا لتُثبّت داخل Content/Mods/، وشغّل modimporter.exe داخل مجلد Content لتطبيقها.",
+            guide_note_en: "Install Hades Mod Importer with 1 click below, drop mods here into Content/Mods/, then run Content/modimporter.exe to apply.",
+        },
+        ProfileKind::Hades2 => ProfileKindMeta {
+            engine_label: "Supergiant / Hell2Modding",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Ship/ReturnOfModding/plugins/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Hell2Modding بضغطة زر بالأسفل، ثم اسحب مودات Hades II هنا لتُثبّت تلقائياً داخل Ship/ReturnOfModding/plugins/.",
+            guide_note_en: "Install Hell2Modding with 1 click below, then drop Hades II mods here to install into Ship/ReturnOfModding/plugins/.",
+        },
+        ProfileKind::NiohModEnabler => ProfileKindMeta {
+            engine_label: "Katana / 3DMigoto",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "حمّل Nioh Mod Enabler من الرابط بالأسفل واسحبه هنا لتثبيته تلقائياً، ثم اسحب أي مود ملابس أو شخصيات ليوضع داخل مجلد Mods/.",
+            guide_note_en: "Download Nioh Mod Enabler below and drop it here to install, then drop character/outfit mods into Mods/.",
+        },
+        ProfileKind::StardewSmapi => ProfileKindMeta {
+            engine_label: "Stardew / SMAPI",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "تأكد من تثبيت SMAPI بالأسفل، ثم اسحب أي مود من Nexus Mods هنا ليضعه EzzFrame داخل مجلد Mods/ بشكل منظم.",
+            guide_note_en: "Make sure SMAPI is installed below, then drop any Nexus Mods archive here to install cleanly into Mods/.",
+        },
+        ProfileKind::BannerlordModules => ProfileKindMeta {
+            engine_label: "Bannerlord / Modules",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Modules/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أي مود لـ Bannerlord هنا وسيضعه EzzFrame تلقائياً داخل مجلد Modules/ (ثم فعّله من قائمة Mods في لانشر اللعبة).",
+            guide_note_en: "Drop any Bannerlord mod here — EzzFrame installs it directly into Modules/ so you can enable it in the game launcher.",
+        },
+        ProfileKind::Xcom2Mods => ProfileKindMeta {
+            engine_label: "XCOM 2 / Mods",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "XComGame/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً في مجلد Mods الصحيح داخل XCOM 2 (أو War of the Chosen إذا كان مثبتاً).",
+            guide_note_en: "Drop any mod archive here — EzzFrame routes it automatically into XComGame/Mods (or War of the Chosen if installed).",
+        },
+        ProfileKind::Sims4Documents => ProfileKindMeta {
+            engine_label: "The Sims 4 / Documents",
+            supported_extensions: &[".zip", ".7z", ".rar", ".package", ".ts4script"],
+            default_destination_hint: r"Documents\Electronic Arts\The Sims 4\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب ملفات .package أو .ts4script أو أرشيفات المود هنا — يضعها EzzFrame تلقائياً داخل مجلد Documents\\Electronic Arts\\The Sims 4\\Mods.",
+            guide_note_en: "Drop .package, .ts4script, or mod archives here — EzzFrame places them directly into Documents\\Electronic Arts\\The Sims 4\\Mods.",
+        },
+        ProfileKind::GhostOfTsushima => ProfileKindMeta {
+            engine_label: "Sucker Punch / PSARC",
+            supported_extensions: &[".zip", ".7z", ".rar", ".psarc"],
+            default_destination_hint: "cache_pc/psarc/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "لا تحتاج أداة خارجية لمودات .psarc — اسحب المود هنا وسيضعه EzzFrame تلقائياً داخل cache_pc/psarc/ مع إمكانية الحذف بضغطة زر.",
+            guide_note_en: "No extra loader needed for .psarc mods — drop them here and EzzFrame installs them cleanly into cache_pc/psarc/.",
+        },
+        ProfileKind::NoMansSky => ProfileKindMeta {
+            engine_label: "No Man's Sky / Native",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: "GAMEDATA/MODS/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اللعبة تدعم المودات مباشرة داخل GAMEDATA/MODS/ بدون أدوات خارجية. اسحب المود هنا (وتأكد من أن DisableAllMods=false في Binaries\\SETTINGS\\GCMODESETTINGS.MXML).",
+            guide_note_en: "No Man's Sky loads mods natively from GAMEDATA/MODS/. Drop mods here (ensure DisableAllMods=false in Binaries\\SETTINGS\\GCMODESETTINGS.MXML).",
+        },
+        ProfileKind::DyingLight2 => ProfileKindMeta {
+            engine_label: "C-Engine / PAK",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: "ph/source/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "مودات Dying Light 2 (.pak مثل data2.pak أو data3.pak) لا تحتاج أداة إضافية — اسحبها هنا ليضعها EzzFrame تلقائياً داخل ph/source/.",
+            guide_note_en: "Dying Light 2 .pak mods need no external loader — drop them here to install directly into ph/source/.",
+        },
+        ProfileKind::NierAutomata => ProfileKindMeta {
+            engine_label: "Platinum / Loose Data",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "data/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "تقرأ NieR:Automata مودات الشخصيات والملابس (مجلدات pl / wp / ui وغيرها) مباشرة من مجلد data/ بدون مشغّل خارجي — اسحب المود هنا ليُثبّت تلقائياً.",
+            guide_note_en: "NieR:Automata loads loose model/texture mods (pl/, wp/, ui/, etc.) natively from data/ — drop your mod archive here.",
+        },
+        ProfileKind::TotalWarData => ProfileKindMeta {
+            engine_label: "Total War / PACK",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pack"],
+            default_destination_hint: "data/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب ملفات .pack أو أرشيفات المود هنا ليضعها EzzFrame داخل مجلد data/ (ثم فعّلها من Mod Manager في اللانشر).",
+            guide_note_en: "Drop .pack files or mod archives here to install into data/, then enable them in the Total War launcher.",
+        },
+        ProfileKind::CobraOvldata => ProfileKindMeta {
+            engine_label: "Cobra / ovldata",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Win64/ovldata/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً داخل Win64/ovldata/ مع إمكانية الإزالة بضغطة زر.",
+            guide_note_en: "Drop any mod archive here to install cleanly into Win64/ovldata/ with 1-click removal.",
+        },
+        ProfileKind::SpaceMarine2 => ProfileKindMeta {
+            engine_label: "Swarm / PAK",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: "client_pc/root/mods/",
+            online_warning_ar: Some("تنبيه مهم: استخدم المودات في الطور الخاص (Private Mode / Offline) فقط لتجنب حظر الأونلاين."),
+            online_warning_en: Some("Important: Use mods in Private / Offline mode only to avoid multiplayer restrictions."),
+            guide_note_ar: "اسحب ملفات .pak أو أرشيف المود هنا ليضعها EzzFrame تلقائياً داخل client_pc/root/mods/.",
+            guide_note_en: "Drop .pak mod archives here to install directly into client_pc/root/mods/.",
+        },
+        ProfileKind::HorizonPacked => ProfileKindMeta {
+            engine_label: "Decima / Packed_DX12",
+            supported_extensions: &[".zip", ".7z", ".rar", ".bin"],
+            default_destination_hint: "Packed_DX12/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب ملفات .bin أو أرشيف المود هنا ليضعها EzzFrame تلقائياً داخل مجلد Packed_DX12/ مع نسخ احتياطي.",
+            guide_note_en: "Drop .bin patch files or mod archives here to install directly into Packed_DX12/ with backups.",
+        },
+        ProfileKind::PersonaReloaded => ProfileKindMeta {
+            engine_label: "Persona / Reloaded-II",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Reloaded-II/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Reloaded-II بضغطة زر بالأسفل، ثم اسحب مودات Persona 5 Royal هنا ليضعها EzzFrame داخل Reloaded-II/Mods/ وشغّل Reloaded-II.exe لتفعيلها.",
+            guide_note_en: "Install Reloaded-II with 1 click below, drop mods here into Reloaded-II/Mods/, then launch Reloaded-II.exe to activate them.",
+        },
+        ProfileKind::DoomEternal => ProfileKindMeta {
+            engine_label: "idTech 7 / EternalMod",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "حمّل EternalModInjector بالأسفل واسحبه هنا، ثم اسحب ملفات المودات المضغوطة ليضعها EzzFrame داخل مجلد Mods/ وشغّل EternalModInjector.bat.",
+            guide_note_en: "Drop EternalModInjector below, then drop mod archives here into Mods/ and run EternalModInjector.bat.",
+        },
+        ProfileKind::ParadoxDocuments(_) => ProfileKindMeta {
+            engine_label: "Clausewitz / Paradox",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: r"Documents\Paradox Interactive\<Game>\mod",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً في مجلد Paradox Interactive داخل المستندات (Documents)، ثم فعّله من Paradox Launcher.",
+            guide_note_en: "Drop any mod archive here — EzzFrame routes it to Documents\\Paradox Interactive\\<Game>\\mod so it appears in the Paradox Launcher.",
+        },
+        ProfileKind::FactorioAppData => ProfileKindMeta {
+            engine_label: "Factorio / AppData",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: r"%AppData%\Factorio\mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب مود Factorio (.zip) هنا ليضعه EzzFrame تلقائياً داخل مجلد %APPDATA%\\Factorio\\mods (ثم فعّله من قائمة Mods داخل اللعبة).",
+            guide_note_en: "Drop Factorio mod archives here — EzzFrame installs them directly into %APPDATA%\\Factorio\\mods.",
+        },
+        ProfileKind::Civ5Documents => ProfileKindMeta {
+            engine_label: "Civ V / Documents",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: r"Documents\My Games\Sid Meier's Civilization 5\MODS",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً داخل مجلد MODS في المستندات (Documents\\My Games\\Sid Meier's Civilization 5\\MODS).",
+            guide_note_en: "Drop mod archives here — EzzFrame installs them into Documents\\My Games\\Sid Meier's Civilization 5\\MODS.",
+        },
+        ProfileKind::Civ7LocalAppData => ProfileKindMeta {
+            engine_label: "Civ VII / LocalAppData",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: r"%LocalAppData%\Firaxis Games\Civ VII\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً داخل مجلد %LOCALAPPDATA%\\Firaxis Games\\Sid Meier's Civilization VII\\Mods.",
+            guide_note_en: "Drop mod archives here — EzzFrame installs them directly into %LOCALAPPDATA%\\Firaxis Games\\Sid Meier's Civilization VII\\Mods.",
+        },
+        ProfileKind::TerrariaTmod => ProfileKindMeta {
+            engine_label: "Terraria / tModLoader",
+            supported_extensions: &[".zip", ".7z", ".rar", ".tmod"],
+            default_destination_hint: r"Documents\My Games\Terraria\tModLoader\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "تأكد من تثبيت tModLoader بالأسفل، ثم اسحب ملفات .tmod أو أرشيفات المود هنا ليضعها EzzFrame تلقائياً في مجلد tModLoader\\Mods.",
+            guide_note_en: "Ensure tModLoader is installed below, then drop .tmod files or archives here into Documents\\My Games\\Terraria\\tModLoader\\Mods.",
+        },
+        ProfileKind::Aoe2DeUserMods => ProfileKindMeta {
+            engine_label: "AoE II DE / Local Mods",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: r"Games\Age of Empires 2 DE\<id>\mods\local",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً في مجلد mods\\local الخاص بحسابك داخل مجلد Games\\Age of Empires 2 DE.",
+            guide_note_en: "Drop mod archives here — EzzFrame routes them into your Age of Empires 2 DE profile's mods\\local folder.",
+        },
+        ProfileKind::SlayTheSpire => ProfileKindMeta {
+            engine_label: "Java / ModTheSpire",
+            supported_extensions: &[".zip", ".7z", ".rar", ".jar"],
+            default_destination_hint: "mods/ (ModTheSpire)",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت ModTheSpire بضغطة زر بالأسفل، ثم اسحب ملفات .jar أو أرشيفات المود هنا ليضعها EzzFrame داخل mods/ وشغّل اللعبة عبر MTS.cmd.",
+            guide_note_en: "Install ModTheSpire with 1 click below, then drop .jar mods here into mods/ and launch via MTS.cmd.",
+        },
+        ProfileKind::ArkhamUe3 => ProfileKindMeta {
+            engine_label: "Unreal Engine 3 / DLC",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "DLC/ • BmGame/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب مودات البدلات والملفات هنا — يوجّه EzzFrame مجلدات DLC و BmGame (ومجلدات البدلات المرقّمة) إلى مسارها الصحيح تلقائياً.",
+            guide_note_en: "Drop suit and asset mods here — EzzFrame automatically routes DLC/, BmGame/, and numbered skin folders into the right place.",
+        },
+        ProfileKind::DuniaPatch(sub) => ProfileKindMeta {
+            engine_label: "Dunia / Patch Data",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: sub,
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود (patch.dat / patch.fat) هنا ليضعه EzzFrame تلقائياً داخل مجلد البيانات الصحيح مع نسخة احتياطية كاملة للملفات الأصلية.",
+            guide_note_en: "Drop patch.dat / patch.fat mod archives here — EzzFrame routes them into the game's data folder with automatic backups.",
+        },
+        ProfileKind::PreyPrecache => ProfileKindMeta {
+            engine_label: "CryEngine / Precache",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: "GameSDK/Precache/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "لا تحتاج أداة إضافية — اسحب ملفات .pak أو أرشيف المود هنا ليضعها EzzFrame تلقائياً داخل GameSDK/Precache/.",
+            guide_note_en: "No extra loader needed — drop .pak files or mod archives here to install cleanly into GameSDK/Precache/.",
+        },
+        ProfileKind::DivinityOs1Ee => ProfileKindMeta {
+            engine_label: "Divinity / Larian Mods",
+            supported_extensions: &[".zip", ".7z", ".rar", ".pak"],
+            default_destination_hint: r"Documents\Larian Studios\DOS EE\Mods",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب ملفات .pak أو أرشيف المود هنا ليضعها EzzFrame تلقائياً في مجلد Larian Studios\\Divinity Original Sin Enhanced Edition\\Mods.",
+            guide_note_en: "Drop .pak mod archives here — EzzFrame routes them into Documents\\Larian Studios\\Divinity Original Sin Enhanced Edition\\Mods.",
+        },
+        ProfileKind::CapcomNativePc => ProfileKindMeta {
+            engine_label: "MT Framework / nativePC",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "nativePC/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "اسحب أرشيف المود هنا ليضعه EzzFrame تلقائياً داخل مجلد nativePC/ مع حفظ نسخة احتياطية لكل ملف يتم استبداله.",
+            guide_note_en: "Drop mod archives here — EzzFrame routes files cleanly into nativePC/ with automatic backups of overwritten assets.",
+        },
+        ProfileKind::Re4Classic => ProfileKindMeta {
+            engine_label: "RE4 (2005) / re4_tweaks",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "BIO4/ • Bin32/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت re4_tweaks بضغطة زر بالأسفل، ثم اسحب مودات الشخصيات والملفات هنا لتُثبّت داخل مجلد BIO4/ مع نسخ احتياطي كامل.",
+            guide_note_en: "Install re4_tweaks with 1 click below, then drop mod archives here to install into BIO4/ with backups.",
+        },
+        ProfileKind::HitmanSmf => ProfileKindMeta {
+            engine_label: "Glacier / SMF",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Simple Mod Framework/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Simple Mod Framework بضغطة زر بالأسفل، ثم اسحب موداتك هنا لتوضع داخل Simple Mod Framework/Mods/ وشغّل SMF لتفعيلها.",
+            guide_note_en: "Install Simple Mod Framework with 1 click below, drop mods here into Simple Mod Framework/Mods/, then deploy via SMF.",
+        },
+        ProfileKind::FrostyModManager => ProfileKindMeta {
+            engine_label: "Frostbite / Frosty",
+            supported_extensions: &[".zip", ".7z", ".rar", ".fbmod"],
+            default_destination_hint: "FrostyModManager/Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Frosty Mod Manager بضغطة زر بالأسفل، ثم اسحب ملفات .fbmod هنا وشغّل FrostyModManager.exe لتطبيق المودات وتشغيل اللعبة.",
+            guide_note_en: "Install Frosty Mod Manager with 1 click below, drop .fbmod files here into FrostyModManager/Mods/, then apply via FrostyModManager.exe.",
+        },
+        ProfileKind::MgsvSnakeBite => ProfileKindMeta {
+            engine_label: "Fox Engine / SnakeBite",
+            supported_extensions: &[".zip", ".7z", ".rar", ".mgsv"],
+            default_destination_hint: "SnakeBiteMods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت SnakeBite من الرابط بالأسفل، واسحب ملفات .mgsv هنا ليجمعها EzzFrame داخل SnakeBiteMods/ لتطبيقها من خلال SnakeBite.",
+            guide_note_en: "Install SnakeBite via the official link below and drop .mgsv files here into SnakeBiteMods/ for quick loading.",
+        },
+        ProfileKind::MassEffectTweaks => ProfileKindMeta {
+            engine_label: "Mass Effect LE / ME3Tweaks",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "ME3TweaksMods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "تعتمد مودات Mass Effect Legendary Edition على ME3Tweaks Mod Manager. حمّله من الرابط بالأسفل، ويمكنك سحب أرشيفاتك هنا لتنظيمها في مجلد واحد.",
+            guide_note_en: "Mass Effect LE mods use ME3Tweaks Mod Manager. Download it below; archives dropped here are organized cleanly in ME3TweaksMods/.",
         },
         ProfileKind::ModsSubdir => ProfileKindMeta {
             engine_label: "Mods Folder",
@@ -2490,6 +3669,7 @@ pub fn build_game_mod_status(
 ) -> GameModStatus {
     let profile = resolve_game_mod_profile(game);
     let root = Path::new(&game.root_dir);
+    let exe_dir = Path::new(&game.exe_path).parent().unwrap_or(root);
 
     let prereq_defs = prereqs_for_profile(profile.kind);
     let prerequisites: Vec<ModPrerequisiteStatus> = prereq_defs
@@ -2498,7 +3678,7 @@ pub fn build_game_mod_status(
             let managed = installed_mods
                 .iter()
                 .find(|m| m.prerequisite_id.as_deref() == Some(def.id));
-            let installed = (def.detect_fn)(root) || managed.is_some();
+            let installed = (def.detect_fn)(root, exe_dir) || managed.is_some();
             ModPrerequisiteStatus {
                 id: def.id.to_string(),
                 name: def.name.to_string(),
@@ -2516,7 +3696,10 @@ pub fn build_game_mod_status(
         .collect();
 
     let meta = profile_kind_meta(profile.kind);
-    let install_destination_hint = if profile.kind == ProfileKind::UnrealEngine {
+    let install_destination_hint = if matches!(
+        profile.kind,
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline
+    ) {
         detect_ue_paks_mods_dir(root)
             .and_then(|p| p.strip_prefix(root).ok().map(|r| r.to_string_lossy().to_string()))
             .unwrap_or_else(|| meta.default_destination_hint.to_string())
@@ -2757,7 +3940,9 @@ fn stage_source_file(src_file: &Path, staging_dir: &Path) -> Result<(), AppError
             }
         }
         "pak" | "ucas" | "utoc" | "asi" | "lua" | "archive" | "xl" | "reds" | "esp" | "esm"
-        | "esl" | "bsa" | "ba2" | "cs" | "vb" | "dll" | "ini" | "cfg" | "xml" => {
+        | "esl" | "bsa" | "ba2" | "cs" | "vb" | "dll" | "ini" | "cfg" | "xml" | "dcx"
+        | "psarc" | "pack" | "sdkmod" | "package" | "ts4script" | "bin" | "stage" | "smpcmod"
+        | "suit" | "modular" | "jar" | "tmod" | "fbmod" | "mgsv" => {
             let fname = src_file
                 .file_name()
                 .ok_or_else(|| AppError::Validation("Invalid mod filename".into()))?;
@@ -2765,7 +3950,7 @@ fn stage_source_file(src_file: &Path, staging_dir: &Path) -> Result<(), AppError
         }
         _ => {
             return Err(AppError::Validation(format!(
-                "Unsupported file type '.{ext}'. Please choose a .zip, .7z, .rar archive or a supported mod file (.pak, .asi, .lua, .archive, .esp, .dll)."
+                "Unsupported file type '.{ext}'. Please choose a .zip, .7z, .rar archive or a supported mod file (.pak, .dcx, .asi, .lua, .archive, .esp, .psarc, .pack, .dll)."
             )));
         }
     }
@@ -2788,6 +3973,34 @@ fn collect_staged_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
+const FROMSOFT_ASSET_DIRS: &[&str] = &[
+    "parts",
+    "mtd",
+    "chr",
+    "param",
+    "msg",
+    "map",
+    "menu",
+    "sfx",
+    "sound",
+    "event",
+    "script",
+    "action",
+    "font",
+    "facegen",
+    "movie",
+    "obj",
+    "other",
+    "shader",
+    "asset",
+    "expression",
+    "cutscene",
+];
+
+const NIER_DATA_DIRS: &[&str] = &[
+    "pl", "wp", "ui", "em", "bg", "ba", "sound", "st", "et", "ev", "ph", "quest", "wd", "core",
+];
+
 fn is_preserved_top_dir(dir_name: &str, kind: ProfileKind) -> bool {
     let low = dir_name.to_ascii_lowercase();
     let global_reserved = [
@@ -2798,8 +4011,10 @@ fn is_preserved_top_dir(dir_name: &str, kind: ProfileKind) -> bool {
         "red4ext",
         "engine",
         "mods",
+        "mod",
         "dlc",
         "data",
+        "data_pc",
         "bepinex",
         "reframework",
         "natives",
@@ -2815,6 +4030,38 @@ fn is_preserved_top_dir(dir_name: &str, kind: ProfileKind) -> bool {
         "music",
         "strings",
         "modloader",
+        "ue4ss",
+        "modules",
+        "cache_pc",
+        "psarc",
+        "gamedata",
+        "pcbanks",
+        "ph",
+        "source",
+        "sdk_mods",
+        "binaries",
+        "returnofmodding",
+        "client_pc",
+        "packed_dx12",
+        "win64",
+        "ovldata",
+        "generated",
+        "public",
+        "modengine2",
+        "cookedpc",
+        "override",
+        "xcomgame",
+        "nativepc",
+        "bio4",
+        "bin32",
+        "gamesdk",
+        "precache",
+        "bmgame",
+        "data_win32",
+        "data_win64",
+        "arc",
+        "image",
+        "rom",
     ];
     if global_reserved.contains(&low.as_str()) {
         return true;
@@ -2822,11 +4069,27 @@ fn is_preserved_top_dir(dir_name: &str, kind: ProfileKind) -> bool {
     if matches!(kind, ProfileKind::Witcher3) && (low.starts_with("mod") || low.starts_with("dlc")) {
         return true;
     }
+    if matches!(
+        kind,
+        ProfileKind::SekiroModEngine | ProfileKind::FromSoftModEngine2(_)
+    ) && FROMSOFT_ASSET_DIRS.contains(&low.as_str())
+    {
+        return true;
+    }
+    if matches!(kind, ProfileKind::NierAutomata) && NIER_DATA_DIRS.contains(&low.as_str()) {
+        return true;
+    }
+    if matches!(kind, ProfileKind::ArkhamUe3)
+        && !low.is_empty()
+        && low.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
     false
 }
 
 /// Unwrap single-folder outer wrappers (common on Nexus Mods, e.g. `MyMod_v1.2/...`)
-/// unless the folder itself is a meaningful target folder or an LML mod folder (`install.xml`).
+/// unless the folder itself is a meaningful target folder or a structured mod package.
 fn unwrap_staging_root(staging_dir: &Path, kind: ProfileKind) -> PathBuf {
     let mut current = staging_dir.to_path_buf();
     for _ in 0..3 {
@@ -2858,9 +4121,290 @@ fn unwrap_staging_root(staging_dir: &Path, kind: ProfileKind) -> PathBuf {
         {
             break;
         }
+        // For Bannerlord: keep a module folder that directly contains SubModule.xml
+        if matches!(kind, ProfileKind::BannerlordModules)
+            && has_file_ci(&only.path(), "SubModule.xml")
+        {
+            break;
+        }
+        // For Stardew Valley / SMAPI: keep a mod folder that directly contains manifest.json
+        if matches!(kind, ProfileKind::StardewSmapi)
+            && has_file_ci(&only.path(), "manifest.json")
+        {
+            break;
+        }
+        // For Hades / Hades II: keep a mod folder that directly contains modfile.txt or manifest.json
+        if matches!(kind, ProfileKind::Hades1 | ProfileKind::Hades2)
+            && (has_file_ci(&only.path(), "modfile.txt")
+                || has_file_ci(&only.path(), "manifest.json"))
+        {
+            break;
+        }
         current = only.path();
     }
     current
+}
+
+fn unwrap_prereq_single_root(staging_dir: &Path) -> PathBuf {
+    let entries: Vec<_> = match std::fs::read_dir(staging_dir) {
+        Ok(rd) => rd
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                !n.eq_ignore_ascii_case("__MACOSX") && !n.eq_ignore_ascii_case(".DS_Store")
+            })
+            .collect(),
+        Err(_) => return staging_dir.to_path_buf(),
+    };
+    if entries.len() != 1 {
+        return staging_dir.to_path_buf();
+    }
+    let only = &entries[0];
+    if !only.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+        return staging_dir.to_path_buf();
+    }
+    let low = only.file_name().to_string_lossy().to_ascii_lowercase();
+    let keep = [
+        "ue4ss",
+        "binaries",
+        "bepinex",
+        "plugins",
+        "red4ext",
+        "r6",
+        "bin",
+        "engine",
+        "archive",
+        "data",
+        "content",
+        "mods",
+        "mod",
+        "scripts",
+        "modengine2",
+        "reframework",
+        "themes",
+    ];
+    if keep.contains(&low.as_str()) {
+        return staging_dir.to_path_buf();
+    }
+    only.path()
+}
+
+fn ensure_sekiro_modengine_ini(exe_dir: &Path) {
+    let ini_path = exe_dir.join("modengine.ini");
+    let _ = std::fs::create_dir_all(exe_dir.join("mods"));
+    if !ini_path.is_file() {
+        return;
+    }
+    let Ok(content) = std::fs::read_to_string(&ini_path) else {
+        return;
+    };
+    let mut has_use = false;
+    let mut has_dir = false;
+    let mut out_lines = Vec::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        let low = trimmed.to_ascii_lowercase();
+        if low.starts_with("usemodoverridedirectory") {
+            out_lines.push("useModOverrideDirectory=1".to_string());
+            has_use = true;
+        } else if low.starts_with("modoverridedirectory") {
+            out_lines.push("modOverrideDirectory=\"\\mods\"".to_string());
+            has_dir = true;
+        } else {
+            out_lines.push(line.to_string());
+        }
+    }
+    if !has_use {
+        out_lines.push("useModOverrideDirectory=1".to_string());
+    }
+    if !has_dir {
+        out_lines.push("modOverrideDirectory=\"\\mods\"".to_string());
+    }
+    let updated = out_lines.join("\r\n");
+    let _ = std::fs::write(&ini_path, updated);
+}
+
+fn resolve_bg3_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local_app_data.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Larian Studios")
+                .join("Baldur's Gate 3")
+                .join("Mods");
+        }
+    }
+    game_root.join("Data")
+}
+
+fn resolve_dos2_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("Larian Studios")
+                .join("Divinity Original Sin 2 Definitive Edition")
+                .join("Mods");
+        }
+    }
+    game_root.join("Data")
+}
+
+fn resolve_sims4_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("Electronic Arts")
+                .join("The Sims 4")
+                .join("Mods");
+        }
+    }
+    game_root.join("Mods")
+}
+
+fn detect_xcom2_mods_dir(game_root: &Path) -> PathBuf {
+    let wotc = game_root.join("XCom2-WarOfTheChosen").join("XComGame");
+    if wotc.is_dir() {
+        return wotc.join("Mods");
+    }
+    let base = game_root.join("XComGame");
+    if base.is_dir() {
+        return base.join("Mods");
+    }
+    game_root.join("XComGame").join("Mods")
+}
+
+fn resolve_paradox_mods_dir(game_folder: &str, game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("Paradox Interactive")
+                .join(game_folder)
+                .join("mod");
+        }
+    }
+    game_root.join("mod")
+}
+
+fn resolve_factorio_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let trimmed = appdata.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("Factorio").join("mods");
+        }
+    }
+    game_root.join("mods")
+}
+
+fn resolve_civ5_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("My Games")
+                .join("Sid Meier's Civilization 5")
+                .join("MODS");
+        }
+    }
+    game_root.join("MODS")
+}
+
+fn resolve_civ7_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local_app_data.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Firaxis Games")
+                .join("Sid Meier's Civilization VII")
+                .join("Mods");
+        }
+    }
+    game_root.join("Mods")
+}
+
+fn resolve_terraria_tmod_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("My Games")
+                .join("Terraria")
+                .join("tModLoader")
+                .join("Mods");
+        }
+    }
+    game_root.join("Mods")
+}
+
+fn resolve_aoe2de_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            let base = PathBuf::from(trimmed)
+                .join("Games")
+                .join("Age of Empires 2 DE");
+            if let Ok(rd) = std::fs::read_dir(&base) {
+                for entry in rd.flatten() {
+                    if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if !name.is_empty() && name.chars().all(|c| c.is_ascii_digit()) {
+                            return entry.path().join("mods").join("local");
+                        }
+                    }
+                }
+            }
+            return base.join("mods").join("local");
+        }
+    }
+    game_root.join("mods").join("local")
+}
+
+fn resolve_dos1_mods_dir(game_root: &Path) -> PathBuf {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let trimmed = user_profile.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join("Documents")
+                .join("Larian Studios")
+                .join("Divinity Original Sin Enhanced Edition")
+                .join("Mods");
+        }
+    }
+    game_root.join("Data")
+}
+
+fn route_fromsoft_loose_file(rel: &Path, mod_base: &Path) -> PathBuf {
+    let fname = rel
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if fname.ends_with(".partsbnd.dcx") || fname.ends_with(".partsbnd") {
+        return mod_base.join("parts").join(rel);
+    }
+    if fname.ends_with(".chrbnd.dcx")
+        || fname.ends_with(".anibnd.dcx")
+        || fname.ends_with(".texbnd.dcx")
+    {
+        return mod_base.join("chr").join(rel);
+    }
+    if fname.ends_with(".mtdbnd.dcx") || fname.ends_with(".matbinbnd.dcx") {
+        return mod_base.join("mtd").join(rel);
+    }
+    if fname.ends_with(".parambnd.dcx") || fname.ends_with(".param") {
+        return mod_base.join("param").join(rel);
+    }
+    if fname.ends_with(".msgbnd.dcx") {
+        return mod_base.join("msg").join(rel);
+    }
+    mod_base.join(rel)
 }
 
 #[derive(Debug)]
@@ -2896,6 +4440,7 @@ fn has_ext(rel: &Path, ext: &str) -> bool {
 fn plan_mod_routing(
     effective_root: &Path,
     game_root: &Path,
+    exe_dir: &Path,
     kind: ProfileKind,
     mod_slug: &str,
     allow_executables: bool,
@@ -2911,6 +4456,96 @@ fn plan_mod_routing(
         return Err(AppError::Validation(
             "This archive contains an OpenIV (.oiv) package which patches .rpf files. Please install .oiv mods with OpenIV.".into(),
         ));
+    }
+
+    // Allowlisted exact official loader executables when matching their dedicated ManualDrop game profile
+    let has_named = |target: &str| {
+        all_files.iter().any(|f| {
+            f.file_name()
+                .and_then(|s| s.to_str())
+                .map(|n| n.eq_ignore_ascii_case(target))
+                .unwrap_or(false)
+        })
+    };
+
+    let build_named_prereq_plan = |allowed_exes: &[&str],
+                                   dest_base: &Path,
+                                   label: &str,
+                                   prereq_id: &str,
+                                   override_name: &str|
+     -> RoutePlan {
+        let copies = all_files
+            .iter()
+            .filter(|f| {
+                if !is_dangerous_script_or_installer(f) {
+                    return true;
+                }
+                let fname = f.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                allowed_exes.iter().any(|a| fname.eq_ignore_ascii_case(a))
+            })
+            .map(|rel| PlannedCopy {
+                src: effective_root.join(rel),
+                dest: dest_base.join(rel),
+            })
+            .collect();
+        RoutePlan {
+            copies,
+            route_label: label.to_string(),
+            target_dir: dest_base.to_path_buf(),
+            detected_prereq_id: Some(prereq_id.to_string()),
+            override_name: Some(override_name.to_string()),
+        }
+    };
+
+    match kind {
+        ProfileKind::Bethesda(BethesdaGame::SkyrimSe) if has_named("skse64_loader.exe") => {
+            return Ok(build_named_prereq_plan(
+                &["skse64_loader.exe"],
+                game_root,
+                "SKSE64 (Game Root)",
+                "skse64",
+                "SKSE64 (Skyrim Script Extender)",
+            ));
+        }
+        ProfileKind::Bethesda(BethesdaGame::Fallout4) if has_named("f4se_loader.exe") => {
+            return Ok(build_named_prereq_plan(
+                &["f4se_loader.exe"],
+                game_root,
+                "F4SE (Game Root)",
+                "f4se",
+                "F4SE (Fallout 4 Script Extender)",
+            ));
+        }
+        ProfileKind::Bethesda(BethesdaGame::Starfield) if has_named("sfse_loader.exe") => {
+            return Ok(build_named_prereq_plan(
+                &["sfse_loader.exe"],
+                game_root,
+                "SFSE (Game Root)",
+                "sfse",
+                "SFSE (Starfield Script Extender)",
+            ));
+        }
+        ProfileKind::Bethesda(BethesdaGame::FalloutNv) if has_named("nvse_loader.exe") => {
+            return Ok(build_named_prereq_plan(
+                &["nvse_loader.exe"],
+                game_root,
+                "xNVSE (Game Root)",
+                "xnvse",
+                "xNVSE (New Vegas Script Extender)",
+            ));
+        }
+        ProfileKind::DoomEternal
+            if has_named("EternalModInjector.bat") || has_named("DEternal_loadMods.exe") =>
+        {
+            return Ok(build_named_prereq_plan(
+                &["EternalModInjector.bat", "DEternal_loadMods.exe"],
+                game_root,
+                "EternalModInjector",
+                "eternal-mod-injector",
+                "EternalModInjector",
+            ));
+        }
+        _ => {}
     }
 
     let safe_files: Vec<PathBuf> = if allow_executables {
@@ -2934,6 +4569,15 @@ fn plan_mod_routing(
         .filter_map(|p| first_component_lower(p))
         .collect();
 
+    let has_safe_named = |target: &str| {
+        safe_files.iter().any(|f| {
+            f.file_name()
+                .and_then(|s| s.to_str())
+                .map(|n| n.eq_ignore_ascii_case(target))
+                .unwrap_or(false)
+        })
+    };
+
     // Helper to map all safe_files directly relative to a destination directory
     let map_all_to = |dest_base: PathBuf, label: &str| -> RoutePlan {
         let copies = safe_files
@@ -2955,12 +4599,7 @@ fn plan_mod_routing(
     match kind {
         ProfileKind::Rdr2 => {
             // Special drop-to-install recognition #1: Script Hook RDR2 official zip (`bin/ScriptHookRDR2.dll`)
-            if safe_files.iter().any(|f| {
-                f.file_name()
-                    .and_then(|s| s.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("ScriptHookRDR2.dll"))
-                    .unwrap_or(false)
-            }) {
+            if has_safe_named("ScriptHookRDR2.dll") {
                 let mut copies = Vec::new();
                 for rel in &safe_files {
                     let stripped = rel
@@ -2990,12 +4629,7 @@ fn plan_mod_routing(
             }
 
             // Special drop-to-install recognition #2: Lenny's Mod Loader zip (`ModLoader/vfs.asi`)
-            if safe_files.iter().any(|f| {
-                f.file_name()
-                    .and_then(|s| s.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("vfs.asi"))
-                    .unwrap_or(false)
-            }) {
+            if has_safe_named("vfs.asi") {
                 let has_modloader_dir = top_dirs.contains("modloader");
                 let mut copies = Vec::new();
                 for rel in &safe_files {
@@ -3034,12 +4668,7 @@ fn plan_mod_routing(
             }
 
             // LML mod package (contains install.xml or stream/ or replace/)
-            let has_install_xml = safe_files.iter().any(|f| {
-                f.file_name()
-                    .and_then(|s| s.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("install.xml"))
-                    .unwrap_or(false)
-            });
+            let has_install_xml = has_safe_named("install.xml");
             let has_lml_folders = safe_files.iter().any(|f| {
                 f.components().any(|c| {
                     let s = c.as_os_str().to_string_lossy();
@@ -3074,12 +4703,7 @@ fn plan_mod_routing(
         }
 
         ProfileKind::Gta5 => {
-            if safe_files.iter().any(|f| {
-                f.file_name()
-                    .and_then(|s| s.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("ScriptHookV.dll"))
-                    .unwrap_or(false)
-            }) {
+            if has_safe_named("ScriptHookV.dll") {
                 let mut copies = Vec::new();
                 for rel in &safe_files {
                     if top_dirs.contains("bin")
@@ -3118,6 +4742,19 @@ fn plan_mod_routing(
             }
 
             Ok(map_all_to(game_root.to_path_buf(), "ASI Plugin (Game Root)"))
+        }
+
+        ProfileKind::RockstarAsi { .. } => {
+            if top_dirs.contains("scripts") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "ASI / scripts/"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "asi")) {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "ASI Plugin (Game Root)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "cs") || has_ext(f, "vb")) {
+                return Ok(map_all_to(exe_dir.join("scripts"), "scripts/"));
+            }
+            Ok(map_all_to(exe_dir.to_path_buf(), "Game Root"))
         }
 
         ProfileKind::Cyberpunk2077 => {
@@ -3166,7 +4803,14 @@ fn plan_mod_routing(
             ))
         }
 
-        ProfileKind::BethesdaData => {
+        ProfileKind::WitcherClassic(sub) => {
+            if top_dirs.contains("data") || top_dirs.contains("cookedpc") {
+                return Ok(map_all_to(game_root.to_path_buf(), sub));
+            }
+            Ok(map_all_to(game_root.join(sub), sub))
+        }
+
+        ProfileKind::Bethesda(_) => {
             if top_dirs.contains("data") {
                 return Ok(map_all_to(game_root.to_path_buf(), "Game Root (Data/)"));
             }
@@ -3182,6 +4826,7 @@ fn plan_mod_routing(
                 "skse",
                 "f4se",
                 "sfse",
+                "nvse",
             ];
             let goes_to_data = safe_files
                 .iter()
@@ -3206,12 +4851,24 @@ fn plan_mod_routing(
             Ok(map_all_to(game_root.to_path_buf(), "RE Engine Root"))
         }
 
-        ProfileKind::UnrealEngine => {
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => {
+            if top_dirs.contains("ue4ss") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "Unreal (UE4SS)"));
+            }
+            let has_ue4ss_lua = safe_files.iter().any(|f| {
+                f.file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|n| n.eq_ignore_ascii_case("main.lua"))
+                    .unwrap_or(false)
+            });
+            if has_ue4ss_lua {
+                let target = exe_dir.join("ue4ss").join("Mods").join(mod_slug);
+                return Ok(map_all_to(target, "Unreal (ue4ss/Mods/)"));
+            }
             let has_pak = safe_files
                 .iter()
                 .any(|f| has_ext(f, "pak") || has_ext(f, "ucas") || has_ext(f, "utoc"));
             if top_dirs.contains("content") {
-                // Find the game subdir that owns `Content/Paks`
                 if let Some(mods_dir) = detect_ue_paks_mods_dir(game_root) {
                     if let Some(content_parent) = mods_dir
                         .parent()
@@ -3254,6 +4911,670 @@ fn plan_mod_routing(
                 ));
             }
             Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::SekiroModEngine => {
+            // Recognize Sekiro Mod Engine drop (`dinput8.dll` + `modengine.ini`)
+            if has_safe_named("modengine.ini") && has_safe_named("dinput8.dll") {
+                let copies = safe_files
+                    .iter()
+                    .map(|rel| PlannedCopy {
+                        src: effective_root.join(rel),
+                        dest: exe_dir.join(rel),
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Sekiro Mod Engine".into(),
+                    target_dir: exe_dir.to_path_buf(),
+                    detected_prereq_id: Some("sekiro-mod-engine".into()),
+                    override_name: Some("Sekiro Mod Engine".into()),
+                });
+            }
+
+            // Already contains top-level `mods/` folder -> place into exe_dir
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "Sekiro (mods/)"));
+            }
+
+            let mods_base = exe_dir.join("mods");
+            // Structured FromSoft folders (`parts/`, `mtd/`, `chr/`, `param/`, etc.)
+            if FROMSOFT_ASSET_DIRS.iter().any(|d| top_dirs.contains(*d)) {
+                return Ok(map_all_to(mods_base, "Sekiro (mods/)"));
+            }
+
+            // Loose FromSoft .dcx / .param files without a parent subfolder -> infer parts/chr/mtd/param
+            let has_dcx = safe_files.iter().any(|f| has_ext(f, "dcx") || has_ext(f, "param"));
+            if has_dcx {
+                let copies = safe_files
+                    .iter()
+                    .map(|rel| PlannedCopy {
+                        src: effective_root.join(rel),
+                        dest: route_fromsoft_loose_file(rel, &mods_base),
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Sekiro (mods/)".into(),
+                    target_dir: mods_base,
+                    detected_prereq_id: None,
+                    override_name: None,
+                });
+            }
+
+            Ok(map_all_to(mods_base, "Sekiro (mods/)"))
+        }
+
+        ProfileKind::FromSoftModEngine2(title) => {
+            // Already contains top-level `mod/` folder -> place into exe_dir
+            if top_dirs.contains("mod") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "Mod Engine 2 (mod/)"));
+            }
+
+            // Elden Ring .dll plugin mods -> exe_dir/mods/ (for Elden Mod Loader)
+            if matches!(title, FromSoftTitle::EldenRing) {
+                if top_dirs.contains("mods") {
+                    return Ok(map_all_to(exe_dir.to_path_buf(), "Elden Mod Loader (mods/)"));
+                }
+                let has_plugin_dll = safe_files.iter().any(|f| {
+                    has_ext(f, "dll")
+                        && !f
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .map(|n| n.eq_ignore_ascii_case("dinput8.dll"))
+                            .unwrap_or(false)
+                });
+                let has_fromsoft_dirs = FROMSOFT_ASSET_DIRS.iter().any(|d| top_dirs.contains(*d))
+                    || has_safe_named("regulation.bin");
+                if has_plugin_dll && !has_fromsoft_dirs {
+                    return Ok(map_all_to(
+                        exe_dir.join("mods"),
+                        "Elden Mod Loader (mods/)",
+                    ));
+                }
+            }
+
+            let mod_base = exe_dir.join("mod");
+            if FROMSOFT_ASSET_DIRS.iter().any(|d| top_dirs.contains(*d))
+                || has_safe_named("regulation.bin")
+            {
+                return Ok(map_all_to(mod_base, "Mod Engine 2 (mod/)"));
+            }
+
+            let has_dcx = safe_files.iter().any(|f| has_ext(f, "dcx") || has_ext(f, "param"));
+            if has_dcx {
+                let copies = safe_files
+                    .iter()
+                    .map(|rel| PlannedCopy {
+                        src: effective_root.join(rel),
+                        dest: route_fromsoft_loose_file(rel, &mod_base),
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Mod Engine 2 (mod/)".into(),
+                    target_dir: mod_base,
+                    detected_prereq_id: None,
+                    override_name: None,
+                });
+            }
+
+            Ok(map_all_to(mod_base, "Mod Engine 2 (mod/)"))
+        }
+
+        ProfileKind::BaldursGate3 => {
+            if top_dirs.contains("data") || top_dirs.contains("bin") {
+                return Ok(map_all_to(game_root.to_path_buf(), "BG3 Root"));
+            }
+            if top_dirs.contains("generated") || top_dirs.contains("public") {
+                return Ok(map_all_to(game_root.join("Data"), "BG3 (Data/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "pak")) {
+                let target = resolve_bg3_mods_dir(game_root);
+                return Ok(map_all_to(target, "BG3 (Larian Mods)"));
+            }
+            Ok(map_all_to(game_root.join("Data"), "BG3 (Data/)"))
+        }
+
+        ProfileKind::DivinityOs2 => {
+            if top_dirs.contains("data") {
+                return Ok(map_all_to(game_root.to_path_buf(), "DOS2 (Data/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "pak")) {
+                let target = resolve_dos2_mods_dir(game_root);
+                return Ok(map_all_to(target, "DOS2 (Larian Mods)"));
+            }
+            Ok(map_all_to(game_root.join("Data"), "DOS2 (Data/)"))
+        }
+
+        ProfileKind::DragonEngineSrmm => {
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "SRMM (mods/)"));
+            }
+            Ok(map_all_to(
+                exe_dir.join("mods").join(mod_slug),
+                &format!("SRMM (mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::InsomniacOverstrike => {
+            Ok(map_all_to(
+                game_root.join("Overstrike").join("Mods"),
+                "Overstrike/Mods/",
+            ))
+        }
+
+        ProfileKind::AlanWake2 => {
+            if top_dirs.contains("data") || top_dirs.contains("plugins") {
+                return Ok(map_all_to(game_root.to_path_buf(), "AW2 (data/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "asi")) {
+                return Ok(map_all_to(game_root.join("plugins"), "AW2 (plugins/)"));
+            }
+            Ok(map_all_to(game_root.join("data"), "AW2 (data/)"))
+        }
+
+        ProfileKind::ControlNorthlight => {
+            if has_safe_named("LooseFileLoader.asi") {
+                let dest = if top_dirs.contains("plugins") {
+                    game_root.to_path_buf()
+                } else {
+                    game_root.join("plugins")
+                };
+                let copies = safe_files
+                    .iter()
+                    .map(|rel| PlannedCopy {
+                        src: effective_root.join(rel),
+                        dest: dest.join(rel),
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Control Loose Files Loader".into(),
+                    target_dir: dest,
+                    detected_prereq_id: Some("control-loose-loader".into()),
+                    override_name: Some("Control Loose Files Loader".into()),
+                });
+            }
+            if top_dirs.contains("data_pc") || top_dirs.contains("plugins") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Control (data_pc/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "asi")) {
+                return Ok(map_all_to(game_root.join("plugins"), "Control (plugins/)"));
+            }
+            Ok(map_all_to(game_root.join("data_pc"), "Control (data_pc/)"))
+        }
+
+        ProfileKind::BorderlandsWillow2 => {
+            if top_dirs.contains("sdk_mods") || top_dirs.contains("binaries") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Willow2 (sdk_mods/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "sdkmod")) {
+                return Ok(map_all_to(
+                    game_root.join("sdk_mods"),
+                    "Willow2 (sdk_mods/)",
+                ));
+            }
+            Ok(map_all_to(
+                game_root.join("sdk_mods").join(mod_slug),
+                &format!("Willow2 (sdk_mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Hades1 => {
+            if top_dirs.contains("content") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Hades (Content/Mods/)"));
+            }
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(
+                    game_root.join("Content"),
+                    "Hades (Content/Mods/)",
+                ));
+            }
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(
+                    game_root.join("Content").join("Mods"),
+                    "Hades (Content/Mods/)",
+                ));
+            }
+            Ok(map_all_to(
+                game_root.join("Content").join("Mods").join(mod_slug),
+                &format!("Hades (Content/Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Hades2 => {
+            if top_dirs.contains("returnofmodding") {
+                return Ok(map_all_to(
+                    exe_dir.to_path_buf(),
+                    "Hades II (ReturnOfModding/)",
+                ));
+            }
+            let plugins = exe_dir.join("ReturnOfModding").join("plugins");
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(plugins, "Hades II (plugins/)"));
+            }
+            Ok(map_all_to(
+                plugins.join(mod_slug),
+                &format!("Hades II (plugins/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::NiohModEnabler => {
+            if has_safe_named("d3d11.dll") && has_safe_named("d3dx.ini") {
+                let copies = safe_files
+                    .iter()
+                    .map(|rel| PlannedCopy {
+                        src: effective_root.join(rel),
+                        dest: exe_dir.join(rel),
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Nioh Mod Enabler".into(),
+                    target_dir: exe_dir.to_path_buf(),
+                    detected_prereq_id: Some("nioh-mod-enabler".into()),
+                    override_name: Some("Nioh Mod Enabler (3DMigoto)".into()),
+                });
+            }
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "Nioh (Mods/)"));
+            }
+            Ok(map_all_to(
+                exe_dir.join("Mods").join(mod_slug),
+                &format!("Nioh (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::StardewSmapi => {
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Stardew (Mods/)"));
+            }
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(game_root.join("Mods"), "Stardew (Mods/)"));
+            }
+            Ok(map_all_to(
+                game_root.join("Mods").join(mod_slug),
+                &format!("Stardew (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::BannerlordModules => {
+            if top_dirs.contains("modules") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Bannerlord (Modules/)"));
+            }
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(
+                    game_root.join("Modules"),
+                    "Bannerlord (Modules/)",
+                ));
+            }
+            Ok(map_all_to(
+                game_root.join("Modules").join(mod_slug),
+                &format!("Bannerlord (Modules/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Xcom2Mods => {
+            if top_dirs.contains("xcomgame") {
+                return Ok(map_all_to(game_root.to_path_buf(), "XCOM 2 (Mods/)"));
+            }
+            let mods_dir = detect_xcom2_mods_dir(game_root);
+            if top_dirs.contains("mods") {
+                if let Some(parent) = mods_dir.parent() {
+                    return Ok(map_all_to(parent.to_path_buf(), "XCOM 2 (Mods/)"));
+                }
+            }
+            Ok(map_all_to(
+                mods_dir.join(mod_slug),
+                &format!("XCOM 2 (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Sims4Documents => {
+            let target = resolve_sims4_mods_dir(game_root);
+            if safe_files
+                .iter()
+                .all(|f| f.components().count() == 1 && (has_ext(f, "package") || has_ext(f, "ts4script")))
+            {
+                return Ok(map_all_to(target, "Sims 4 (Documents/Mods)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Sims 4 (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::GhostOfTsushima => {
+            if top_dirs.contains("cache_pc") {
+                return Ok(map_all_to(game_root.to_path_buf(), "GoT (cache_pc/psarc/)"));
+            }
+            if top_dirs.contains("psarc") {
+                return Ok(map_all_to(
+                    game_root.join("cache_pc"),
+                    "GoT (cache_pc/psarc/)",
+                ));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "psarc")) {
+                return Ok(map_all_to(
+                    game_root.join("cache_pc").join("psarc"),
+                    "GoT (cache_pc/psarc/)",
+                ));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::NoMansSky => {
+            if top_dirs.contains("gamedata") {
+                return Ok(map_all_to(game_root.to_path_buf(), "NMS (GAMEDATA/MODS/)"));
+            }
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(
+                    game_root.join("GAMEDATA"),
+                    "NMS (GAMEDATA/MODS/)",
+                ));
+            }
+            let target = game_root.join("GAMEDATA").join("MODS");
+            if safe_files.iter().all(|f| f.components().count() == 1) {
+                return Ok(map_all_to(target, "NMS (GAMEDATA/MODS/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("NMS (GAMEDATA/MODS/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::DyingLight2 => {
+            if top_dirs.contains("ph") {
+                return Ok(map_all_to(game_root.to_path_buf(), "DL2 (ph/source/)"));
+            }
+            if top_dirs.contains("source") {
+                return Ok(map_all_to(game_root.join("ph"), "DL2 (ph/source/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "pak")) {
+                return Ok(map_all_to(
+                    game_root.join("ph").join("source"),
+                    "DL2 (ph/source/)",
+                ));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::NierAutomata => {
+            if top_dirs.contains("data") {
+                return Ok(map_all_to(game_root.to_path_buf(), "NieR (data/)"));
+            }
+            if NIER_DATA_DIRS.iter().any(|d| top_dirs.contains(*d)) {
+                return Ok(map_all_to(game_root.join("data"), "NieR (data/)"));
+            }
+            Ok(map_all_to(game_root.join("data"), "NieR (data/)"))
+        }
+
+        ProfileKind::TotalWarData => {
+            if top_dirs.contains("data") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Total War (data/)"));
+            }
+            Ok(map_all_to(game_root.join("data"), "Total War (data/)"))
+        }
+
+        ProfileKind::CobraOvldata => {
+            if top_dirs.contains("win64") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Win64/ovldata/"));
+            }
+            if top_dirs.contains("ovldata") {
+                return Ok(map_all_to(game_root.join("Win64"), "Win64/ovldata/"));
+            }
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            let target = game_root.join("Win64").join("ovldata");
+            if single_mod_folder {
+                return Ok(map_all_to(target, "Win64/ovldata/"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Win64/ovldata/{mod_slug}/"),
+            ))
+        }
+
+        ProfileKind::SpaceMarine2 => {
+            if top_dirs.contains("client_pc") {
+                return Ok(map_all_to(
+                    game_root.to_path_buf(),
+                    "Space Marine 2 (mods/)",
+                ));
+            }
+            Ok(map_all_to(
+                game_root.join("client_pc").join("root").join("mods"),
+                "Space Marine 2 (client_pc/root/mods/)",
+            ))
+        }
+
+        ProfileKind::HorizonPacked => {
+            if top_dirs.contains("packed_dx12") {
+                return Ok(map_all_to(
+                    game_root.to_path_buf(),
+                    "Horizon (Packed_DX12/)",
+                ));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "bin")) {
+                return Ok(map_all_to(
+                    game_root.join("Packed_DX12"),
+                    "Horizon (Packed_DX12/)",
+                ));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::PersonaReloaded => {
+            Ok(map_all_to(
+                game_root.join("Reloaded-II").join("Mods").join(mod_slug),
+                &format!("Reloaded-II/Mods/{mod_slug}/"),
+            ))
+        }
+
+        ProfileKind::DoomEternal => {
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(game_root.to_path_buf(), "DOOM Eternal (Mods/)"));
+            }
+            Ok(map_all_to(
+                game_root.join("Mods").join(mod_slug),
+                &format!("DOOM Eternal (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::ParadoxDocuments(game_folder) => {
+            let target = resolve_paradox_mods_dir(game_folder, game_root);
+            if safe_files.iter().any(|f| has_ext(f, "mod")) {
+                return Ok(map_all_to(target, "Paradox (Documents/mod/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Paradox (mod/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::FactorioAppData => {
+            let target = resolve_factorio_mods_dir(game_root);
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(target, "Factorio (%AppData%/mods/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Factorio (mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Civ5Documents => {
+            let target = resolve_civ5_mods_dir(game_root);
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(target, "Civ V (Documents/MODS/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Civ V (MODS/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Civ7LocalAppData => {
+            let target = resolve_civ7_mods_dir(game_root);
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(target, "Civ VII (LocalAppData/Mods/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("Civ VII (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::TerrariaTmod => {
+            let target = resolve_terraria_tmod_dir(game_root);
+            if safe_files.iter().any(|f| has_ext(f, "tmod")) {
+                return Ok(map_all_to(target, "tModLoader (Mods/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("tModLoader (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::Aoe2DeUserMods => {
+            let target = resolve_aoe2de_mods_dir(game_root);
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(target, "AoE II DE (mods/local/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("AoE II DE (mods/local/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::SlayTheSpire => {
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(game_root.to_path_buf(), "ModTheSpire (mods/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "jar")) {
+                return Ok(map_all_to(game_root.join("mods"), "ModTheSpire (mods/)"));
+            }
+            Ok(map_all_to(
+                game_root.join("mods").join(mod_slug),
+                &format!("ModTheSpire (mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::ArkhamUe3 => {
+            if top_dirs.contains("dlc") || top_dirs.contains("bmgame") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Arkham (DLC/BmGame)"));
+            }
+            let all_numeric_top = !top_dirs.is_empty()
+                && top_dirs
+                    .iter()
+                    .all(|d| d.chars().all(|c| c.is_ascii_digit()));
+            if all_numeric_top {
+                return Ok(map_all_to(game_root.join("DLC"), "Arkham (DLC/)"));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Arkham Root"))
+        }
+
+        ProfileKind::DuniaPatch(sub) => {
+            let sub_low = sub.to_ascii_lowercase();
+            if top_dirs.contains(&sub_low) {
+                return Ok(map_all_to(game_root.to_path_buf(), sub));
+            }
+            Ok(map_all_to(game_root.join(sub), sub))
+        }
+
+        ProfileKind::PreyPrecache => {
+            if top_dirs.contains("gamesdk") {
+                return Ok(map_all_to(game_root.to_path_buf(), "Prey (GameSDK/Precache/)"));
+            }
+            if top_dirs.contains("precache") {
+                return Ok(map_all_to(
+                    game_root.join("GameSDK"),
+                    "Prey (GameSDK/Precache/)",
+                ));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "pak")) {
+                return Ok(map_all_to(
+                    game_root.join("GameSDK").join("Precache"),
+                    "Prey (GameSDK/Precache/)",
+                ));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::DivinityOs1Ee => {
+            if top_dirs.contains("data") {
+                return Ok(map_all_to(game_root.to_path_buf(), "DOS EE (Data/)"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "pak")) {
+                let target = resolve_dos1_mods_dir(game_root);
+                return Ok(map_all_to(target, "DOS EE (Larian Mods)"));
+            }
+            Ok(map_all_to(game_root.join("Data"), "DOS EE (Data/)"))
+        }
+
+        ProfileKind::CapcomNativePc => {
+            if top_dirs.contains("nativepc") {
+                return Ok(map_all_to(game_root.to_path_buf(), "nativePC/"));
+            }
+            Ok(map_all_to(game_root.join("nativePC"), "nativePC/"))
+        }
+
+        ProfileKind::Re4Classic => {
+            if top_dirs.contains("bio4") || top_dirs.contains("bin32") {
+                return Ok(map_all_to(game_root.to_path_buf(), "RE4 (BIO4/)"));
+            }
+            Ok(map_all_to(game_root.join("BIO4"), "RE4 (BIO4/)"))
+        }
+
+        ProfileKind::HitmanSmf => {
+            let target = game_root.join("Simple Mod Framework").join("Mods");
+            let single_mod_folder = top_dirs.len() == 1
+                && safe_files.iter().all(|f| f.components().count() > 1);
+            if single_mod_folder {
+                return Ok(map_all_to(target, "SMF (Mods/)"));
+            }
+            Ok(map_all_to(
+                target.join(mod_slug),
+                &format!("SMF (Mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::FrostyModManager => {
+            Ok(map_all_to(
+                game_root.join("FrostyModManager").join("Mods"),
+                "FrostyModManager/Mods/",
+            ))
+        }
+
+        ProfileKind::MgsvSnakeBite => {
+            Ok(map_all_to(
+                game_root.join("SnakeBiteMods"),
+                "SnakeBiteMods/",
+            ))
+        }
+
+        ProfileKind::MassEffectTweaks => {
+            Ok(map_all_to(
+                game_root.join("ME3TweaksMods").join(mod_slug),
+                &format!("ME3TweaksMods/{mod_slug}/"),
+            ))
         }
 
         ProfileKind::ModsSubdir => {
@@ -3404,8 +5725,16 @@ pub fn install_local_mod_for_game(
         return Err(e);
     }
 
+    let exe_dir = exe_path.parent().unwrap_or(game_root);
     let effective_root = unwrap_staging_root(&staging_dir, profile.kind);
-    let plan = match plan_mod_routing(&effective_root, game_root, profile.kind, &mod_slug, false) {
+    let plan = match plan_mod_routing(
+        &effective_root,
+        game_root,
+        exe_dir,
+        profile.kind,
+        &mod_slug,
+        false,
+    ) {
         Ok(p) => p,
         Err(e) => {
             let _ = std::fs::remove_dir_all(&staging_dir);
@@ -3413,7 +5742,6 @@ pub fn install_local_mod_for_game(
         }
     };
 
-    let exe_dir = exe_path.parent().unwrap_or(game_root);
     if let Err(e) = check_proxy_conflict(&plan.copies, exe_dir, active_frameshift_proxies) {
         let _ = std::fs::remove_dir_all(&staging_dir);
         return Err(e);
@@ -3429,6 +5757,12 @@ pub fn install_local_mod_for_game(
     let copy_res = execute_copy_plan(&plan.copies, &backup_root);
     let _ = std::fs::remove_dir_all(&staging_dir);
     let (installed_files, backups) = copy_res?;
+
+    if plan.detected_prereq_id.as_deref() == Some("sekiro-mod-engine") {
+        ensure_sekiro_modengine_ini(exe_dir);
+    } else if plan.detected_prereq_id.as_deref() == Some("nioh-mod-enabler") {
+        let _ = std::fs::create_dir_all(exe_dir.join("Mods"));
+    }
 
     let source_filename = src_file
         .file_name()
@@ -3566,20 +5900,30 @@ pub fn install_prerequisite_for_game(
             ))
         })?;
 
-    let (repo, asset_match, extract_only_file, create_subdirs) = match def.spec {
-        PrereqDownloadSpec::GitHubZip {
-            repo,
-            asset_match,
-            extract_only_file,
-            create_subdirs,
-        } => (repo, asset_match, extract_only_file, create_subdirs),
-        PrereqDownloadSpec::ManualDrop => {
-            return Err(AppError::Validation(format!(
-                "{} must be downloaded from its official site and dropped into EzzFrame.",
-                def.name
-            )));
-        }
-    };
+    let (repo, asset_match, extract_only_file, create_subdirs, install_target, unwrap_single_root) =
+        match def.spec {
+            PrereqDownloadSpec::GitHubZip {
+                repo,
+                asset_match,
+                extract_only_file,
+                create_subdirs,
+                install_target,
+                unwrap_single_root,
+            } => (
+                repo,
+                asset_match,
+                extract_only_file,
+                create_subdirs,
+                install_target,
+                unwrap_single_root,
+            ),
+            PrereqDownloadSpec::ManualDrop => {
+                return Err(AppError::Validation(format!(
+                    "{} must be downloaded from its official site and dropped into EzzFrame.",
+                    def.name
+                )));
+            }
+        };
 
     let (version, asset_name, download_url) = fetch_github_release_asset(repo, asset_match)?;
     let cache_zip = data_dir
@@ -3599,7 +5943,16 @@ pub fn install_prerequisite_for_game(
         return Err(e);
     }
 
-    let staged_files = collect_staged_files(&staging_dir);
+    let effective_staging = if unwrap_single_root {
+        unwrap_prereq_single_root(&staging_dir)
+    } else {
+        staging_dir.clone()
+    };
+
+    let exe_dir = exe_path.parent().unwrap_or(game_root);
+    let target_base = resolve_install_target(install_target, game_root, exe_dir);
+
+    let staged_files = collect_staged_files(&effective_staging);
     let mut copies = Vec::new();
     if let Some(only_fname) = extract_only_file {
         let matched = staged_files.iter().find(|f| {
@@ -3611,8 +5964,8 @@ pub fn install_prerequisite_for_game(
         match matched {
             Some(rel) => {
                 copies.push(PlannedCopy {
-                    src: staging_dir.join(rel),
-                    dest: game_root.join(only_fname),
+                    src: effective_staging.join(rel),
+                    dest: target_base.join(only_fname),
                 });
             }
             None => {
@@ -3625,13 +5978,12 @@ pub fn install_prerequisite_for_game(
     } else {
         for rel in &staged_files {
             copies.push(PlannedCopy {
-                src: staging_dir.join(rel),
-                dest: game_root.join(rel),
+                src: effective_staging.join(rel),
+                dest: target_base.join(rel),
             });
         }
     }
 
-    let exe_dir = exe_path.parent().unwrap_or(game_root);
     if let Err(e) = check_proxy_conflict(&copies, exe_dir, active_frameshift_proxies) {
         let _ = std::fs::remove_dir_all(&staging_dir);
         return Err(e);
@@ -3649,7 +6001,7 @@ pub fn install_prerequisite_for_game(
     let (installed_files, backups) = copy_res?;
 
     for subdir in create_subdirs {
-        let _ = std::fs::create_dir_all(game_root.join(subdir));
+        let _ = std::fs::create_dir_all(target_base.join(subdir));
     }
 
     Ok(InstalledGameMod {
@@ -3658,7 +6010,7 @@ pub fn install_prerequisite_for_game(
         name: def.name.to_string(),
         source_filename: asset_name,
         route_label: "Core Framework".into(),
-        target_dir: game_root.to_string_lossy().to_string(),
+        target_dir: target_base.to_string_lossy().to_string(),
         installed_at: ts,
         is_prerequisite: true,
         prerequisite_id: Some(def.id.to_string()),
@@ -3933,6 +6285,302 @@ mod tests {
     }
 
     #[test]
+    fn sekiro_mod_engine_setup_and_mod_routing() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+        let sekiro_root = tmp.path().join("Sekiro");
+        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro.exe", Some("814380"));
+
+        let st_before = build_game_mod_status(&sekiro, &[]);
+        assert_eq!(st_before.prerequisites.len(), 1);
+        assert_eq!(st_before.prerequisites[0].id, "sekiro-mod-engine");
+        assert!(!st_before.prerequisites[0].installed);
+
+        // 1. Drop Sekiro Mod Engine zip -> installs dinput8.dll + auto-patches modengine.ini + creates mods/
+        let me_zip = tmp.path().join("SekiroModEngine-6-0-1-16.zip");
+        write_zip(
+            &me_zip,
+            &[
+                ("dinput8.dll", b"ME_DLL"),
+                (
+                    "modengine.ini",
+                    b"[files]\r\nuseModOverrideDirectory=0\r\nmodOverrideDirectory=\"\\old\"\r\n",
+                ),
+            ],
+        );
+        let me_installed = install_local_mod_for_game(&sekiro, &me_zip, &data_dir, &[]).unwrap();
+        assert_eq!(me_installed.prerequisite_id.as_deref(), Some("sekiro-mod-engine"));
+        assert!(sekiro_root.join("dinput8.dll").is_file());
+        assert!(sekiro_root.join("mods").is_dir());
+        let ini_text = std::fs::read_to_string(sekiro_root.join("modengine.ini")).unwrap();
+        assert!(ini_text.contains("useModOverrideDirectory=1"));
+        assert!(ini_text.contains("modOverrideDirectory=\"\\mods\""));
+
+        let st_after_me = build_game_mod_status(&sekiro, &[me_installed]);
+        assert!(st_after_me.prerequisites[0].installed);
+
+        // 2. Drop 2B Shinobi layout (mtd/ + parts/) -> lands inside mods/mtd/ and mods/parts/
+        let mod_2b = tmp.path().join("2B Shinobi main file-1904-1-0-1716384773.zip");
+        write_zip(
+            &mod_2b,
+            &[
+                ("mtd/allmaterialbnd.mtdbnd.dcx", b"MTD"),
+                ("parts/am_m_9000.partsbnd.dcx", b"PART_2B"),
+            ],
+        );
+        let res_2b = install_local_mod_for_game(&sekiro, &mod_2b, &data_dir, &[]).unwrap();
+        assert!(sekiro_root.join("mods/mtd/allmaterialbnd.mtdbnd.dcx").is_file());
+        assert!(sekiro_root.join("mods/parts/am_m_9000.partsbnd.dcx").is_file());
+        assert!(!sekiro_root.join("mtd").exists());
+        assert_eq!(res_2b.route_label, "Sekiro (mods/)");
+
+        // 3. Drop Edit Shinobi wrapped layout (edit_Shinobi/parts/*.partsbnd.dcx) -> preserves parts/ inside mods/
+        let mod_edit = tmp.path().join("Edit Shinobi-3076-1.zip");
+        write_zip(
+            &mod_edit,
+            &[("edit_Shinobi/parts/lg_m_9000.partsbnd.dcx", b"PART_EDIT")],
+        );
+        install_local_mod_for_game(&sekiro, &mod_edit, &data_dir, &[]).unwrap();
+        assert!(sekiro_root.join("mods/parts/lg_m_9000.partsbnd.dcx").is_file());
+        assert!(!sekiro_root.join("lg_m_9000.partsbnd.dcx").exists());
+
+        // 4. Drop loose .partsbnd.dcx file -> auto-routed into mods/parts/
+        let loose_dcx = tmp.path().join("wp_a_0300.partsbnd.dcx");
+        std::fs::write(&loose_dcx, b"WEAPON").unwrap();
+        install_local_mod_for_game(&sekiro, &loose_dcx, &data_dir, &[]).unwrap();
+        assert!(sekiro_root.join("mods/parts/wp_a_0300.partsbnd.dcx").is_file());
+    }
+
+    #[test]
+    fn fromsoft_me2_bethesda_and_specialized_profiles_route_correctly() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // 1. Dark Souls III (nested Game/DarkSoulsIII.exe) routes parts/ + regulation.bin to Game/mod/
+        let ds3_root = tmp.path().join("DARK SOULS III");
+        let ds3_game_dir = ds3_root.join("Game");
+        std::fs::create_dir_all(&ds3_game_dir).unwrap();
+        let ds3_exe = ds3_game_dir.join("DarkSoulsIII.exe");
+        std::fs::write(&ds3_exe, b"MZ").unwrap();
+        let ds3 = GameEntry {
+            id: "test-ds3".into(),
+            name: "DARK SOULS III".into(),
+            source: GameSource::Steam,
+            root_dir: ds3_root.to_string_lossy().to_string(),
+            exe_path: ds3_exe.to_string_lossy().to_string(),
+            candidate_exes: vec![ds3_exe.to_string_lossy().to_string()],
+            steam_app_id: Some("374320".into()),
+            anticheat: AntiCheatStatus::default(),
+        };
+        let ds3_mod = tmp.path().join("CindersArmor.zip");
+        write_zip(&ds3_mod, &[("parts/hd_m_1000.partsbnd.dcx", b"HELM")]);
+        install_local_mod_for_game(&ds3, &ds3_mod, &data_dir, &[]).unwrap();
+        assert!(ds3_game_dir.join("mod/parts/hd_m_1000.partsbnd.dcx").is_file());
+
+        // Verify ModEngine2 single-root unwrapping helper
+        let me2_stage = tmp.path().join("me2_stage");
+        std::fs::create_dir_all(me2_stage.join("ModEngine-2.1.0.0-win64/modengine2")).unwrap();
+        std::fs::write(
+            me2_stage.join("ModEngine-2.1.0.0-win64/modengine2_launcher.exe"),
+            b"MZ",
+        )
+        .unwrap();
+        let unwrapped = unwrap_prereq_single_root(&me2_stage);
+        assert!(unwrapped.join("modengine2_launcher.exe").is_file());
+
+        // 2. Skyrim SE SKSE64 ManualDrop allows skse64_loader.exe and detects ready
+        let skyrim_root = tmp.path().join("SkyrimSE");
+        let skyrim = make_game("Skyrim Special Edition", &skyrim_root, "SkyrimSE.exe", Some("489830"));
+        let skse_zip = tmp.path().join("skse64_2_02_06.zip");
+        write_zip(
+            &skse_zip,
+            &[
+                ("skse64_2_02_06/skse64_loader.exe", b"LOADER"),
+                ("skse64_2_02_06/skse64_1_6_1170.dll", b"DLL"),
+                ("skse64_2_02_06/Data/Scripts/Actor.pex", b"PEX"),
+            ],
+        );
+        let skse_res = install_local_mod_for_game(&skyrim, &skse_zip, &data_dir, &[]).unwrap();
+        assert_eq!(skse_res.prerequisite_id.as_deref(), Some("skse64"));
+        assert!(skyrim_root.join("skse64_loader.exe").is_file());
+        assert!(skyrim_root.join("Data/Scripts/Actor.pex").is_file());
+        assert!(build_game_mod_status(&skyrim, &[]).prerequisites[0].installed);
+
+        // 3. Bannerlord routes module folder with SubModule.xml into Modules/
+        let bl_root = tmp.path().join("Bannerlord");
+        let bl = make_game("Mount & Blade II: Bannerlord", &bl_root, "Bannerlord.exe", Some("261550"));
+        let bl_mod = tmp.path().join("Harmony-2006.zip");
+        write_zip(
+            &bl_mod,
+            &[("Bannerlord.Harmony/SubModule.xml", b"<Module/>")],
+        );
+        install_local_mod_for_game(&bl, &bl_mod, &data_dir, &[]).unwrap();
+        assert!(bl_root.join("Modules/Bannerlord.Harmony/SubModule.xml").is_file());
+
+        // 4. Ghost of Tsushima routes .psarc into cache_pc/psarc/
+        let got_root = tmp.path().join("GoT");
+        let got = make_game("Ghost of Tsushima", &got_root, "GhostOfTsushima.exe", Some("2215430"));
+        let psarc_zip = tmp.path().join("BlackArmor.zip");
+        write_zip(&psarc_zip, &[("black_armor.psarc", b"PSARC")]);
+        install_local_mod_for_game(&got, &psarc_zip, &data_dir, &[]).unwrap();
+        assert!(got_root.join("cache_pc/psarc/black_armor.psarc").is_file());
+
+        // 5. No Man's Sky routes into GAMEDATA/MODS/
+        let nms_root = tmp.path().join("NMS");
+        let nms = make_game("No Man's Sky", &nms_root, "NMS.exe", Some("275850"));
+        let nms_zip = tmp.path().join("FastActions.zip");
+        write_zip(&nms_zip, &[("FastActions.pak", b"PAK")]);
+        install_local_mod_for_game(&nms, &nms_zip, &data_dir, &[]).unwrap();
+        assert!(nms_root.join("GAMEDATA/MODS/FastActions.pak").is_file());
+
+        // 6. Dying Light 2 routes .pak into ph/source/
+        let dl2_root = tmp.path().join("DL2");
+        let dl2 = make_game("Dying Light 2 Stay Human", &dl2_root, "DyingLightGame_x64_rwdi.exe", Some("534380"));
+        let dl2_zip = tmp.path().join("BetterParkour.zip");
+        write_zip(&dl2_zip, &[("data3.pak", b"DL2PAK")]);
+        install_local_mod_for_game(&dl2, &dl2_zip, &data_dir, &[]).unwrap();
+        assert!(dl2_root.join("ph/source/data3.pak").is_file());
+
+        // 7. NieR:Automata routes pl/ into data/pl/
+        let nier_root = tmp.path().join("NieR");
+        let nier = make_game("NieR:Automata", &nier_root, "NieRAutomata.exe", Some("524220"));
+        let nier_zip = tmp.path().join("Custom2B.zip");
+        write_zip(&nier_zip, &[("pl/pl0000.dtt", b"DTT")]);
+        install_local_mod_for_game(&nier, &nier_zip, &data_dir, &[]).unwrap();
+        assert!(nier_root.join("data/pl/pl0000.dtt").is_file());
+
+        // 8. Hades II detects d3d12.dll in Ship/ and routes mods into Ship/ReturnOfModding/plugins/
+        let h2_root = tmp.path().join("HadesII");
+        let h2_ship = h2_root.join("Ship");
+        std::fs::create_dir_all(&h2_ship).unwrap();
+        let h2_exe = h2_ship.join("Hades2.exe");
+        std::fs::write(&h2_exe, b"MZ").unwrap();
+        let h2 = GameEntry {
+            id: "test-h2".into(),
+            name: "Hades II".into(),
+            source: GameSource::Steam,
+            root_dir: h2_root.to_string_lossy().to_string(),
+            exe_path: h2_exe.to_string_lossy().to_string(),
+            candidate_exes: vec![h2_exe.to_string_lossy().to_string()],
+            steam_app_id: Some("1145350".into()),
+            anticheat: AntiCheatStatus::default(),
+        };
+        assert!(!build_game_mod_status(&h2, &[]).prerequisites[0].installed);
+        std::fs::write(h2_ship.join("d3d12.dll"), b"H2M").unwrap();
+        assert!(build_game_mod_status(&h2, &[]).prerequisites[0].installed);
+        let h2_mod = tmp.path().join("BoonMod.zip");
+        write_zip(&h2_mod, &[("MyBoonMod/manifest.json", b"{}"), ("MyBoonMod/main.lua", b"")]);
+        install_local_mod_for_game(&h2, &h2_mod, &data_dir, &[]).unwrap();
+        assert!(h2_ship.join("ReturnOfModding/plugins/MyBoonMod/main.lua").is_file());
+
+        // 9. Unreal Engine routes UE4SS Lua script mod into exe_dir/ue4ss/Mods/
+        let ue_root = tmp.path().join("SilentHill2");
+        let ue_bin = ue_root.join("SHProto/Binaries/Win64");
+        std::fs::create_dir_all(&ue_bin).unwrap();
+        std::fs::create_dir_all(ue_root.join("SHProto/Content/Paks")).unwrap();
+        let ue_exe = ue_bin.join("SHProto-Win64-Shipping.exe");
+        std::fs::write(&ue_exe, b"MZ").unwrap();
+        let sh2 = GameEntry {
+            id: "test-sh2".into(),
+            name: "SILENT HILL 2".into(),
+            source: GameSource::Steam,
+            root_dir: ue_root.to_string_lossy().to_string(),
+            exe_path: ue_exe.to_string_lossy().to_string(),
+            candidate_exes: vec![ue_exe.to_string_lossy().to_string()],
+            steam_app_id: Some("2124490".into()),
+            anticheat: AntiCheatStatus::default(),
+        };
+        let lua_zip = tmp.path().join("FreeCamMod.zip");
+        write_zip(&lua_zip, &[("Scripts/main.lua", b"print('hi')")]);
+        install_local_mod_for_game(&sh2, &lua_zip, &data_dir, &[]).unwrap();
+        assert!(ue_bin.join("ue4ss/Mods/freecammod/Scripts/main.lua").is_file());
+    }
+
+    #[test]
+    fn github_asset_matchers_cover_verified_release_filenames() {
+        assert!(AssetMatcher::PrefixAndNotContains("ModEngine-", "pdb").matches("ModEngine-2.1.0.0-win64.zip"));
+        assert!(AssetMatcher::ExactOrFallback("EldenModLoader.zip", "EldenModLoader.zip").matches("EldenModLoader.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("BG3SE-Updater-", "pdb").matches("BG3SE-Updater-20261012.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("ScriptExtender-Updater-", "pdb").matches("ScriptExtender-Updater-v5.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("nvse_", "pdb").matches("nvse_6_4_9.7z"));
+        assert!(AssetMatcher::PrefixAndNotContains("UE4SS_v", "zDEV").matches("UE4SS_v4.0.0.zip"));
+        assert!(!AssetMatcher::PrefixAndNotContains("UE4SS_v", "zDEV").matches("zDEV-UE4SS_v4.0.0.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("ShinRyuModManager-Windows-", "Slim").matches("ShinRyuModManager-Windows-5.1.1.zip"));
+        assert!(!AssetMatcher::PrefixAndNotContains("ShinRyuModManager-Windows-", "Slim").matches("ShinRyuModManager-Windows-Slim-5.1.1.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("Overstrike_", "pdb").matches("Overstrike_v1.9.1.zip"));
+        assert!(AssetMatcher::ExactOrFallback("d3d12.dll", "d3d12.dll").matches("d3d12.dll"));
+        assert!(AssetMatcher::ExactOrFallback("willow2-sdk.zip", "willow2-sdk.zip").matches("willow2-sdk.zip"));
+        assert!(AssetMatcher::ExactOrFallback("mod-loader.zip", "mod-loader.zip").matches("mod-loader.zip"));
+        assert!(AssetMatcher::ExactOrFallback("ModTheSpire.zip", "ModTheSpire.zip").matches("ModTheSpire.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("re4_tweaks", "pdb").matches("re4_tweaks1.9.1.zip"));
+        assert!(AssetMatcher::ExactOrFallback("Release.zip", "Release.zip").matches("Release.zip"));
+        assert!(AssetMatcher::ExactOrFallback("FrostyModManager.zip", "FrostyModManager.zip").matches("FrostyModManager.zip"));
+    }
+
+    #[test]
+    fn remaining_profiles_route_correctly() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // Slay the Spire -> ModTheSpire mods/ for .jar
+        let sts_root = tmp.path().join("SlayTheSpire");
+        let sts = make_game("Slay the Spire", &sts_root, "SlayTheSpire.exe", Some("646570"));
+        let jar_file = tmp.path().join("BaseMod.jar");
+        std::fs::write(&jar_file, b"PK").unwrap();
+        install_local_mod_for_game(&sts, &jar_file, &data_dir, &[]).unwrap();
+        assert!(sts_root.join("mods/BaseMod.jar").is_file());
+
+        // Arkham Knight -> numbered skin folder into DLC/
+        let ak_root = tmp.path().join("ArkhamKnight");
+        let ak = make_game("Batman: Arkham Knight", &ak_root, "BatmanAK.exe", Some("208650"));
+        let ak_zip = tmp.path().join("BattinsonSuit.zip");
+        write_zip(&ak_zip, &[("405332/Content/BmGame/CookedPCConsole/suit.upk", b"UPK")]);
+        install_local_mod_for_game(&ak, &ak_zip, &data_dir, &[]).unwrap();
+        assert!(ak_root.join("DLC/405332/Content/BmGame/CookedPCConsole/suit.upk").is_file());
+
+        // Far Cry 3 -> patch.dat / patch.fat into data_win32/
+        let fc3_root = tmp.path().join("FarCry3");
+        let fc3 = make_game("Far Cry 3", &fc3_root, "farcry3.exe", Some("220240"));
+        let fc3_zip = tmp.path().join("ZiggysMod.zip");
+        write_zip(&fc3_zip, &[("patch.dat", b"DAT"), ("patch.fat", b"FAT")]);
+        install_local_mod_for_game(&fc3, &fc3_zip, &data_dir, &[]).unwrap();
+        assert!(fc3_root.join("data_win32/patch.dat").is_file());
+        assert!(fc3_root.join("data_win32/patch.fat").is_file());
+
+        // Watch Dogs -> data_win64/
+        let wd_root = tmp.path().join("WatchDogs");
+        let wd = make_game("Watch Dogs", &wd_root, "watch_dogs.exe", Some("243470"));
+        let wd_zip = tmp.path().join("LivingCity.zip");
+        write_zip(&wd_zip, &[("patch.dat", b"WD")]);
+        install_local_mod_for_game(&wd, &wd_zip, &data_dir, &[]).unwrap();
+        assert!(wd_root.join("data_win64/patch.dat").is_file());
+
+        // Prey -> GameSDK/Precache/
+        let prey_root = tmp.path().join("Prey");
+        let prey = make_game("Prey", &prey_root, "Prey.exe", Some("480490"));
+        let prey_zip = tmp.path().join("RealLights.zip");
+        write_zip(&prey_zip, &[("patch_lights.pak", b"PAK")]);
+        install_local_mod_for_game(&prey, &prey_zip, &data_dir, &[]).unwrap();
+        assert!(prey_root.join("GameSDK/Precache/patch_lights.pak").is_file());
+
+        // RE5 -> nativePC/
+        let re5_root = tmp.path().join("RE5");
+        let re5 = make_game("Resident Evil 5", &re5_root, "re5dx9.exe", Some("21690"));
+        let re5_zip = tmp.path().join("ChrisSkin.zip");
+        write_zip(&re5_zip, &[("arc/DX9/pl00.arc", b"ARC")]);
+        install_local_mod_for_game(&re5, &re5_zip, &data_dir, &[]).unwrap();
+        assert!(re5_root.join("nativePC/arc/DX9/pl00.arc").is_file());
+
+        // Dead Space -> FrostyModManager/Mods/
+        let ds_root = tmp.path().join("DeadSpace");
+        let ds = make_game("Dead Space", &ds_root, "Dead Space.exe", Some("1693980"));
+        let fbmod = tmp.path().join("ClassicSuit.fbmod");
+        std::fs::write(&fbmod, b"FB").unwrap();
+        install_local_mod_for_game(&ds, &fbmod, &data_dir, &[]).unwrap();
+        assert!(ds_root.join("FrostyModManager/Mods/ClassicSuit.fbmod").is_file());
+    }
+
+    #[test]
     fn builds_full_mod_catalog_with_valid_metadata() {
         let catalog = build_mod_catalog_games();
         assert_eq!(catalog.len(), CURATED_GAMES.len());
@@ -3944,10 +6592,50 @@ mod tests {
             assert!(g.nexus_url.starts_with("https://www.nexusmods.com/"));
             assert!(!g.engine_label.is_empty());
         }
-        let rdr2 = catalog.iter().find(|g| g.profile_id == "rdr2").unwrap();
-        assert_eq!(rdr2.name, "Red Dead Redemption 2");
-        assert_eq!(rdr2.prerequisites.len(), 3);
-        let cp = catalog.iter().find(|g| g.profile_id == "cyberpunk2077").unwrap();
-        assert_eq!(cp.prerequisites.len(), 5);
+        let by_id = |id: &str| catalog.iter().find(|g| g.profile_id == id).unwrap();
+
+        assert_eq!(by_id("rdr2").prerequisites.len(), 3);
+        assert_eq!(by_id("cyberpunk2077").prerequisites.len(), 5);
+        assert_eq!(by_id("sekiro").prerequisites.len(), 1);
+        assert_eq!(by_id("eldenring").prerequisites.len(), 2);
+        assert!(by_id("eldenring").prerequisites.iter().all(|p| p.auto_installable));
+        assert_eq!(by_id("darksouls3").prerequisites.len(), 1);
+        assert!(by_id("darksouls3").prerequisites[0].auto_installable);
+        assert_eq!(by_id("armoredcore6").prerequisites.len(), 1);
+        assert!(by_id("armoredcore6").prerequisites[0].auto_installable);
+        assert!(by_id("bg3").prerequisites[0].auto_installable);
+        assert!(by_id("divinityos2").prerequisites[0].auto_installable);
+        assert!(by_id("falloutnv").prerequisites[0].auto_installable);
+        assert_eq!(by_id("skyrimse").prerequisites[0].id, "skse64");
+        assert_eq!(by_id("fallout4").prerequisites[0].id, "f4se");
+        assert_eq!(by_id("starfield").prerequisites[0].id, "sfse");
+        assert!(by_id("yakuza0").prerequisites[0].auto_installable);
+        assert!(by_id("spidermanremastered").prerequisites[0].auto_installable);
+        assert!(by_id("alanwake2").prerequisites[0].auto_installable);
+        assert_eq!(by_id("control").prerequisites.len(), 2);
+        assert!(by_id("borderlands2").prerequisites[0].auto_installable);
+        assert!(by_id("hades").prerequisites[0].auto_installable);
+        assert!(by_id("hades2").prerequisites[0].auto_installable);
+        assert!(by_id("silenthill2").prerequisites[0].auto_installable);
+        assert!(by_id("cuphead").prerequisites[0].auto_installable);
+        assert!(by_id("oriwillowisps").prerequisites[0].auto_installable);
+        assert!(by_id("rdr1").prerequisites[0].auto_installable);
+        assert!(by_id("gta4").prerequisites[0].auto_installable);
+        assert!(by_id("slaythespire").prerequisites[0].auto_installable);
+        assert!(by_id("re4_2005").prerequisites[0].auto_installable);
+        assert!(by_id("hitmanwoa").prerequisites[0].auto_installable);
+        assert!(by_id("deadspace").prerequisites[0].auto_installable);
+        assert_eq!(by_id("terraria").prerequisites[0].id, "tmodloader");
+        assert_eq!(by_id("mgsv").prerequisites[0].id, "snakebite");
+        assert_eq!(by_id("masseffectle").prerequisites[0].id, "me3tweaks");
+        assert_eq!(by_id("bannerlord").install_destination_hint, "Modules/");
+        assert_eq!(by_id("ghostoftsushima").install_destination_hint, "cache_pc/psarc/");
+        assert_eq!(by_id("nomanssky").install_destination_hint, "GAMEDATA/MODS/");
+        assert_eq!(by_id("arkhamknight").install_destination_hint, "DLC/ • BmGame/");
+        assert_eq!(by_id("farcry3").install_destination_hint, "data_win32");
+        assert_eq!(by_id("watchdogs").install_destination_hint, "data_win64");
+        assert_eq!(by_id("prey").install_destination_hint, "GameSDK/Precache/");
+        assert!(by_id("ck3").install_destination_hint.contains("Paradox"));
+        assert!(by_id("factorio").install_destination_hint.contains("AppData"));
     }
 }
