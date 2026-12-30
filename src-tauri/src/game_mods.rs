@@ -91,6 +91,15 @@ pub enum ProfileKind {
     FrostyModManager,
     MgsvSnakeBite,
     MassEffectTweaks,
+    StarWarsOutlaws,
+    EnshroudedShroudForge,
+    DarkSoulsRemasteredUxm,
+    MafiaToolkit,
+    DeusExModHook,
+    AsiLoaderX64,
+    SleepingDogsModLoader,
+    FluffyManaged(&'static str),
+    ShadowOfMordorLoader,
     ModsSubdir,
     Generic,
 }
@@ -435,7 +444,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "godofwar",
         display_name: "God of War",
         nexus_domain: "godofwar",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FluffyManaged("Fluffy Mod Manager / GoW Script Loader"),
         steam_app_ids: &["1593500"],
         name_tokens: &["god of war"],
         exe_names: &["gow.exe"],
@@ -444,7 +453,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "gowragnarok",
         display_name: "God of War Ragnarök",
         nexus_domain: "godofwarragnarok",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FluffyManaged("Fluffy Mod Manager / GoWR Mod Manager"),
         steam_app_ids: &["2322010"],
         name_tokens: &["god of war ragnarok", "god of war ragnarök"],
         exe_names: &["gowr.exe"],
@@ -480,7 +489,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "tlou1",
         display_name: "The Last of Us Part I",
         nexus_domain: "thelastofuspart1",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FluffyManaged("ndmodloader / Fluffy Mod Manager"),
         steam_app_ids: &["1888930"],
         name_tokens: &["last of us part i", "last of us part 1"],
         exe_names: &["tlou-i.exe"],
@@ -489,7 +498,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "tlou2",
         display_name: "The Last of Us Part II Remastered",
         nexus_domain: "thelastofuspart2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FluffyManaged("ndmodloader / Fluffy Mod Manager"),
         steam_app_ids: &["2531310"],
         name_tokens: &["last of us part ii", "last of us part 2"],
         exe_names: &["tlou-ii.exe"],
@@ -786,7 +795,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "darksoulsremastered",
         display_name: "DARK SOULS: REMASTERED",
         nexus_domain: "darksoulsremastered",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DarkSoulsRemasteredUxm,
         steam_app_ids: &["570940"],
         name_tokens: &["dark souls: remastered", "dark souls remastered"],
         exe_names: &["darksoulsremastered.exe"],
@@ -876,7 +885,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "mafia1de",
         display_name: "Mafia: Definitive Edition",
         nexus_domain: "mafiadefinitiveedition",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::MafiaToolkit,
         steam_app_ids: &["1030840"],
         name_tokens: &["mafia: definitive edition", "mafia definitive edition"],
         exe_names: &["mafiadefinitiveedition.exe"],
@@ -885,7 +894,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "mafia2de",
         display_name: "Mafia II: Definitive Edition",
         nexus_domain: "mafia2definitiveedition",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::MafiaToolkit,
         steam_app_ids: &["1030830"],
         name_tokens: &["mafia ii: definitive edition", "mafia 2"],
         exe_names: &["mafia ii definitive edition.exe"],
@@ -894,7 +903,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "mafia3de",
         display_name: "Mafia III: Definitive Edition",
         nexus_domain: "mafia3",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::MafiaToolkit,
         steam_app_ids: &["360430"],
         name_tokens: &["mafia iii", "mafia 3"],
         exe_names: &["mafia3definitiveedition.exe"],
@@ -1200,7 +1209,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "enshrouded",
         display_name: "Enshrouded",
         nexus_domain: "enshrouded",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::EnshroudedShroudForge,
         steam_app_ids: &["1203620"],
         name_tokens: &["enshrouded"],
         exe_names: &["enshrouded.exe"],
@@ -1236,7 +1245,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "unchartedlot",
         display_name: "UNCHARTED: Legacy of Thieves",
         nexus_domain: "unchartedlegacyofthievescollection",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::FluffyManaged("Fluffy Mod Manager"),
         steam_app_ids: &["1659420"],
         name_tokens: &["uncharted: legacy of thieves", "legacy of thieves"],
         exe_names: &["u4.exe", "tll.exe"],
@@ -1317,7 +1326,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "sleepingdogs",
         display_name: "Sleeping Dogs: Definitive Edition",
         nexus_domain: "sleepingdogsdefinitiveedition",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::SleepingDogsModLoader,
         steam_app_ids: &["307690"],
         name_tokens: &["sleeping dogs"],
         exe_names: &["sdhdship.exe"],
@@ -1335,7 +1344,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "shadowofmordor",
         display_name: "Middle-earth: Shadow of Mordor",
         nexus_domain: "middleearthshadowofmordor",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::ShadowOfMordorLoader,
         steam_app_ids: &["241930"],
         name_tokens: &["shadow of mordor"],
         exe_names: &["shadowofmordor.exe"],
@@ -1470,7 +1479,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "starwarsoutlaws",
         display_name: "Star Wars Outlaws",
         nexus_domain: "starwarsoutlaws",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::StarWarsOutlaws,
         steam_app_ids: &["2842040"],
         name_tokens: &["star wars outlaws"],
         exe_names: &["outlaws.exe"],
@@ -1668,7 +1677,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "evilwithin2",
         display_name: "The Evil Within 2",
         nexus_domain: "theevilwithin2",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AsiLoaderX64,
         steam_app_ids: &["601430"],
         name_tokens: &["the evil within 2", "evil within 2"],
         exe_names: &["tew2.exe"],
@@ -1677,7 +1686,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "evilwithin1",
         display_name: "The Evil Within",
         nexus_domain: "theevilwithin",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AsiLoaderX64,
         steam_app_ids: &["268050"],
         name_tokens: &["the evil within", "evil within"],
         exe_names: &["evilwithin.exe"],
@@ -1695,7 +1704,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "deusexhr",
         display_name: "Deus Ex: Human Revolution",
         nexus_domain: "deusex",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::DeusExModHook,
         steam_app_ids: &["238010"],
         name_tokens: &["deus ex: human revolution", "human revolution"],
         exe_names: &["dxhrdc.exe"],
@@ -1722,7 +1731,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "wolfenstein2",
         display_name: "Wolfenstein II: The New Colossus",
         nexus_domain: "wolfenstein2thenewcolossus",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AsiLoaderX64,
         steam_app_ids: &["612880"],
         name_tokens: &["wolfenstein ii", "the new colossus"],
         exe_names: &["newcolossus_x64vk.exe"],
@@ -1731,7 +1740,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "wolfensteinneworder",
         display_name: "Wolfenstein: The New Order",
         nexus_domain: "wolfensteintheneworder",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AsiLoaderX64,
         steam_app_ids: &["201810"],
         name_tokens: &["the new order"],
         exe_names: &["wolfneworder_x64.exe"],
@@ -1740,7 +1749,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         profile_id: "wolfensteinoldblood",
         display_name: "Wolfenstein: The Old Blood",
         nexus_domain: "wolfensteintheoldblood",
-        kind: ProfileKind::Generic,
+        kind: ProfileKind::AsiLoaderX64,
         steam_app_ids: &["350080"],
         name_tokens: &["the old blood"],
         exe_names: &["wolfoldblood_x64.exe"],
@@ -2358,6 +2367,35 @@ fn detect_snakebite(root: &Path, _exe_dir: &Path) -> bool {
 fn detect_me3tweaks(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "ME3TweaksModManager.exe")
         || has_file_ci(&root.join("ME3TweaksModManager"), "ME3TweaksModManager.exe")
+}
+fn detect_swo_modloader(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "version.dll") || has_file_ci(root, "version.dll")
+}
+fn detect_shroudforge(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("ShroudForge").is_dir() || has_file_ci(root, "shroudforge.exe")
+}
+fn detect_uxm_dsr(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("UXM").is_dir() || has_file_ci(root, "UXM Selective Unpack.exe")
+}
+fn detect_mafiatoolkit(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("MafiaToolkit").is_dir() || has_file_ci(root, "MafiaToolkit.exe")
+}
+fn detect_dxhr_modhook(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "dinput8.dll")
+        || has_file_ci(root, "dinput8.dll")
+        || root.join("mods").is_dir()
+}
+fn detect_sleepingdogs_loader(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "SDModLoader.exe") || has_file_ci(root, "dinput8.dll")
+}
+fn detect_fluffy_mm(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "Modmanager.exe")
+        || has_file_ci(&root.join("FluffyModManager"), "Modmanager.exe")
+        || has_file_ci(root, "ndmodloader.dll")
+        || has_file_ci(root, "version.dll")
+}
+fn detect_som_loader(root: &Path, exe_dir: &Path) -> bool {
+    exe_dir.join("plugins").is_dir() || root.join("plugins").is_dir()
 }
 
 fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
@@ -3075,6 +3113,150 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             spec: PrereqDownloadSpec::ManualDrop,
             detect_fn: detect_me3tweaks,
         }],
+        ProfileKind::StarWarsOutlaws => vec![PrereqDef {
+            id: "swo-modloader",
+            name: "Ultimate SWO ModLoader (Snowdrop)",
+            description_ar: "المشغّل المفتوح المصدر (version.dll) لتشغيل مودات Star Wars Outlaws — يُثبّت بضغطة زر",
+            description_en: "Open-source Snowdrop engine mod loader (version.dll) — 1-click install from GitHub",
+            official_url: "https://github.com/patrickmollohan/Ultimate-SWO-ModLoader/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "patrickmollohan/Ultimate-SWO-ModLoader",
+                asset_match: AssetMatcher::ExactOrFallback("version.dll", "version.dll"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_swo_modloader,
+        }],
+        ProfileKind::EnshroudedShroudForge => vec![PrereqDef {
+            id: "shroudforge",
+            name: "ShroudForge Mod Loader",
+            description_ar: "مشغّل مودات Enshrouded المفتوح المصدر — يُثبّت بضغطة زر في مجلد ShroudForge",
+            description_en: "Open-source Enshrouded mod loader — 1-click install from GitHub into ShroudForge/",
+            official_url: "https://github.com/bonsaibauer/shroudforge/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "bonsaibauer/shroudforge",
+                asset_match: AssetMatcher::PrefixAndNotContains("shroudforge-", "sha256"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("ShroudForge"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_shroudforge,
+        }],
+        ProfileKind::DarkSoulsRemasteredUxm => vec![PrereqDef {
+            id: "uxm-selective",
+            name: "UXM Selective Unpack",
+            description_ar: "أداة فك وتفعيل الملفات الحرة لمودات Dark Souls: Remastered — تُثبّت بضغطة زر من GitHub",
+            description_en: "Unpacks and patches Dark Souls: Remastered to load loose mod files — 1-click install from GitHub",
+            official_url: "https://github.com/Nordgaren/UXM-Selective-Unpack/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Nordgaren/UXM-Selective-Unpack",
+                asset_match: AssetMatcher::PrefixAndNotContains("UXM.Selective.Unpack.", ".7z"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("UXM"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_uxm_dsr,
+        }],
+        ProfileKind::MafiaToolkit => vec![PrereqDef {
+            id: "mafia-toolkit",
+            name: "MafiaToolkit",
+            description_ar: "الأداة المفتوحة المصدر لتجهيز وتعديل حزم .sds لمودات سلسلة Mafia — تُثبّت بضغطة زر",
+            description_en: "Open-source .sds modding toolkit for Mafia Definitive Editions — 1-click install from GitHub",
+            official_url: "https://github.com/Greavesy1899/MafiaToolkit/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Greavesy1899/MafiaToolkit",
+                asset_match: AssetMatcher::PrefixAndNotContains("MafiaToolkit-", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("MafiaToolkit"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_mafiatoolkit,
+        }],
+        ProfileKind::DeusExModHook => vec![PrereqDef {
+            id: "dxhr-modhook",
+            name: "DXHRDC-ModHook",
+            description_ar: "مشغّل مودات Deus Ex: Human Revolution المفتوح المصدر — يُثبّت بضغطة زر من GitHub",
+            description_en: "Open-source mod hook for Deus Ex: Human Revolution DC — 1-click install from GitHub",
+            official_url: "https://github.com/gibbed/DXHRDC-ModHook/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "gibbed/DXHRDC-ModHook",
+                asset_match: AssetMatcher::PrefixAndNotContains("dxhrdc_modhook_", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &["mods"],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_dxhr_modhook,
+        }],
+        ProfileKind::AsiLoaderX64 => vec![PrereqDef {
+            id: "ultimate-asi-loader-x64",
+            name: "Ultimate ASI Loader (x64)",
+            description_ar: "مشغّل إضافات .asi وتعديلات المحرك (dinput8.dll) — مفتوح المصدر ويُثبّت بضغطة زر من GitHub",
+            description_en: "Open-source x64 .asi plugin loader (dinput8.dll) — 1-click install from GitHub",
+            official_url: "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "ThirteenAG/Ultimate-ASI-Loader",
+                asset_match: AssetMatcher::ExactOrFallback(
+                    "Ultimate-ASI-Loader-NoPDB_x64.zip",
+                    "Ultimate-ASI-Loader_x64.zip",
+                ),
+                extract_only_file: Some("dinput8.dll"),
+                create_subdirs: &["plugins"],
+                install_target: InstallTarget::ExeDir,
+                unwrap_single_root: false,
+            },
+            detect_fn: detect_asi_loader_exe,
+        }],
+        ProfileKind::SleepingDogsModLoader => vec![PrereqDef {
+            id: "sleepingdogs-modloader",
+            name: "Sleeping Dogs ModLoader",
+            description_ar: "المشغّل المفتوح المصدر لمودات Sleeping Dogs: Definitive Edition",
+            description_en: "Open-source mod loader for Sleeping Dogs: Definitive Edition",
+            official_url: "https://github.com/UNITY51/SleepingDogs-ModLoader/releases",
+            drop_hint_ar: Some("حمّل SDModLoader.exe من GitHub وضعه في مجلد اللعبة لتفعيل المودات"),
+            drop_hint_en: Some("Download SDModLoader.exe from GitHub into the game folder to manage mods"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_sleepingdogs_loader,
+        }],
+        ProfileKind::FluffyManaged(label) => vec![PrereqDef {
+            id: "fluffy-mod-manager",
+            name: label,
+            description_ar: "أداة تفعيل المودات (الملابس والشخصيات) لألعاب PlayStation على PC بدون إتلاف الملفات الأصلية",
+            description_en: "Mod manager / loader used by PlayStation PC ports to apply outfit & asset mods safely",
+            official_url: "https://www.fluffyquack.com/",
+            drop_hint_ar: Some("حمّل الأداة من الموقع الرسمي (أو رابط Nexus للمود) لتطبيق حزم المودات بضغطة زر"),
+            drop_hint_en: Some("Download the loader from the official site (or the game's Nexus page) to apply mod packages"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_fluffy_mm,
+        }],
+        ProfileKind::ShadowOfMordorLoader => vec![PrereqDef {
+            id: "som-dll-loader",
+            name: "SoM DLL Loader",
+            description_ar: "مشغّل إضافات .dll وملفات مجلد plugins لمودات Middle-earth: Shadow of Mordor",
+            description_en: "DLL proxy loader for Middle-earth: Shadow of Mordor plugins/ mods",
+            official_url: "https://www.nexusmods.com/middleearthshadowofmordor/mods/",
+            drop_hint_ar: Some("حمّل SoM DLL Loader من Nexus Mods واسحبه هنا ليتعرف عليه EzzFrame تلقائياً"),
+            drop_hint_en: Some("Download SoM DLL Loader from Nexus Mods and drop the archive here"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_som_loader,
+        }],
         _ => Vec::new(),
     }
 }
@@ -3602,6 +3784,87 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
             online_warning_en: None,
             guide_note_ar: "تعتمد مودات Mass Effect Legendary Edition على ME3Tweaks Mod Manager. حمّله من الرابط بالأسفل، ويمكنك سحب أرشيفاتك هنا لتنظيمها في مجلد واحد.",
             guide_note_en: "Mass Effect LE mods use ME3Tweaks Mod Manager. Download it below; archives dropped here are organized cleanly in ME3TweaksMods/.",
+        },
+        ProfileKind::StarWarsOutlaws => ProfileKindMeta {
+            engine_label: "Snowdrop / SWO Loader",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Game Root (Snowdrop)",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Ultimate SWO ModLoader بضغطة زر بالأسفل، ثم اسحب أي مود لـ Star Wars Outlaws هنا لتثبيته تلقائياً مع نسخ احتياطي.",
+            guide_note_en: "Install Ultimate SWO ModLoader with 1 click below, then drop any Star Wars Outlaws mod archive here.",
+        },
+        ProfileKind::EnshroudedShroudForge => ProfileKindMeta {
+            engine_label: "Enshrouded / ShroudForge",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "ShroudForge/ • Game Root",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت ShroudForge بضغطة زر بالأسفل لتشغيل مودات Enshrouded، أو اسحب ملفات المود هنا لتثبيتها بأمان.",
+            guide_note_en: "Install ShroudForge with 1 click below for Enshrouded mods, or drop mod archives directly here.",
+        },
+        ProfileKind::DarkSoulsRemasteredUxm => ProfileKindMeta {
+            engine_label: "FromSoftware / UXM",
+            supported_extensions: &[".zip", ".7z", ".rar", ".dcx"],
+            default_destination_hint: "Game Root (parts • chr • param)",
+            online_warning_ar: Some("تنبيه: استخدم المودات بالوضع الأوفلاين فقط في Dark Souls: Remastered لتجنب الحظر."),
+            online_warning_en: Some("Note: Play offline when using mods in Dark Souls: Remastered to avoid online bans."),
+            guide_note_ar: "ثبّت UXM بضغطة زر بالأسفل لفك وتفعيل الملفات الحرة، ثم اسحب موداتك (parts / chr / param) هنا لتثبيتها مع نسخة احتياطية.",
+            guide_note_en: "Install UXM with 1 click below to unpack/patch for loose files, then drop your mod archives here.",
+        },
+        ProfileKind::MafiaToolkit => ProfileKindMeta {
+            engine_label: "Illusion / MafiaToolkit",
+            supported_extensions: &[".zip", ".7z", ".rar", ".asi"],
+            default_destination_hint: "Game Root / sds_retail/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت MafiaToolkit بضغطة زر بالأسفل إذا تطلّب المود تعديل حزم .sds، أو اسحب أرشيف المود هنا لتثبيته مباشرة مع نسخ احتياطي.",
+            guide_note_en: "Install MafiaToolkit with 1 click below for .sds patching, or drop ready-made mod archives right here.",
+        },
+        ProfileKind::DeusExModHook => ProfileKindMeta {
+            engine_label: "Crystal / DXHRDC-ModHook",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "mods/ (DXHRDC-ModHook)",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت DXHRDC-ModHook بضغطة زر بالأسفل، ثم اسحب مودات Deus Ex هنا ليضعها EzzFrame تلقائياً في مجلد mods/.",
+            guide_note_en: "Install DXHRDC-ModHook with 1 click below, then drop mod archives here into mods/.",
+        },
+        ProfileKind::AsiLoaderX64 => ProfileKindMeta {
+            engine_label: "ASI Loader (x64)",
+            supported_extensions: &[".zip", ".7z", ".rar", ".asi"],
+            default_destination_hint: "Game Root / plugins/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "ثبّت Ultimate ASI Loader بضغطة زر بالأسفل، ثم اسحب أي إضافة .asi أو أرشيف مود هنا لتثبيته تلقائياً.",
+            guide_note_en: "Install Ultimate ASI Loader with 1 click below, then drop any .asi plugin or mod archive here.",
+        },
+        ProfileKind::SleepingDogsModLoader => ProfileKindMeta {
+            engine_label: "Sleeping Dogs / ModLoader",
+            supported_extensions: &[".zip", ".7z", ".rar"],
+            default_destination_hint: "Game Root",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "حمّل Sleeping Dogs ModLoader من الرابط بالأسفل، أو اسحب أرشيف المود هنا ليضعه EzzFrame مع نسخة احتياطية كاملة.",
+            guide_note_en: "Download Sleeping Dogs ModLoader below, or drop mod archives here with automatic backups.",
+        },
+        ProfileKind::FluffyManaged(_) => ProfileKindMeta {
+            engine_label: "PC Port / Mod Loader",
+            supported_extensions: &[".zip", ".7z", ".rar", ".psarc"],
+            default_destination_hint: "Game Root / Mods/",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "حمّل المشغّل الرسمي بالأسفل إذا تطلبه المود، أو اسحب ملفات المود الجاهزة هنا ليضعها EzzFrame مع نسخة احتياطية.",
+            guide_note_en: "Download the loader below if required by the mod, or drop ready-to-copy mod archives here with automatic backups.",
+        },
+        ProfileKind::ShadowOfMordorLoader => ProfileKindMeta {
+            engine_label: "LithTech / DLL Loader",
+            supported_extensions: &[".zip", ".7z", ".rar", ".dll"],
+            default_destination_hint: "plugins/ • Game Root",
+            online_warning_ar: None,
+            online_warning_en: None,
+            guide_note_ar: "حمّل SoM DLL Loader من Nexus Mods واسحبه هنا، ثم اسحب إضافات الـ .dll لتوضع تلقائياً داخل مجلد plugins/.",
+            guide_note_en: "Download SoM DLL Loader from Nexus Mods and drop it here, then drop plugin .dll mods into plugins/.",
         },
         ProfileKind::ModsSubdir => ProfileKindMeta {
             engine_label: "Mods Folder",
@@ -5681,6 +5944,50 @@ fn plan_mod_routing(
             ))
         }
 
+        ProfileKind::StarWarsOutlaws
+        | ProfileKind::EnshroudedShroudForge
+        | ProfileKind::DarkSoulsRemasteredUxm
+        | ProfileKind::MafiaToolkit
+        | ProfileKind::SleepingDogsModLoader
+        | ProfileKind::FluffyManaged(_) => Ok(map_all_to(game_root.to_path_buf(), "Game Root")),
+
+        ProfileKind::DeusExModHook => {
+            if top_dirs.contains("mods") {
+                return Ok(map_all_to(game_root.to_path_buf(), "DXHR (mods/)"));
+            }
+            Ok(map_all_to(
+                game_root.join("mods").join(mod_slug),
+                &format!("DXHR (mods/{mod_slug}/)"),
+            ))
+        }
+
+        ProfileKind::AsiLoaderX64 => {
+            if top_dirs.contains("plugins") || top_dirs.contains("scripts") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "ASI / plugins/"));
+            }
+            if safe_files.iter().any(|f| has_ext(f, "asi")) {
+                return Ok(map_all_to(exe_dir.join("plugins"), "ASI (plugins/)"));
+            }
+            Ok(map_all_to(exe_dir.to_path_buf(), "Game Root"))
+        }
+
+        ProfileKind::ShadowOfMordorLoader => {
+            if top_dirs.contains("plugins") {
+                return Ok(map_all_to(exe_dir.to_path_buf(), "SoM (plugins/)"));
+            }
+            if safe_files.iter().any(|f| {
+                has_ext(f, "dll")
+                    && !f
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .map(|n| n.eq_ignore_ascii_case("bink2w64.dll"))
+                        .unwrap_or(false)
+            }) {
+                return Ok(map_all_to(exe_dir.join("plugins"), "SoM (plugins/)"));
+            }
+            Ok(map_all_to(exe_dir.to_path_buf(), "Game Root"))
+        }
+
         ProfileKind::ModsSubdir => {
             if top_dirs.contains("mods") {
                 return Ok(map_all_to(game_root.to_path_buf(), "Mods/"));
@@ -6648,6 +6955,11 @@ mod tests {
         assert!(AssetMatcher::PrefixAndNotContains("re4_tweaks", "pdb").matches("re4_tweaks1.9.1.zip"));
         assert!(AssetMatcher::ExactOrFallback("Release.zip", "Release.zip").matches("Release.zip"));
         assert!(AssetMatcher::ExactOrFallback("FrostyModManager.zip", "FrostyModManager.zip").matches("FrostyModManager.zip"));
+        assert!(AssetMatcher::ExactOrFallback("version.dll", "version.dll").matches("version.dll"));
+        assert!(AssetMatcher::PrefixAndNotContains("shroudforge-", "sha256").matches("shroudforge-1.8.5-49872768295.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("UXM.Selective.Unpack.", ".7z").matches("UXM.Selective.Unpack.2.4.2.0.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("MafiaToolkit-", "pdb").matches("MafiaToolkit-2.36-win-x64.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("dxhrdc_modhook_", "pdb").matches("dxhrdc_modhook_1.1.0.0.zip"));
     }
 
     #[test]
@@ -6848,6 +7160,18 @@ mod tests {
         assert_eq!(by_id("terraria").prerequisites[0].id, "tmodloader");
         assert_eq!(by_id("mgsv").prerequisites[0].id, "snakebite");
         assert_eq!(by_id("masseffectle").prerequisites[0].id, "me3tweaks");
+        assert!(by_id("starwarsoutlaws").prerequisites[0].auto_installable);
+        assert!(by_id("enshrouded").prerequisites[0].auto_installable);
+        assert!(by_id("darksoulsremastered").prerequisites[0].auto_installable);
+        assert!(by_id("mafia1de").prerequisites[0].auto_installable);
+        assert!(by_id("deusexhr").prerequisites[0].auto_installable);
+        assert!(by_id("evilwithin1").prerequisites[0].auto_installable);
+        assert!(by_id("wolfenstein2").prerequisites[0].auto_installable);
+        assert_eq!(by_id("godofwar").prerequisites[0].id, "fluffy-mod-manager");
+        assert_eq!(by_id("tlou1").prerequisites[0].id, "fluffy-mod-manager");
+        assert_eq!(by_id("unchartedlot").prerequisites[0].id, "fluffy-mod-manager");
+        assert_eq!(by_id("sleepingdogs").prerequisites[0].id, "sleepingdogs-modloader");
+        assert_eq!(by_id("shadowofmordor").prerequisites[0].id, "som-dll-loader");
         assert_eq!(by_id("bannerlord").install_destination_hint, "Modules/");
         assert_eq!(by_id("ghostoftsushima").install_destination_hint, "cache_pc/psarc/");
         assert_eq!(by_id("nomanssky").install_destination_hint, "GAMEDATA/MODS/");

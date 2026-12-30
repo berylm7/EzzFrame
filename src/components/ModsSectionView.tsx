@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  CheckCircle2,
   ExternalLink,
   FolderPlus,
   Play,
@@ -437,11 +438,29 @@ export function ModsSectionView({
                 </header>
 
                 {/* Core Prerequisites Preview */}
-                {selectedCatalogGame.prerequisites.length > 0 && (
-                  <section className="space-y-3">
-                    <h3 className="text-[14px] font-medium text-[#a1a1a6]">
-                      {t.modsPrereqsHeading}
-                    </h3>
+                <section className="space-y-3">
+                  <h3 className="text-[14px] font-medium text-[#a1a1a6]">
+                    {t.modsPrereqsHeading}
+                  </h3>
+                  {selectedCatalogGame.prerequisites.length === 0 ? (
+                    <div className="border-y border-white/[0.08] py-4 space-y-1">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="text-[15px] font-medium text-[#ededed]">
+                          {t.modsNoPrereqTitle}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#4cc38a]/12 border border-[#4cc38a]/30 text-[12px] font-medium text-[#7ee0b0]">
+                          <CheckCircle2
+                            className="w-3.5 h-3.5"
+                            strokeWidth={1.75}
+                          />
+                          <span>{t.modsPrereqsReadyBadge}</span>
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                        {t.modsNoPrereqDesc}
+                      </p>
+                    </div>
+                  ) : (
                     <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
                       {selectedCatalogGame.prerequisites.map((req) => {
                         const desc =
@@ -493,8 +512,8 @@ export function ModsSectionView({
                         );
                       })}
                     </div>
-                  </section>
-                )}
+                  )}
+                </section>
 
                 {/* Simple 3-Step Guide */}
                 <section className="space-y-3">

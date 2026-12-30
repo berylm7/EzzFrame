@@ -319,6 +319,8 @@ export interface Dictionary {
   modsPrereqsAutoInstall: string;
   modsPrereqsInstalling: string;
   modsPrereqsDownloadOfficial: string;
+  modsNoPrereqTitle: string;
+  modsNoPrereqDesc: string;
   modsInstalledHeading: string;
   modsEmptyInstalled: string;
   modsFilesCount: string;
@@ -742,6 +744,9 @@ export const dict: Record<Lang, Dictionary> = {
     modsPrereqsAutoInstall: "تثبيت تلقائي",
     modsPrereqsInstalling: "جاري التحميل والتثبيت...",
     modsPrereqsDownloadOfficial: "تحميل من الموقع الرسمي",
+    modsNoPrereqTitle: "لا تحتاج Mod Engine أو أداة إضافية",
+    modsNoPrereqDesc:
+      "هذه اللعبة تقبل المودات مباشرة — بس حمّل ملف المود واسحبه هنا وراح يركّبه التطبيق في مكانه.",
     modsInstalledHeading: "المودات المثبّتة عبر EzzFrame",
     modsEmptyInstalled:
       "لم تُثبّت أي مودات لهذه اللعبة بعد. حمّل موداً من Nexus Mods ثم اختر الملف أو اسحبه هنا.",
@@ -1163,6 +1168,9 @@ export const dict: Record<Lang, Dictionary> = {
     modsPrereqsAutoInstall: "Install automatically",
     modsPrereqsInstalling: "Downloading & installing...",
     modsPrereqsDownloadOfficial: "Official download page",
+    modsNoPrereqTitle: "No mod loader required",
+    modsNoPrereqDesc:
+      "This game loads mods directly — just download the mod file and drop it here.",
     modsInstalledHeading: "Installed Mods",
     modsEmptyInstalled:
       "No mods installed for this game yet. Grab a mod from Nexus Mods and pick or drop the file here.",
