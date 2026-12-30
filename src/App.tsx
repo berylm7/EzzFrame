@@ -9,6 +9,7 @@ import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
 import { OptiScalerTab } from "./components/OptiScalerTab";
 import { Rtx40MfgTab } from "./components/Rtx40MfgTab";
+import { SaveFilesView } from "./components/SaveFilesView";
 import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
 import { dict, type Lang } from "./i18n";
@@ -35,6 +36,9 @@ import type {
   OptiScalerGameStatus,
   PackageCapabilities,
   PresetKind,
+  SaveFileCatalog,
+  SaveFileEntry,
+  SaveFileManifest,
   SwappableDllKind,
 } from "./types";
 
@@ -85,10 +89,10 @@ export default function App() {
   const [artworks, setArtworks] = useState<Record<string, GameArtwork>>({});
   const [analyses, setAnalyses] = useState<Record<string, GameAnalysis>>({});
 
-  // Top-level section: "library" (Frame Gen / FSR 4 / Swapper) vs "arabic" (Arabic Patches catalog)
-  const [activeSection, setActiveSection] = useState<"library" | "arabic">(
-    "library"
-  );
+  // Top-level section: "library" (Frame Gen / FSR 4 / Swapper) vs "arabic" (Arabic Patches) vs "saves" (Save Files)
+  const [activeSection, setActiveSection] = useState<
+    "library" | "arabic" | "saves"
+  >("library");
   const [arabicCatalog, setArabicCatalog] = useState<ArabicCatalog | null>(
     null
   );
@@ -97,6 +101,12 @@ export default function App() {
     []
   );
   const [busyArabicKey, setBusyArabicKey] = useState<string | null>(null);
+
+  // Save Files catalog & installed saves state
+  const [saveCatalog, setSaveCatalog] = useState<SaveFileCatalog | null>(null);
+  const [loadingSaves, setLoadingSaves] = useState(false);
+  const [installedSaves, setInstalledSaves] = useState<SaveFileManifest[]>([]);
+  const [busySaveKey, setBusySaveKey] = useState<string | null>(null);
 
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -187,7 +197,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    // Keep layout direction fixed (EN button stays left, icons never flip on language toggle)
+    document.documentElement.dir = "rtl";
   }, [lang]);
 
   const activePackage = useMemo(() => {
@@ -451,6 +462,31 @@ export default function App() {
       void loadArabicCatalog(false);
     }
   }, [activeSection, arabicCatalog, loadingArabic, loadArabicCatalog]);
+
+  const loadSaveCatalog = useCallback(
+    async (forceRefresh = false) => {
+      setLoadingSaves(true);
+      try {
+        const [cat, installed] = await Promise.all([
+          api.getSaveCatalog(forceRefresh),
+          api.getInstalledSaves(),
+        ]);
+        setSaveCatalog(cat);
+        setInstalledSaves(installed);
+      } catch (e) {
+        pushToast("err", String(e));
+      } finally {
+        setLoadingSaves(false);
+      }
+    },
+    [pushToast]
+  );
+
+  useEffect(() => {
+    if (activeSection === "saves" && !saveCatalog && !loadingSaves) {
+      void loadSaveCatalog(false);
+    }
+  }, [activeSection, saveCatalog, loadingSaves, loadSaveCatalog]);
 
   const handleImportSpecificZip = useCallback(
     async (zipPath: string) => {
@@ -1129,6 +1165,120 @@ export default function App() {
     }
   };
 
+  const handleInstallSaveEntry = async (
+    entry: SaveFileEntry,
+    resolvedDir: string | null,
+    matchedGameId: string | null
+  ) => {
+    let targetDir = resolvedDir;
+    if (!targetDir) {
+      try {
+        targetDir = await api.pickFolder(t.savesLocalSelectTarget);
+      } catch (e) {
+        pushToast("err", String(e));
+        return;
+      }
+      if (!targetDir) return;
+    }
+    setBusySaveKey(entry.id);
+    try {
+      await api.installSaveFile(entry.id, targetDir, matchedGameId);
+      const installed = await api.getInstalledSaves();
+      setInstalledSaves(installed);
+      pushToast("ok", t.toastSaveInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
+  const handleRestoreSave = async (saveKey: string) => {
+    setBusySaveKey(saveKey);
+    try {
+      await api.restoreSaveFile(saveKey);
+      const installed = await api.getInstalledSaves();
+      setInstalledSaves(installed);
+      pushToast("ok", t.toastSaveRestored);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
+  const handleInstallLocalSave = async () => {
+    let targetDir: string | null = null;
+    let savePath: string | null = null;
+    try {
+      targetDir = await api.pickFolder(t.savesLocalSelectTarget);
+      if (!targetDir) return;
+      savePath = await api.pickSaveFile(t.savesLocalPickFile);
+      if (!savePath) return;
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
+    const folderName = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? "Save";
+    const fileName = savePath.split(/[\\/]/).filter(Boolean).pop() ?? "Local Save";
+    const slug = folderName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const normPath = targetDir.replace(/\\/g, "/").toLowerCase();
+    let h = 2166136261;
+    for (let i = 0; i < normPath.length; i++) {
+      h ^= normPath.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
+    const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
+    setBusySaveKey(`local-${saveId}`);
+    try {
+      await api.installLocalSaveFile({
+        savePath,
+        targetDir,
+        gameName: folderName,
+        saveTitle: fileName,
+        saveId,
+      });
+      const installed = await api.getInstalledSaves();
+      setInstalledSaves(installed);
+      pushToast("ok", t.toastSaveInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
+  const handleExportLocalSave = async () => {
+    let sourceDir: string | null = null;
+    let destZipPath: string | null = null;
+    try {
+      sourceDir = await api.pickFolder(t.savesExportSelectSource);
+      if (!sourceDir) return;
+      const folderName = sourceDir.split(/[\\/]/).filter(Boolean).pop() ?? "save";
+      destZipPath = await api.pickSaveExportZip(
+        t.savesExportSaveDialog,
+        `${folderName}-backup.zip`
+      );
+      if (!destZipPath) return;
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
+    setBusySaveKey("export");
+    try {
+      await api.exportSaveFolder(sourceDir, destZipPath);
+      pushToast("ok", t.toastSaveExported);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
   if (!boot) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-4 bg-[#141415] px-6 text-center">
@@ -1243,6 +1393,26 @@ export default function App() {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
           }}
         />
+      ) : activeSection === "saves" ? (
+        <SaveFilesView
+          t={t}
+          catalog={saveCatalog}
+          loading={loadingSaves}
+          games={games}
+          installedManifests={installedSaves}
+          busySaveKey={busySaveKey}
+          onRefresh={() => void loadSaveCatalog(true)}
+          onInstallEntry={(entry, resolvedDir, matchedGameId) =>
+            void handleInstallSaveEntry(entry, resolvedDir, matchedGameId)
+          }
+          onRestoreSave={(key) => void handleRestoreSave(key)}
+          onInstallLocalSave={() => void handleInstallLocalSave()}
+          onExportLocalSave={() => void handleExportLocalSave()}
+          onOpenFolder={handleOpenFolderSafe}
+          onOpenExternal={(url) => {
+            api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+        />
       ) : !selectedGame ? (
         <GameLibraryView
           t={t}
@@ -1269,7 +1439,8 @@ export default function App() {
         />
       ) : (
         /* VIEW 2: Game Detail Workspace (Hero Banner + 2 Clean Mode Tabs) */
-        <div className="flex-1 overflow-y-auto">
+        <div dir="ltr" className="flex-1 overflow-y-auto">
+          <div dir="rtl">
           {/* Widescreen Game Hero Banner seamlessly masked into canvas */}
           <div className="relative h-52 w-full bg-[#0f0f10] overflow-hidden border-b border-white/[0.08]">
             {(selectedArtwork?.heroDataUri || selectedArtwork?.coverDataUri) && (
@@ -1812,6 +1983,7 @@ export default function App() {
                 )}
               </>
             )}
+          </div>
           </div>
         </div>
       )}

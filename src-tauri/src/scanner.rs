@@ -112,7 +112,7 @@ pub fn parse_steam_appmanifest_full(acf: &str) -> Option<(String, String, String
     }
 }
 
-fn find_steam_install_roots() -> Vec<PathBuf> {
+pub fn find_steam_install_roots() -> Vec<PathBuf> {
     let mut steam_roots: Vec<PathBuf> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut push_unique = |raw: &str| {

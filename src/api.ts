@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   AppUpdateInfo,
   ArabicCatalog,
@@ -25,7 +25,10 @@ import type {
   OptiScalerGameStatus,
   PackageInfo,
   PresetKind,
+  ResolvedSavePath,
   RestoreAllSummary,
+  SaveFileCatalog,
+  SaveFileManifest,
   SwappableDllKind,
 } from "./types";
 
@@ -74,6 +77,41 @@ export const api = {
   }) => invoke<ArabicPatchManifest>("install_local_arabic_patch_cmd", args),
   uninstallArabicPatch: (patchKey: string) =>
     invoke<void>("uninstall_arabic_patch_cmd", { patchKey }),
+  getSaveCatalog: (forceRefresh: boolean) =>
+    invoke<SaveFileCatalog>("get_save_catalog_cmd", { forceRefresh }),
+  getInstalledSaves: () =>
+    invoke<SaveFileManifest[]>("get_installed_saves_cmd"),
+  resolveSavePath: (
+    savePath: string,
+    steamAppId: string | null,
+    gameRoot: string | null
+  ) =>
+    invoke<ResolvedSavePath>("resolve_save_path_cmd", {
+      savePath,
+      steamAppId,
+      gameRoot,
+    }),
+  installSaveFile: (
+    entryId: string,
+    targetDir: string,
+    gameId: string | null
+  ) =>
+    invoke<SaveFileManifest>("install_save_file_cmd", {
+      entryId,
+      targetDir,
+      gameId,
+    }),
+  installLocalSaveFile: (args: {
+    savePath: string;
+    targetDir: string;
+    gameName: string;
+    saveTitle: string;
+    saveId: string;
+  }) => invoke<SaveFileManifest>("install_local_save_file_cmd", args),
+  restoreSaveFile: (saveKey: string) =>
+    invoke<void>("restore_save_file_cmd", { saveKey }),
+  exportSaveFolder: (sourceDir: string, destZipPath: string) =>
+    invoke<number>("export_save_folder_cmd", { sourceDir, destZipPath }),
   scanGames: () => invoke<GameEntry[]>("scan_games"),
   addManualGame: (inputPath: string) =>
     invoke<GameEntry>("add_manual_game", { inputPath }),
@@ -161,6 +199,32 @@ export const api = {
       filters: [
         { name: "Arabic Patch", extensions: ["zip", "7z", "pak"] },
       ],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+  pickSaveFile: async (title: string): Promise<string | null> => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title,
+      filters: [
+        {
+          name: "Save Files",
+          extensions: ["zip", "7z", "sav", "sl2", "dat", "bin", "slot", "save"],
+        },
+        { name: "All Files", extensions: ["*"] },
+      ],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+  pickSaveExportZip: async (
+    title: string,
+    defaultName: string
+  ): Promise<string | null> => {
+    const selected = await save({
+      title,
+      defaultPath: defaultName,
+      filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
     });
     return typeof selected === "string" ? selected : null;
   },

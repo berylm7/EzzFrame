@@ -76,8 +76,8 @@ export function GameLibraryView({
     });
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-[1360px] mx-auto px-8 py-7 space-y-6">
+    <div dir="ltr" className="flex-1 overflow-y-auto">
+      <div dir="rtl" className="max-w-[1360px] mx-auto px-8 py-7 space-y-6">
         {/* Clean Page Header & Action Strip */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1">

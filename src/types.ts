@@ -359,4 +359,51 @@ export interface ArabicPatchManifest {
   }[];
 }
 
+export interface SaveFileEntry {
+  id: string;
+  name: string;
+  title: string;
+  steamAppId: string | null;
+  coverUrl: string | null;
+  author: string;
+  sourceUrl: string | null;
+  version: string;
+  notes: string;
+  tags: string[];
+  downloadUrl: string;
+  sha256: string | null;
+  savePath: string;
+  archiveType: string;
+  steamCloudWarning: boolean;
+}
+
+export interface SaveFileCatalog {
+  schemaVersion: number;
+  updatedAt: string;
+  saves: SaveFileEntry[];
+}
+
+export interface SaveFileManifest {
+  saveKey: string;
+  gameName: string;
+  saveTitle: string;
+  targetDir: string;
+  version: string;
+  author: string;
+  installedAt: string;
+  installedFiles: string[];
+  backupZipPath?: string | null;
+  backups: {
+    filename: string;
+    backupPath: string;
+    targetPath?: string | null;
+  }[];
+  steamAppId?: string | null;
+}
+
+export interface ResolvedSavePath {
+  resolvedDir: string | null;
+  exists: boolean;
+}
+
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

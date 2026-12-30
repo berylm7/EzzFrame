@@ -613,3 +613,76 @@ pub struct ArabicPatchManifest {
     #[serde(default)]
     pub steam_app_id: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveFileEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub source_url: Option<String>,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub download_url: String,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub save_path: String,
+    #[serde(default)]
+    pub archive_type: String,
+    #[serde(default)]
+    pub steam_cloud_warning: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveFileCatalog {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub saves: Vec<SaveFileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveFileManifest {
+    pub save_key: String,
+    pub game_name: String,
+    #[serde(default)]
+    pub save_title: String,
+    pub target_dir: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub installed_at: String,
+    pub installed_files: Vec<String>,
+    #[serde(default)]
+    pub backup_zip_path: Option<String>,
+    #[serde(default)]
+    pub backups: Vec<BackupRecord>,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedSavePath {
+    pub resolved_dir: Option<String>,
+    pub exists: bool,
+}

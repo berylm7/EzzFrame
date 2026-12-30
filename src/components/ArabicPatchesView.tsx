@@ -78,8 +78,8 @@ export function ArabicPatchesView({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full">
+    <div dir="ltr" className="flex-1 overflow-y-auto">
+      <div dir="rtl" className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full">
         {/* Page Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1 max-w-2xl">

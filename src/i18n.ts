@@ -4,6 +4,7 @@ export interface Dictionary {
   appName: string;
   navLibrary: string;
   navArabic: string;
+  navSaves: string;
   backToLibrary: string;
   tabFrameGen: string;
   tabOptiScaler: string;
@@ -215,6 +216,34 @@ export interface Dictionary {
   toastArabicInstalled: string;
   toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
+  savesPageTitle: string;
+  savesPageSubtitle: string;
+  savesSearchPlaceholder: string;
+  savesRefresh: string;
+  savesInstallLocal: string;
+  savesExportLocal: string;
+  savesLocalSelectTarget: string;
+  savesLocalPickFile: string;
+  savesExportSelectSource: string;
+  savesExportSaveDialog: string;
+  savesEmptyTitle: string;
+  savesEmptyDesc: string;
+  savesFooterNotice: string;
+  savesInstalledBadge: string;
+  savesPathDetectedBadge: string;
+  savesInstallAction: string;
+  savesPickFolderAndInstall: string;
+  savesInstalling: string;
+  savesRestoreAction: string;
+  savesRestoring: string;
+  savesOpenFolder: string;
+  savesSourceLink: string;
+  savesSteamCloudNote: string;
+  savesBackupNote: string;
+  savesInstalledLocalTitle: string;
+  toastSaveInstalled: string;
+  toastSaveRestored: string;
+  toastSaveExported: string;
   rtx40MfgTitle: string;
   rtx40MfgSubtitle: string;
   rtx40StepsHeading: string;
@@ -249,8 +278,9 @@ export interface Dictionary {
 export const dict: Record<Lang, Dictionary> = {
   ar: {
     appName: "FrameShift",
-    navLibrary: "مكتبة الألعاب",
+    navLibrary: "توليد الإطارات",
     navArabic: "تعريب الألعاب",
+    navSaves: "ملفات الحفظ",
     backToLibrary: "العودة للمكتبة",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -515,6 +545,38 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "تم تثبيت التعريب بنجاح",
     toastArabicInstallerLaunched: "تم فتح مثبّت التعريب",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
+    savesPageTitle: "ملفات الحفظ (Save Files)",
+    savesPageSubtitle:
+      "اختر تخزينة جاهزة لتركيبها مباشرة مع حفظ نسخة احتياطية تلقائية لتخزينتك الأصلية",
+    savesSearchPlaceholder: "بحث عن لعبة أو تخزينة",
+    savesRefresh: "تحديث القائمة",
+    savesInstallLocal: "تركيب ملف حفظ محلي",
+    savesExportLocal: "تصدير / نسخ احتياطي",
+    savesLocalSelectTarget: "اختر مجلد الحفظ (Save Folder) الخاص باللعبة",
+    savesLocalPickFile: "اختر ملف الحفظ أو الأرشيف (.zip / .7z / .sav)",
+    savesExportSelectSource: "اختر مجلد الحفظ الذي تريد نسخه كـ ZIP",
+    savesExportSaveDialog: "اختر مكان حفظ النسخة الاحتياطية",
+    savesEmptyTitle: "لا توجد ملفات حفظ متاحة حالياً",
+    savesEmptyDesc:
+      "تظهر تخزينات الألعاب هنا تلقائياً فور إضافتها للكتالوج، ويمكنك تركيب أو تصدير أي تخزينة محلية من الأعلى",
+    savesFooterNotice:
+      "يتم حفظ نسخة احتياطية تلقائية من تخزينتك قبل أي تركيب، ويمكنك استعادتها بضغطة زر",
+    savesInstalledBadge: "مركّب",
+    savesPathDetectedBadge: "مسار الحفظ جاهز",
+    savesInstallAction: "تركيب ملف الحفظ",
+    savesPickFolderAndInstall: "اختيار مجلد الحفظ والتركيب",
+    savesInstalling: "جاري التركيب...",
+    savesRestoreAction: "استعادة التخزينة الأصلية",
+    savesRestoring: "جاري الاستعادة...",
+    savesOpenFolder: "فتح مجلد الحفظ",
+    savesSourceLink: "المصدر",
+    savesSteamCloudNote:
+      "قد يعيد Steam Cloud استبدال التخزينة — يُفضّل إيقافه مؤقتاً قبل تشغيل اللعبة.",
+    savesBackupNote: "نسخة احتياطية محفوظة",
+    savesInstalledLocalTitle: "ملفات حفظ محلية مركّبة",
+    toastSaveInstalled: "تم تركيب ملف الحفظ مع أخذ نسخة احتياطية تلقائية",
+    toastSaveRestored: "تمت استعادة تخزينتك الأصلية بنجاح",
+    toastSaveExported: "تم تصدير النسخة الاحتياطية من ملفات الحفظ بنجاح",
     rtx40MfgTitle: "مضاعفة الإطارات لكروت RTX 4000",
     rtx40MfgSubtitle:
       "يفتح خيارات 3X و 4X حتى 6X في ألعاب DLSS Frame Generation بدل الاقتصار على 2X",
@@ -553,8 +615,9 @@ export const dict: Record<Lang, Dictionary> = {
   },
   en: {
     appName: "FrameShift",
-    navLibrary: "Library",
+    navLibrary: "Frame Generation",
     navArabic: "Arabic Patches",
+    navSaves: "Save Files",
     backToLibrary: "Back to library",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -814,6 +877,38 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "Arabic patch installed",
     toastArabicInstallerLaunched: "Arabic installer opened",
     toastArabicRemoved: "Arabic patch removed and original files restored",
+    savesPageTitle: "Save Files",
+    savesPageSubtitle:
+      "Install ready-to-play save files with automatic backup and one-click restore of your original progress",
+    savesSearchPlaceholder: "Search game or save",
+    savesRefresh: "Refresh",
+    savesInstallLocal: "Install local save",
+    savesExportLocal: "Backup / Export",
+    savesLocalSelectTarget: "Choose the game's save folder",
+    savesLocalPickFile: "Select save file or archive (.zip / .7z / .sav)",
+    savesExportSelectSource: "Choose the save folder to export as ZIP",
+    savesExportSaveDialog: "Choose where to save the backup ZIP",
+    savesEmptyTitle: "No save files available yet",
+    savesEmptyDesc:
+      "Catalog save files appear here automatically as they are added, or install / back up local saves above",
+    savesFooterNotice:
+      "Your existing save folder is automatically backed up before every install and can be restored anytime",
+    savesInstalledBadge: "Installed",
+    savesPathDetectedBadge: "Save folder ready",
+    savesInstallAction: "Install save file",
+    savesPickFolderAndInstall: "Choose save folder & install",
+    savesInstalling: "Installing...",
+    savesRestoreAction: "Restore original save",
+    savesRestoring: "Restoring...",
+    savesOpenFolder: "Open save folder",
+    savesSourceLink: "Source",
+    savesSteamCloudNote:
+      "Steam Cloud may overwrite replaced saves — consider pausing it before launching.",
+    savesBackupNote: "Backup saved",
+    savesInstalledLocalTitle: "Installed local saves",
+    toastSaveInstalled: "Save file installed with automatic backup",
+    toastSaveRestored: "Original save restored cleanly",
+    toastSaveExported: "Save folder exported to ZIP successfully",
     rtx40MfgTitle: "Multi-Frame Generation for RTX 4000",
     rtx40MfgSubtitle:
       "Enables 3X, 4X up to 6X multipliers in DLSS Frame Generation games instead of capping at 2X",

@@ -7,8 +7,8 @@ interface TopBarProps {
   t: Dictionary;
   lang: Lang;
   system: SystemReadiness;
-  activeSection: "library" | "arabic";
-  onSelectSection: (section: "library" | "arabic") => void;
+  activeSection: "library" | "arabic" | "saves";
+  onSelectSection: (section: "library" | "arabic" | "saves") => void;
   onOpenSupport: () => void;
   onToggleLang: () => void;
 }
@@ -92,6 +92,17 @@ export function TopBar({
             }`}
           >
             {t.navArabic}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectSection("saves")}
+            className={`h-8 px-3 rounded-lg text-[14px] transition-colors cursor-pointer ${
+              activeSection === "saves"
+                ? "bg-white/[0.08] text-[#ededed] font-medium"
+                : "text-[#a1a1a6] hover:text-[#ededed] hover:bg-white/[0.04]"
+            }`}
+          >
+            {t.navSaves}
           </button>
         </nav>
       </div>

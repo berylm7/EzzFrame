@@ -74,7 +74,8 @@ export function LogDrawer({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div dir="ltr" className="flex-1 overflow-y-auto">
+          <div dir="rtl" className="p-5 space-y-5">
           <div className="pb-4 border-b border-white/[0.08] space-y-1.5">
             <div className="flex items-center gap-2">
               <span
@@ -174,6 +175,7 @@ export function LogDrawer({
               {diag.recentLines.join("\n")}
             </pre>
           )}
+          </div>
         </div>
       </div>
     </div>

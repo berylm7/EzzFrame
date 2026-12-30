@@ -1,6 +1,7 @@
 use crate::models::{
     AppError, ArabicPatchManifest, GameEntry, InstallManifest, MfgUnlockerManifest,
     MfgUnlockerPackageInfo, OptiScalerManifest, OptiScalerPackageInfo, PackageInfo,
+    SaveFileManifest,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -28,6 +29,8 @@ pub struct AppState {
     #[serde(default)]
     pub arabic_manifests: HashMap<String, ArabicPatchManifest>,
     #[serde(default)]
+    pub save_manifests: HashMap<String, SaveFileManifest>,
+    #[serde(default)]
     pub mfg_unlocker_package: Option<MfgUnlockerPackageInfo>,
     #[serde(default)]
     pub mfg_unlocker_manifests: HashMap<String, MfgUnlockerManifest>,
@@ -51,6 +54,7 @@ impl Default for AppState {
             optiscaler_manifests: HashMap::new(),
             last_optiscaler_check_ts: 0,
             arabic_manifests: HashMap::new(),
+            save_manifests: HashMap::new(),
             mfg_unlocker_package: None,
             mfg_unlocker_manifests: HashMap::new(),
             last_mfg_unlocker_check_ts: 0,

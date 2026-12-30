@@ -9,6 +9,7 @@ pub mod models;
 pub mod nvapi_drs;
 pub mod optiscaler;
 pub mod packages;
+pub mod save_files;
 pub mod scanner;
 pub mod state;
 pub mod system;
@@ -39,8 +40,12 @@ use crate::models::{
     DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
     GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
     MfgUnlockerGameStatus, MfgUnlockerPackageInfo, OptiScalerConfig, OptiScalerGameStatus,
-    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
-    SystemReadiness,
+    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, ResolvedSavePath, RestoreAllSummary,
+    SaveFileCatalog, SaveFileManifest, SwappableDllKind, SystemReadiness,
+};
+use crate::save_files::{
+    export_save_folder_to_zip, fetch_or_load_save_catalog, install_save_from_catalog,
+    install_save_from_file, resolve_save_target_dir, restore_save_backup,
 };
 use crate::nvapi_drs::{
     read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
@@ -2072,6 +2077,183 @@ fn uninstall_arabic_patch_cmd(
     Ok(())
 }
 
+#[tauri::command]
+async fn get_save_catalog_cmd(
+    force_refresh: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<SaveFileCatalog, AppError> {
+    let data_dir = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.data_dir.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        fetch_or_load_save_catalog(&data_dir, force_refresh)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Save catalog task failed: {e}")))?
+}
+
+#[tauri::command]
+fn get_installed_saves_cmd(
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<SaveFileManifest>, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    Ok(guard.state.save_manifests.values().cloned().collect())
+}
+
+#[tauri::command]
+fn resolve_save_path_cmd(
+    save_path: String,
+    steam_app_id: Option<String>,
+    game_root: Option<String>,
+) -> Result<ResolvedSavePath, AppError> {
+    let root_pb = game_root.map(PathBuf::from);
+    resolve_save_target_dir(&save_path, steam_app_id.as_deref(), root_pb.as_deref())
+}
+
+#[tauri::command]
+async fn install_save_file_cmd(
+    entry_id: String,
+    target_dir: String,
+    game_id: Option<String>,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<SaveFileManifest, AppError> {
+    let target_pb = PathBuf::from(&target_dir);
+    let (data_dir, backups_dir, cache_dir, existing_manifest, matched_game) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        let matched = game_id
+            .as_deref()
+            .and_then(|gid| guard.find_game(gid).ok());
+        (
+            guard.data_dir.clone(),
+            guard.data_dir.join("backups"),
+            guard.data_dir.join("cache"),
+            guard.state.save_manifests.get(&entry_id).cloned(),
+            matched,
+        )
+    };
+
+    let manifest = tauri::async_runtime::spawn_blocking(move || -> Result<SaveFileManifest, AppError> {
+        let catalog = fetch_or_load_save_catalog(&data_dir, false)?;
+        let verified_entry = catalog
+            .saves
+            .into_iter()
+            .find(|e| e.id == entry_id)
+            .ok_or_else(|| {
+                AppError::NotFound(format!("Save file '{entry_id}' not found in catalog"))
+            })?;
+        let matched_root = matched_game.as_ref().map(|g| PathBuf::from(&g.root_dir));
+        let matched_exe = matched_game.as_ref().map(|g| PathBuf::from(&g.exe_path));
+
+        if let Some(prev) = existing_manifest {
+            restore_save_backup(&prev, matched_exe.as_deref())?;
+        }
+        install_save_from_catalog(
+            &verified_entry,
+            &target_pb,
+            matched_root.as_deref(),
+            matched_exe.as_deref(),
+            &backups_dir,
+            &cache_dir,
+        )
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Save file install task failed: {e}")))??;
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard
+        .state
+        .save_manifests
+        .insert(manifest.save_key.clone(), manifest.clone());
+    guard.save()?;
+    Ok(manifest)
+}
+
+#[tauri::command]
+fn install_local_save_file_cmd(
+    save_path: String,
+    target_dir: String,
+    game_name: String,
+    save_title: String,
+    save_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<SaveFileManifest, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let backups_dir = guard.data_dir.join("backups");
+    let save_key = format!("local-{save_id}");
+    if let Some(prev) = guard.state.save_manifests.get(&save_key).cloned() {
+        restore_save_backup(&prev, None)?;
+    }
+    let manifest = install_save_from_file(
+        &save_key,
+        &game_name,
+        &save_title,
+        Path::new(&target_dir),
+        Path::new(&save_path),
+        "",
+        "Local",
+        "Local file",
+        None,
+        None,
+        None,
+        &backups_dir,
+    )?;
+    guard
+        .state
+        .save_manifests
+        .insert(manifest.save_key.clone(), manifest.clone());
+    guard.save()?;
+    Ok(manifest)
+}
+
+#[tauri::command]
+fn restore_save_file_cmd(
+    save_key: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    if let Some(manifest) = guard.state.save_manifests.get(&save_key).cloned() {
+        let matched_exe = manifest
+            .steam_app_id
+            .as_deref()
+            .and_then(|sid| {
+                guard
+                    .games_cache
+                    .iter()
+                    .find(|g| g.steam_app_id.as_deref() == Some(sid))
+            })
+            .map(|g| PathBuf::from(&g.exe_path));
+        restore_save_backup(&manifest, matched_exe.as_deref())?;
+        guard.state.save_manifests.remove(&save_key);
+        guard.save()?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn export_save_folder_cmd(
+    source_dir: String,
+    dest_zip_path: String,
+) -> Result<usize, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        export_save_folder_to_zip(Path::new(&source_dir), Path::new(&dest_zip_path))
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Save export task failed: {e}")))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2098,6 +2280,13 @@ pub fn run() {
             run_arabic_installer_cmd,
             install_local_arabic_patch_cmd,
             uninstall_arabic_patch_cmd,
+            get_save_catalog_cmd,
+            get_installed_saves_cmd,
+            resolve_save_path_cmd,
+            install_save_file_cmd,
+            install_local_save_file_cmd,
+            restore_save_file_cmd,
+            export_save_folder_cmd,
             scan_games,
             add_manual_game,
             remove_game,
