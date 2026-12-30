@@ -282,4 +282,40 @@ export interface OptiScalerGameStatus {
   engineVersion: string | null;
 }
 
+export interface ArabicPatchEntry {
+  id: string;
+  name: string;
+  steamAppId: string | null;
+  coverUrl: string | null;
+  translator: string;
+  sourceUrl: string | null;
+  version: string;
+  notes: string;
+  downloadUrl: string;
+  sha256: string | null;
+  installSubdir: string;
+  archiveType: string;
+}
+
+export interface ArabicCatalog {
+  schemaVersion: number;
+  updatedAt: string;
+  games: ArabicPatchEntry[];
+}
+
+export interface ArabicPatchManifest {
+  patchKey: string;
+  gameName: string;
+  gameRoot: string;
+  installDir: string;
+  version: string;
+  translator: string;
+  installedFiles: string[];
+  backups: {
+    filename: string;
+    backupPath: string;
+    targetPath?: string | null;
+  }[];
+}
+
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

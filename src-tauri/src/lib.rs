@@ -1,4 +1,5 @@
 pub mod analyzer;
+pub mod arabic_patches;
 pub mod dlss_swapper;
 pub mod ini;
 pub mod installer;
@@ -12,6 +13,10 @@ pub mod state;
 pub mod system;
 
 use crate::analyzer::{analyze_game, PROXY_ORDER};
+use crate::arabic_patches::{
+    fetch_or_load_arabic_catalog, install_arabic_patch_from_catalog,
+    install_arabic_patch_from_file, uninstall_arabic_patch,
+};
 use crate::dlss_swapper::{
     ensure_cached_dll, fetch_or_load_manifest, restore_game_dll, scan_game_swappable_dlls,
     swap_game_dll,
@@ -23,11 +28,11 @@ use crate::installer::{
 };
 use crate::logs::inspect_game_log;
 use crate::models::{
-    AppError, AppUpdateInfo, AutoUpdateResult, DlssManifestSummary, DlssPresetOverride,
-    DlssPresetStatus, GameAnalysis, GameArtwork, GameEntry, GameSwappableDll, IniConfig,
-    LogDiagnostics, ManifestDllRecord, OptiScalerConfig, OptiScalerGameStatus,
-    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
-    SystemReadiness,
+    AppError, AppUpdateInfo, ArabicCatalog, ArabicPatchEntry, ArabicPatchManifest,
+    AutoUpdateResult, DlssManifestSummary, DlssPresetOverride, DlssPresetStatus, GameAnalysis,
+    GameArtwork, GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
+    OptiScalerConfig, OptiScalerGameStatus, OptiScalerPackageInfo, PackageCapabilities,
+    PackageInfo, RestoreAllSummary, SwappableDllKind, SystemReadiness,
 };
 use crate::nvapi_drs::{read_game_dlss_preset, set_game_dlss_preset};
 use crate::optiscaler::{
@@ -1345,6 +1350,114 @@ fn uninstall_optiscaler_cmd(
     ))
 }
 
+#[tauri::command]
+async fn get_arabic_catalog_cmd(
+    force_refresh: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<ArabicCatalog, AppError> {
+    let data_dir = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.data_dir.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        fetch_or_load_arabic_catalog(&data_dir, force_refresh)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Arabic catalog task failed: {e}")))?
+}
+
+#[tauri::command]
+fn get_installed_arabic_patches_cmd(
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<ArabicPatchManifest>, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    Ok(guard.state.arabic_manifests.values().cloned().collect())
+}
+
+#[tauri::command]
+async fn install_arabic_patch_cmd(
+    entry: ArabicPatchEntry,
+    game_root: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<ArabicPatchManifest, AppError> {
+    let (backups_dir, cache_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (guard.data_dir.join("backups"), guard.data_dir.join("cache"))
+    };
+
+    let entry_bg = entry.clone();
+    let root_bg = PathBuf::from(&game_root);
+    let manifest = tauri::async_runtime::spawn_blocking(move || {
+        install_arabic_patch_from_catalog(&entry_bg, &root_bg, &backups_dir, &cache_dir)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Arabic install task failed: {e}")))??;
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard
+        .state
+        .arabic_manifests
+        .insert(manifest.patch_key.clone(), manifest.clone());
+    guard.save()?;
+    Ok(manifest)
+}
+
+#[tauri::command]
+fn install_local_arabic_patch_cmd(
+    patch_path: String,
+    game_root: String,
+    game_name: String,
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<ArabicPatchManifest, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let backups_dir = guard.data_dir.join("backups");
+    let patch_key = format!("local-{game_id}");
+    let manifest = install_arabic_patch_from_file(
+        &patch_key,
+        &game_name,
+        Path::new(&game_root),
+        Path::new(&patch_path),
+        "",
+        "auto_ue_mods",
+        "Local",
+        "Local file",
+        &backups_dir,
+    )?;
+    guard
+        .state
+        .arabic_manifests
+        .insert(manifest.patch_key.clone(), manifest.clone());
+    guard.save()?;
+    Ok(manifest)
+}
+
+#[tauri::command]
+fn uninstall_arabic_patch_cmd(
+    patch_key: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    if let Some(manifest) = guard.state.arabic_manifests.get(&patch_key).cloned() {
+        uninstall_arabic_patch(&manifest)?;
+        guard.state.arabic_manifests.remove(&patch_key);
+        guard.save()?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1361,6 +1474,11 @@ pub fn run() {
             get_optiscaler_status_cmd,
             install_optiscaler_cmd,
             uninstall_optiscaler_cmd,
+            get_arabic_catalog_cmd,
+            get_installed_arabic_patches_cmd,
+            install_arabic_patch_cmd,
+            install_local_arabic_patch_cmd,
+            uninstall_arabic_patch_cmd,
             scan_games,
             add_manual_game,
             remove_game,

@@ -10,7 +10,7 @@
 
 Download and run the single-file installer from the Releases page:
 
-**[Download FrameShift_1.2.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.2.0_x64-setup.exe)**
+**[Download FrameShift_1.3.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.3.0_x64-setup.exe)**
 
 - Installs cleanly with Desktop & Start Menu shortcuts and an uninstaller.
 - Automatically handles Microsoft WebView2 Runtime if missing.
@@ -37,6 +37,8 @@ Download and run the single-file installer from the Releases page:
   - Downloads only official digitally signed versions from the community DLSS Swapper manifest with **MD5 verification**, automatic backup, and 1-click restore.
   - Built-in **NVIDIA Driver DLSS 4 Preset Override** (NVAPI DRS) to force **Preset K / J / Latest** per game with 1 click — no NVIDIA Profile Inspector needed.
   - Global **Restore All Games** button to revert every modified game back to stock safely.
+- **Dedicated Arabic Translations Page (`تعريب الألعاب`):**
+  - Separate section powered by the live [berylm7/FrameShift-Arabic](https://github.com/berylm7/FrameShift-Arabic) catalog — newly added translations appear automatically with 1-click install, automatic Unreal Engine `Content\Paks\~mods` detection, full backup/removal, and local `.zip`/`.7z`/`.pak` support.
 - **Built-in Anti-Cheat Protection:**
   - Online / anti-cheat titles (Easy Anti-Cheat, BattlEye, Vanguard, VAC, Ricochet, etc.) are strictly locked in both the UI and Rust backend to protect your gaming accounts.
 - **Bilingual UI:** Full **Arabic (RTL)** and **English (LTR)** support with bundled crisp fonts.

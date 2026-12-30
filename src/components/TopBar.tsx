@@ -7,7 +7,8 @@ interface TopBarProps {
   t: Dictionary;
   lang: Lang;
   system: SystemReadiness;
-  onGoLibrary: () => void;
+  activeSection: "library" | "arabic";
+  onSelectSection: (section: "library" | "arabic") => void;
   onOpenSupport: () => void;
   onToggleLang: () => void;
 }
@@ -16,7 +17,8 @@ export function TopBar({
   t,
   lang,
   system,
-  onGoLibrary,
+  activeSection,
+  onSelectSection,
   onOpenSupport,
   onToggleLang,
 }: TopBarProps) {
@@ -45,19 +47,46 @@ export function TopBar({
 
   return (
     <header className="h-14 shrink-0 border-b border-white/[0.08] bg-[#0f0f10] px-6 flex items-center justify-between gap-4">
-      <button
-        type="button"
-        onClick={onGoLibrary}
-        className="flex items-center gap-2.5 cursor-pointer shrink-0"
-      >
-        <FrameShiftLogo size={26} />
-        <bdi
-          dir="ltr"
-          className="text-[17px] font-semibold text-[#ededed] leading-none"
+      <div className="flex items-center gap-6 min-w-0">
+        <button
+          type="button"
+          onClick={() => onSelectSection("library")}
+          className="flex items-center gap-2.5 cursor-pointer shrink-0"
         >
-          {t.appName}
-        </bdi>
-      </button>
+          <FrameShiftLogo size={26} />
+          <bdi
+            dir="ltr"
+            className="text-[17px] font-semibold text-[#ededed] leading-none"
+          >
+            {t.appName}
+          </bdi>
+        </button>
+
+        <nav className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onSelectSection("library")}
+            className={`h-8 px-3 rounded-lg text-[14px] transition-colors cursor-pointer ${
+              activeSection === "library"
+                ? "bg-white/[0.08] text-[#ededed] font-medium"
+                : "text-[#a1a1a6] hover:text-[#ededed] hover:bg-white/[0.04]"
+            }`}
+          >
+            {t.navLibrary}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectSection("arabic")}
+            className={`h-8 px-3 rounded-lg text-[14px] transition-colors cursor-pointer ${
+              activeSection === "arabic"
+                ? "bg-white/[0.08] text-[#ededed] font-medium"
+                : "text-[#a1a1a6] hover:text-[#ededed] hover:bg-white/[0.04]"
+            }`}
+          >
+            {t.navArabic}
+          </button>
+        </nav>
+      </div>
 
       <div className="flex items-center gap-3 shrink-0">
         <div

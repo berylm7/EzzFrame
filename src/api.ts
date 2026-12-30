@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppUpdateInfo,
+  ArabicCatalog,
+  ArabicPatchEntry,
+  ArabicPatchManifest,
   AutoUpdateResult,
   BootstrapState,
   DlssManifestSummary,
@@ -43,6 +46,23 @@ export const api = {
     invoke<OptiScalerGameStatus>("install_optiscaler_cmd", { gameId, config }),
   uninstallOptiScaler: (gameId: string) =>
     invoke<OptiScalerGameStatus>("uninstall_optiscaler_cmd", { gameId }),
+  getArabicCatalog: (forceRefresh: boolean) =>
+    invoke<ArabicCatalog>("get_arabic_catalog_cmd", { forceRefresh }),
+  getInstalledArabicPatches: () =>
+    invoke<ArabicPatchManifest[]>("get_installed_arabic_patches_cmd"),
+  installArabicPatch: (entry: ArabicPatchEntry, gameRoot: string) =>
+    invoke<ArabicPatchManifest>("install_arabic_patch_cmd", {
+      entry,
+      gameRoot,
+    }),
+  installLocalArabicPatch: (args: {
+    patchPath: string;
+    gameRoot: string;
+    gameName: string;
+    gameId: string;
+  }) => invoke<ArabicPatchManifest>("install_local_arabic_patch_cmd", args),
+  uninstallArabicPatch: (patchKey: string) =>
+    invoke<void>("uninstall_arabic_patch_cmd", { patchKey }),
   scanGames: () => invoke<GameEntry[]>("scan_games"),
   addManualGame: (inputPath: string) =>
     invoke<GameEntry>("add_manual_game", { inputPath }),
@@ -120,6 +140,17 @@ export const api = {
       multiple: false,
       title,
       filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+  pickArabicPatchFile: async (title: string): Promise<string | null> => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title,
+      filters: [
+        { name: "Arabic Patch", extensions: ["zip", "7z", "pak"] },
+      ],
     });
     return typeof selected === "string" ? selected : null;
   },

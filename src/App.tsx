@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ArrowLeft, Play } from "lucide-react";
 import { api } from "./api";
 import { AdvancedPanel } from "./components/AdvancedPanel";
+import { ArabicPatchesView } from "./components/ArabicPatchesView";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
@@ -12,6 +13,9 @@ import { TopBar } from "./components/TopBar";
 import { dict, type Lang } from "./i18n";
 import type {
   AppUpdateInfo,
+  ArabicCatalog,
+  ArabicPatchEntry,
+  ArabicPatchManifest,
   BootstrapState,
   DlssManifestSummary,
   DlssPresetOverride,
@@ -75,6 +79,19 @@ export default function App() {
   const [games, setGames] = useState<GameEntry[]>([]);
   const [artworks, setArtworks] = useState<Record<string, GameArtwork>>({});
   const [analyses, setAnalyses] = useState<Record<string, GameAnalysis>>({});
+
+  // Top-level section: "library" (Frame Gen / FSR 4 / Swapper) vs "arabic" (Arabic Patches catalog)
+  const [activeSection, setActiveSection] = useState<"library" | "arabic">(
+    "library"
+  );
+  const [arabicCatalog, setArabicCatalog] = useState<ArabicCatalog | null>(
+    null
+  );
+  const [loadingArabic, setLoadingArabic] = useState(false);
+  const [installedArabic, setInstalledArabic] = useState<ArabicPatchManifest[]>(
+    []
+  );
+  const [busyArabicKey, setBusyArabicKey] = useState<string | null>(null);
 
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -310,6 +327,31 @@ export default function App() {
       void loadManifest(false);
     }
   }, [activeTab, manifest, loadingManifest, loadManifest]);
+
+  const loadArabicCatalog = useCallback(
+    async (forceRefresh = false) => {
+      setLoadingArabic(true);
+      try {
+        const [cat, installed] = await Promise.all([
+          api.getArabicCatalog(forceRefresh),
+          api.getInstalledArabicPatches(),
+        ]);
+        setArabicCatalog(cat);
+        setInstalledArabic(installed);
+      } catch (e) {
+        pushToast("err", String(e));
+      } finally {
+        setLoadingArabic(false);
+      }
+    },
+    [pushToast]
+  );
+
+  useEffect(() => {
+    if (activeSection === "arabic" && !arabicCatalog && !loadingArabic) {
+      void loadArabicCatalog(false);
+    }
+  }, [activeSection, arabicCatalog, loadingArabic, loadArabicCatalog]);
 
   const handleImportSpecificZip = useCallback(
     async (zipPath: string) => {
@@ -740,6 +782,67 @@ export default function App() {
     }
   };
 
+  const handleInstallArabicEntry = async (
+    entry: ArabicPatchEntry,
+    detectedGameRoot: string | null
+  ) => {
+    let targetRoot = detectedGameRoot;
+    if (!targetRoot) {
+      targetRoot = await api.pickFolder(t.arabicLocalSelectGame);
+      if (!targetRoot) return;
+    }
+    setBusyArabicKey(entry.id);
+    try {
+      await api.installArabicPatch(entry, targetRoot);
+      const installed = await api.getInstalledArabicPatches();
+      setInstalledArabic(installed);
+      pushToast("ok", t.toastArabicInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyArabicKey(null);
+    }
+  };
+
+  const handleUninstallArabic = async (patchKey: string) => {
+    setBusyArabicKey(patchKey);
+    try {
+      await api.uninstallArabicPatch(patchKey);
+      const installed = await api.getInstalledArabicPatches();
+      setInstalledArabic(installed);
+      pushToast("ok", t.toastArabicRemoved);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyArabicKey(null);
+    }
+  };
+
+  const handleInstallLocalArabic = async () => {
+    const gameRoot = await api.pickFolder(t.arabicLocalSelectGame);
+    if (!gameRoot) return;
+    const patchPath = await api.pickArabicPatchFile(t.arabicLocalPickPatch);
+    if (!patchPath) return;
+    const gameName = gameRoot.split(/[\\/]/).filter(Boolean).pop() ?? "Game";
+    const gameId = gameName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    setBusyArabicKey(`local-${gameId}`);
+    try {
+      await api.installLocalArabicPatch({
+        patchPath,
+        gameRoot,
+        gameName,
+        gameId,
+      });
+      const installed = await api.getInstalledArabicPatches();
+      setInstalledArabic(installed);
+      pushToast("ok", t.toastArabicInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyArabicKey(null);
+    }
+  };
+
   if (!boot) {
     return (
       <div className="h-full flex items-center justify-center bg-[#141415] text-[15px] text-[#a1a1a6]">
@@ -765,7 +868,11 @@ export default function App() {
         t={t}
         lang={lang}
         system={boot.system}
-        onGoLibrary={() => setActiveGameId(null)}
+        activeSection={activeSection}
+        onSelectSection={(sec) => {
+          setActiveSection(sec);
+          if (sec === "library") setActiveGameId(null);
+        }}
         onOpenSupport={() => setShowSupport(true)}
         onToggleLang={handleToggleLang}
       />
@@ -814,8 +921,26 @@ export default function App() {
         </div>
       )}
 
-      {/* VIEW 1: Cover-Art Game Library Grid */}
-      {!selectedGame ? (
+      {/* SECTION: Dedicated Arabic Patches Catalog Page */}
+      {activeSection === "arabic" ? (
+        <ArabicPatchesView
+          t={t}
+          catalog={arabicCatalog}
+          loading={loadingArabic}
+          games={games}
+          installedManifests={installedArabic}
+          busyPatchKey={busyArabicKey}
+          onRefresh={() => void loadArabicCatalog(true)}
+          onInstallEntry={(entry, root) =>
+            void handleInstallArabicEntry(entry, root)
+          }
+          onUninstallPatch={(key) => void handleUninstallArabic(key)}
+          onInstallLocalPatch={() => void handleInstallLocalArabic()}
+          onOpenExternal={(url) => {
+            api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+        />
+      ) : !selectedGame ? (
         <GameLibraryView
           t={t}
           games={games}

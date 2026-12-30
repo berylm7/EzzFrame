@@ -3,6 +3,7 @@ export type Lang = "ar" | "en";
 export interface Dictionary {
   appName: string;
   navLibrary: string;
+  navArabic: string;
   navPackages: string;
   backToLibrary: string;
   tabFrameGen: string;
@@ -202,12 +203,35 @@ export interface Dictionary {
   optiGpuNoteRtx: string;
   toastOptiInstalled: string;
   toastOptiUninstalled: string;
+  arabicPageTitle: string;
+  arabicPageSubtitle: string;
+  arabicSearchPlaceholder: string;
+  arabicRefresh: string;
+  arabicInstallLocal: string;
+  arabicLocalSelectGame: string;
+  arabicLocalPickPatch: string;
+  arabicEmptyTitle: string;
+  arabicEmptyDesc: string;
+  arabicFooterNotice: string;
+  arabicInstalledBadge: string;
+  arabicDetectedOnPc: string;
+  arabicInstallAction: string;
+  arabicPickFolderAndInstall: string;
+  arabicInstalling: string;
+  arabicRemoveAction: string;
+  arabicRemoving: string;
+  arabicTranslatorPrefix: string;
+  arabicSourceLink: string;
+  arabicInstalledLocalTitle: string;
+  toastArabicInstalled: string;
+  toastArabicRemoved: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
   ar: {
     appName: "FrameShift",
     navLibrary: "مكتبة الألعاب",
+    navArabic: "تعريب الألعاب",
     navPackages: "الحزم",
     backToLibrary: "العودة للمكتبة",
     tabFrameGen: "DLSS Frame Gen",
@@ -458,10 +482,36 @@ export const dict: Record<Lang, Dictionary> = {
     optiGpuNoteRtx: "يتيح تجربة AMD FSR 4.1.2 وXeSS وتوليد إطارات FSR-FG كبديل داخل هذه اللعبة.",
     toastOptiInstalled: "تم تفعيل FSR 4 / OptiScaler بنجاح (اضغط Insert داخل اللعبة للقائمة)",
     toastOptiUninstalled: "تم إلغاء OptiScaler واستعادة الملفات الأصلية",
+    arabicPageTitle: "تعريب الألعاب",
+    arabicPageSubtitle:
+      "اختر أي لعبة من القائمة لتثبيت تعريبها تلقائياً مع حفظ نسخة احتياطية وإمكانية الإزالة بضغطة زر.",
+    arabicSearchPlaceholder: "بحث في قائمة التعريبات",
+    arabicRefresh: "تحديث القائمة",
+    arabicInstallLocal: "تثبيت تعريب محلي (.zip / .pak)",
+    arabicLocalSelectGame: "اختر مجلد اللعبة لتعريبها",
+    arabicLocalPickPatch: "اختر ملف التعريب (.zip أو .7z أو .pak)",
+    arabicEmptyTitle: "قائمة التعريبات قيد التجهيز والتحديث",
+    arabicEmptyDesc:
+      "يتم حالياً تجهيز وإضافة تعريبات الألعاب المشهورة واحدة تلو الأخرى. ستظهر الألعاب هنا تلقائياً فور إضافتها بدون الحاجة لتحديث التطبيق.",
+    arabicFooterNotice:
+      "القائمة قيد التحديث المستمر — يتم إضافة تعريبات ألعاب جديدة مستقبلاً وتظهر هنا تلقائياً دون الحاجة لتحديث FrameShift.",
+    arabicInstalledBadge: "معرّب",
+    arabicDetectedOnPc: "مثبّتة على جهازك",
+    arabicInstallAction: "تثبيت التعريب",
+    arabicPickFolderAndInstall: "اختر مجلد اللعبة للتعريب",
+    arabicInstalling: "جاري التحميل والتعريب...",
+    arabicRemoveAction: "إزالة التعريب",
+    arabicRemoving: "جاري الإزالة...",
+    arabicTranslatorPrefix: "التعريب:",
+    arabicSourceLink: "المصدر",
+    arabicInstalledLocalTitle: "تعريبات مثبّتة محلياً",
+    toastArabicInstalled: "تم تثبيت التعريب بنجاح مع حفظ نسخة احتياطية",
+    toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
   },
   en: {
     appName: "FrameShift",
     navLibrary: "Library",
+    navArabic: "Arabic Patches",
     navPackages: "Packages",
     backToLibrary: "Back to library",
     tabFrameGen: "DLSS Frame Gen",
@@ -708,5 +758,30 @@ export const dict: Record<Lang, Dictionary> = {
     optiGpuNoteRtx: "Optional AMD FSR 4.1.2 / XeSS + FSR-FG engine for this game.",
     toastOptiInstalled: "FSR 4 / OptiScaler enabled (press Insert in-game for overlay)",
     toastOptiUninstalled: "OptiScaler removed and original files restored",
+    arabicPageTitle: "Arabic Game Translations",
+    arabicPageSubtitle:
+      "Install curated Arabic translations automatically with full backup and 1-click removal.",
+    arabicSearchPlaceholder: "Search Arabic catalog",
+    arabicRefresh: "Refresh list",
+    arabicInstallLocal: "Install local patch (.zip / .pak)",
+    arabicLocalSelectGame: "Choose game folder to translate",
+    arabicLocalPickPatch: "Select Arabic patch (.zip, .7z, or .pak)",
+    arabicEmptyTitle: "Catalog is being prepared and updated",
+    arabicEmptyDesc:
+      "Popular game translations are being added to the catalog. New titles appear here automatically as soon as they are published — no app update needed.",
+    arabicFooterNotice:
+      "Catalog continuously expanding — new Arabic game translations are added over time and appear here automatically without updating FrameShift.",
+    arabicInstalledBadge: "Translated",
+    arabicDetectedOnPc: "Installed on PC",
+    arabicInstallAction: "Install Arabic Patch",
+    arabicPickFolderAndInstall: "Select game folder & install",
+    arabicInstalling: "Downloading & installing...",
+    arabicRemoveAction: "Remove patch",
+    arabicRemoving: "Removing...",
+    arabicTranslatorPrefix: "By:",
+    arabicSourceLink: "Source",
+    arabicInstalledLocalTitle: "Locally installed patches",
+    toastArabicInstalled: "Arabic patch installed with backup saved",
+    toastArabicRemoved: "Arabic patch removed and original files restored",
   },
 };

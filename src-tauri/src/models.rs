@@ -493,3 +493,53 @@ pub struct OptiScalerGameStatus {
     pub engine_ready: bool,
     pub engine_version: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArabicPatchEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub translator: String,
+    #[serde(default)]
+    pub source_url: Option<String>,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub notes: String,
+    pub download_url: String,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub install_subdir: String,
+    #[serde(default)]
+    pub archive_type: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArabicCatalog {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub games: Vec<ArabicPatchEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArabicPatchManifest {
+    pub patch_key: String,
+    pub game_name: String,
+    pub game_root: String,
+    pub install_dir: String,
+    pub version: String,
+    pub translator: String,
+    pub installed_files: Vec<String>,
+    pub backups: Vec<BackupRecord>,
+}
