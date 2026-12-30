@@ -4,7 +4,6 @@ export interface Dictionary {
   appName: string;
   navLibrary: string;
   navArabic: string;
-  navPackages: string;
   backToLibrary: string;
   tabFrameGen: string;
   tabOptiScaler: string;
@@ -15,12 +14,7 @@ export interface Dictionary {
   hagsOn: string;
   hagsOff: string;
   hagsUnknown: string;
-  noPackage: string;
-  importZip: string;
-  detectedZipBanner: string;
-  importNow: string;
   scanGames: string;
-  scanning: string;
   addGame: string;
   addFolder: string;
   customFolders: string;
@@ -128,13 +122,6 @@ export interface Dictionary {
   logEvaluates: string;
   logNotFoundHint: string;
   enableLevel2Hint: string;
-  packageModalTitle: string;
-  packageActive: string;
-  setActive: string;
-  deletePackage: string;
-  capsXefg: string;
-  capsSr: string;
-  capsRr: string;
   sourceLabels: Record<string, string>;
   toastInstalled: string;
   toastConfigSaved: string;
@@ -264,7 +251,6 @@ export const dict: Record<Lang, Dictionary> = {
     appName: "FrameShift",
     navLibrary: "مكتبة الألعاب",
     navArabic: "تعريب الألعاب",
-    navPackages: "الحزم",
     backToLibrary: "العودة للمكتبة",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -275,12 +261,7 @@ export const dict: Record<Lang, Dictionary> = {
     hagsOn: "HAGS مفعّل",
     hagsOff: "HAGS معطّل",
     hagsUnknown: "HAGS غير معروف",
-    noPackage: "استيراد حزمة Frame Gen",
-    importZip: "استيراد ملف ZIP",
-    detectedZipBanner: "وُجدت حزمة جاهزة في التنزيلات:",
-    importNow: "استيراد الآن",
     scanGames: "تحديث القائمة",
-    scanning: "جاري المسح",
     addGame: "إضافة لعبة",
     addFolder: "اختيار مجلد اللعبة",
     customFolders: "مجلدات المسح",
@@ -428,13 +409,6 @@ export const dict: Record<Lang, Dictionary> = {
     logNotFoundHint:
       "شغّل اللعبة مرة واحدة مع تفعيل Frame Generation ثم اضغط تحديث.",
     enableLevel2Hint: "تفعيل تسجيل التحقق",
-    packageModalTitle: "حزم Frame Gen (dlssg_for_sm86)",
-    packageActive: "نشطة",
-    setActive: "اعتماد",
-    deletePackage: "حذف",
-    capsXefg: "XeSS-FG",
-    capsSr: "SR INT8",
-    capsRr: "RR INT8",
     sourceLabels: {
       steam: "Steam",
       epic: "Epic",
@@ -581,7 +555,6 @@ export const dict: Record<Lang, Dictionary> = {
     appName: "FrameShift",
     navLibrary: "Library",
     navArabic: "Arabic Patches",
-    navPackages: "Packages",
     backToLibrary: "Back to library",
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
@@ -592,12 +565,7 @@ export const dict: Record<Lang, Dictionary> = {
     hagsOn: "HAGS On",
     hagsOff: "HAGS Off",
     hagsUnknown: "HAGS Unknown",
-    noPackage: "Import Frame Gen ZIP",
-    importZip: "Import ZIP",
-    detectedZipBanner: "Ready-to-import archive found in Downloads:",
-    importNow: "Import now",
     scanGames: "Refresh",
-    scanning: "Scanning",
     addGame: "Add game",
     addFolder: "Choose game folder",
     customFolders: "Scan folders",
@@ -741,13 +709,6 @@ export const dict: Record<Lang, Dictionary> = {
     logNotFoundHint:
       "Launch the game once with Frame Generation enabled, then refresh.",
     enableLevel2Hint: "Enable diagnostic logging",
-    packageModalTitle: "Frame Gen packages (dlssg_for_sm86)",
-    packageActive: "Active",
-    setActive: "Use",
-    deletePackage: "Delete",
-    capsXefg: "XeSS-FG",
-    capsSr: "SR INT8",
-    capsRr: "RR INT8",
     sourceLabels: {
       steam: "Steam",
       epic: "Epic",

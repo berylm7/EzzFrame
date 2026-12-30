@@ -34,15 +34,23 @@ export function TopBar({
   const allReady = isRtx
     ? system.driverMeetsFloor && system.hags === "enabled"
     : isKnownNonRtx;
+  const attentionLabel =
+    isRtx && system.driverMeetsFloor && system.hags !== "enabled"
+      ? t.hagsOff
+      : t.systemAttention;
 
   const statusTooltip = [
     system.gpuName,
-    `${t.driver}: ${system.driverVersion ? system.driverVersion.toFixed(2) : "—"}`,
-    system.hags === "enabled"
-      ? t.hagsOn
-      : system.hags === "disabled"
-        ? t.hagsOff
-        : t.hagsUnknown,
+    ...(isRtx
+      ? [
+          `${t.driver}: ${system.driverVersion ? system.driverVersion.toFixed(2) : "—"}`,
+          system.hags === "enabled"
+            ? t.hagsOn
+            : system.hags === "disabled"
+              ? t.hagsOff
+              : t.hagsUnknown,
+        ]
+      : []),
   ].join(" • ");
 
   return (
@@ -102,7 +110,7 @@ export function TopBar({
             {system.gpuName.replace(/^NVIDIA GeForce\s+/i, "")}
           </bdi>
           <span className="text-white/15">•</span>
-          <span>{allReady ? t.systemReady : t.systemAttention}</span>
+          <span>{allReady ? t.systemReady : attentionLabel}</span>
         </div>
 
         <button

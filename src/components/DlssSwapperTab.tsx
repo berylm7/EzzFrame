@@ -15,7 +15,7 @@ interface DlssSwapperTabProps {
   dlls: GameSwappableDll[];
   manifest: DlssManifestSummary | null;
   loadingManifest: boolean;
-  swappingKind: SwappableDllKind | null;
+  busyDllOp: { kind: SwappableDllKind; op: "swap" | "restore" } | null;
   dlssPreset: DlssPresetStatus | null;
   savingPreset: boolean;
   onRefreshManifest: () => void;
@@ -48,7 +48,7 @@ export function DlssSwapperTab({
   dlls,
   manifest,
   loadingManifest,
-  swappingKind,
+  busyDllOp,
   dlssPreset,
   savingPreset,
   onRefreshManifest,
@@ -60,17 +60,20 @@ export function DlssSwapperTab({
     {}
   );
 
-  // Auto-select latest official version for each detected DLL
+  // Auto-select latest official version for each detected DLL (and re-validate on manifest refresh)
   useEffect(() => {
     if (!manifest) return;
     setSelectedByKind((prev) => {
       const next = { ...prev };
       for (const dll of dlls) {
-        if (!next[dll.kind]) {
-          const list = recordsForKind(manifest, dll.kind);
-          if (list.length > 0) {
-            next[dll.kind] = `${list[0].version}::${list[0].md5Hash}`;
-          }
+        const list = recordsForKind(manifest, dll.kind).slice(0, 40);
+        if (list.length === 0) continue;
+        const current = next[dll.kind];
+        const stillValid =
+          current &&
+          list.some((r) => `${r.version}::${r.md5Hash}` === current);
+        if (!stillValid) {
+          next[dll.kind] = `${list[0].version}::${list[0].md5Hash}`;
         }
       }
       return next;
@@ -165,7 +168,11 @@ export function DlssSwapperTab({
             const chosenRecord =
               options.find((r) => `${r.version}::${r.md5Hash}` === selectedKey) ??
               options[0];
-            const isBusy = swappingKind === dll.kind;
+            const anyBusy = busyDllOp !== null;
+            const isSwappingThis =
+              busyDllOp?.kind === dll.kind && busyDllOp.op === "swap";
+            const isRestoringThis =
+              busyDllOp?.kind === dll.kind && busyDllOp.op === "restore";
             const isSameAsCurrent =
               chosenRecord &&
               dll.md5Hash &&
@@ -208,7 +215,7 @@ export function DlssSwapperTab({
                             dir="ltr"
                             className="font-mono-data text-[#a1a1a6]"
                           >
-                            {dll.originalVersion ?? "Saved"}
+                            {dll.originalVersion ?? t.swapperOriginalVer}
                           </bdi>
                         </span>
                       </>
@@ -221,14 +228,14 @@ export function DlssSwapperTab({
                   <select
                     aria-label={t.swapperChooseVer}
                     value={selectedKey}
-                    disabled={options.length === 0 || isBusy}
+                    disabled={options.length === 0 || anyBusy}
                     onChange={(e) =>
                       setSelectedByKind((prev) => ({
                         ...prev,
                         [dll.kind]: e.target.value,
                       }))
                     }
-                    className="h-9 px-3 rounded-lg bg-[#1a1a1c] border border-white/[0.1] text-[13px] font-mono-data text-[#ededed] min-w-[185px]"
+                    className="h-9 px-3 rounded-lg bg-[#1a1a1c] border border-white/[0.1] text-[13px] font-mono-data text-[#ededed] min-w-[185px] disabled:opacity-45"
                   >
                     {options.length === 0 ? (
                       <option value="">—</option>
@@ -247,23 +254,25 @@ export function DlssSwapperTab({
 
                   <button
                     type="button"
-                    disabled={!chosenRecord || isBusy || Boolean(isSameAsCurrent)}
+                    disabled={
+                      !chosenRecord || anyBusy || Boolean(isSameAsCurrent)
+                    }
                     onClick={() =>
                       chosenRecord && onSwap(dll.path, chosenRecord)
                     }
                     className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-40 text-[#0c1106] text-[14px] font-semibold transition-colors cursor-pointer"
                   >
-                    {isBusy ? t.swapperSwapping : t.swapperApply}
+                    {isSwappingThis ? t.swapperSwapping : t.swapperApply}
                   </button>
 
                   {dll.hasBackup && (
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={anyBusy}
                       onClick={() => onRestore(dll.kind, dll.path)}
-                      className="h-9 px-3.5 rounded-lg bg-transparent hover:bg-white/[0.06] border border-white/[0.12] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
+                      className="h-9 px-3.5 rounded-lg bg-transparent hover:bg-white/[0.06] disabled:opacity-40 border border-white/[0.12] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
                     >
-                      {t.swapperRestore}
+                      {isRestoringThis ? t.swapperRestoring : t.swapperRestore}
                     </button>
                   )}
                 </div>

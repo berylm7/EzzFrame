@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { RefreshCw, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { LogDiagnostics } from "../types";
@@ -5,6 +6,7 @@ import type { LogDiagnostics } from "../types";
 interface LogDrawerProps {
   t: Dictionary;
   diag: LogDiagnostics;
+  busy?: boolean;
   onRefresh: () => void;
   onSwitchNextProxy: () => void;
   onEnableLevel2: () => void;
@@ -14,11 +16,20 @@ interface LogDrawerProps {
 export function LogDrawer({
   t,
   diag,
+  busy = false,
   onRefresh,
   onSwitchNextProxy,
   onEnableLevel2,
   onClose,
 }: LogDrawerProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const isOk = diag.verdict === "working";
   const isWarn =
     diag.verdict === "noLogYet" || diag.verdict === "proxyNotLoaded";
@@ -28,17 +39,26 @@ export function LogDrawer({
       className="fixed inset-0 z-50 bg-black/70 flex justify-end"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="log-drawer-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg h-full bg-[#1a1a1c] border-s border-white/[0.1] flex flex-col">
+      <div
+        className="w-full max-w-lg h-full bg-[#1a1a1c] border-s border-white/[0.1] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
-          <h3 className="text-[16px] font-semibold text-[#ededed] truncate">
+          <h3
+            id="log-drawer-title"
+            className="text-[16px] font-semibold text-[#ededed] truncate"
+          >
             {t.logDrawerTitle}
           </h3>
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={busy}
               onClick={onRefresh}
-              className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[13px] text-[#ededed] flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] disabled:opacity-45 border border-white/[0.08] text-[13px] text-[#ededed] flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.6} />
               <span>{t.refreshLog}</span>
@@ -85,13 +105,13 @@ export function LogDrawer({
             <div className="py-2.5 flex items-center justify-between gap-4">
               <dt className="text-[#a1a1a6]">{t.logRuntimeRedirect}</dt>
               <dd className="font-medium text-[#ededed]">
-                {diag.runtimeRedirected ? "OK" : "—"}
+                {diag.runtimeRedirected ? t.proxyActive : "—"}
               </dd>
             </div>
             <div className="py-2.5 flex items-center justify-between gap-4">
               <dt className="text-[#a1a1a6]">{t.logBackendStatus}</dt>
               <dd className="font-medium text-[#ededed]">
-                {diag.backendOk && diag.installActive ? "Active" : "—"}
+                {diag.backendOk && diag.installActive ? t.proxyActive : "—"}
               </dd>
             </div>
             <div className="py-2.5 flex items-center justify-between gap-4">
@@ -111,15 +131,17 @@ export function LogDrawer({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={onEnableLevel2}
-                  className="h-9 px-3.5 rounded-lg bg-[#141415] hover:bg-[#2a2a2e] border border-white/[0.1] text-[13px] font-medium text-[#ededed] cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg bg-[#141415] hover:bg-[#2a2a2e] disabled:opacity-45 border border-white/[0.1] text-[13px] font-medium text-[#ededed] cursor-pointer"
                 >
                   {t.enableLevel2Hint}
                 </button>
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={onSwitchNextProxy}
-                  className="h-9 px-3.5 rounded-lg bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] text-[13px] font-semibold cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] text-[13px] font-semibold cursor-pointer"
                 >
                   {t.switchNextProxy}
                 </button>

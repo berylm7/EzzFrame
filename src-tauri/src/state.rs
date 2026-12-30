@@ -79,16 +79,30 @@ impl AppState {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), AppError> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let tmp = path.with_extension("json.tmp");
         let serialized = serde_json::to_string_pretty(self)?;
         std::fs::write(&tmp, serialized)?;
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
+
+        let src_w: Vec<u16> = tmp.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let dst_w: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let ok = unsafe {
+            MoveFileExW(
+                src_w.as_ptr(),
+                dst_w.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok == 0 {
+            return Err(AppError::Io(std::io::Error::last_os_error()));
         }
-        std::fs::rename(&tmp, path)?;
         Ok(())
     }
 }

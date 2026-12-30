@@ -98,6 +98,11 @@ pub fn fetch_latest_github_release() -> Result<GithubReleaseInfo, AppError> {
 }
 
 pub fn download_release_zip(url: &str, dest_path: &Path) -> Result<(), AppError> {
+    if !url.trim().starts_with("https://") {
+        return Err(AppError::Validation(
+            "Download URL must use https://".into(),
+        ));
+    }
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)?;
     }

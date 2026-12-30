@@ -23,11 +23,12 @@ pub fn parse_wddm_nvidia_driver(raw: &str) -> Option<f32> {
 
 pub fn classify_gpu(name: &str) -> GpuTier {
     let up = name.to_uppercase();
-    if !up.contains("NVIDIA") && !up.contains("RTX") {
-        return GpuTier::Unsupported;
-    }
     if !up.contains("RTX") {
         return GpuTier::Unsupported;
+    }
+    // Workstation Ada cards (e.g. "NVIDIA RTX 5000 Ada Generation") must classify as Ada, not Blackwell
+    if up.contains("ADA") {
+        return GpuTier::Rtx40Ada;
     }
     // Check RTX 50xx (Blackwell) / 40xx (Ada) / 30xx (Ampere) / 20xx (Turing)
     if up.contains("RTX 50")
@@ -117,7 +118,11 @@ pub fn probe_system_readiness() -> SystemReadiness {
                 let raw_ver: Option<String> = sub.get_value("DriverVersion").ok();
                 let tier = classify_gpu(&desc);
                 let family = classify_gpu_family(&desc);
-                let parsed_ver = raw_ver.as_deref().and_then(parse_wddm_nvidia_driver);
+                let parsed_ver = if matches!(family, GpuFamily::NvidiaRtx | GpuFamily::NvidiaGtx) {
+                    raw_ver.as_deref().and_then(parse_wddm_nvidia_driver)
+                } else {
+                    None
+                };
                 let priority = |f: &GpuFamily, t: &GpuTier| match (f, t) {
                     (GpuFamily::NvidiaRtx, GpuTier::Rtx50Blackwell) => 11,
                     (GpuFamily::NvidiaRtx, GpuTier::Rtx40Ada) => 10,
@@ -199,6 +204,7 @@ mod tests {
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 2080 Ti"), GpuTier::Rtx20Sm75);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 4090"), GpuTier::Rtx40Ada);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 4060 Ti"), GpuTier::Rtx40Ada);
+        assert_eq!(classify_gpu("NVIDIA RTX 5000 Ada Generation"), GpuTier::Rtx40Ada);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 5070"), GpuTier::Rtx50Blackwell);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 5090"), GpuTier::Rtx50Blackwell);
         assert_eq!(classify_gpu("NVIDIA GeForce GTX 1660 Super"), GpuTier::Unsupported);

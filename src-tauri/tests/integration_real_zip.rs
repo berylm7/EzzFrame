@@ -60,6 +60,7 @@ fn real_zip_import_and_full_lifecycle_if_present() {
     let cfg = preset_config(PresetKind::Recommended, &pkg.capabilities);
     let req = InstallRequest {
         game_id: "real-test".into(),
+        game_name: "Real Test".into(),
         game_root: game_root.clone(),
         exe_path: exe.clone(),
         proxy_name: analysis_before.recommendation.proxy_name.clone(),

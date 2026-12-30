@@ -21,10 +21,8 @@ import type {
   LogDiagnostics,
   ManifestDllRecord,
   MfgUnlockerGameStatus,
-  MfgUnlockerPackageInfo,
   OptiScalerConfig,
   OptiScalerGameStatus,
-  OptiScalerPackageInfo,
   PackageInfo,
   PresetKind,
   RestoreAllSummary,
@@ -37,22 +35,14 @@ export const api = {
     invoke<void>("set_language", { language }),
   importPackage: (zipPath: string) =>
     invoke<PackageInfo>("import_package", { zipPath }),
-  setActivePackage: (packageId: string) =>
-    invoke<void>("set_active_package", { packageId }),
-  deletePackage: (packageId: string) =>
-    invoke<void>("delete_package", { packageId }),
   autoSyncEnginePackage: (force: boolean) =>
     invoke<AutoUpdateResult>("auto_sync_engine_package", { force }),
-  autoSyncOptiScaler: (force: boolean) =>
-    invoke<OptiScalerPackageInfo | null>("auto_sync_optiscaler_cmd", { force }),
   getOptiScalerStatus: (gameId: string) =>
     invoke<OptiScalerGameStatus>("get_optiscaler_status_cmd", { gameId }),
   installOptiScaler: (gameId: string, config: OptiScalerConfig) =>
     invoke<OptiScalerGameStatus>("install_optiscaler_cmd", { gameId, config }),
   uninstallOptiScaler: (gameId: string) =>
     invoke<OptiScalerGameStatus>("uninstall_optiscaler_cmd", { gameId }),
-  autoSyncMfgUnlocker: (force: boolean) =>
-    invoke<MfgUnlockerPackageInfo | null>("auto_sync_mfg_unlocker_cmd", { force }),
   getMfgUnlockerStatus: (gameId: string) =>
     invoke<MfgUnlockerGameStatus>("get_mfg_unlocker_status_cmd", { gameId }),
   installMfgUnlocker: (gameId: string, proxyName: string) =>
@@ -161,15 +151,6 @@ export const api = {
 
   pickFolder: async (title: string): Promise<string | null> => {
     const selected = await open({ directory: true, multiple: false, title });
-    return typeof selected === "string" ? selected : null;
-  },
-  pickZip: async (title: string): Promise<string | null> => {
-    const selected = await open({
-      directory: false,
-      multiple: false,
-      title,
-      filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
-    });
     return typeof selected === "string" ? selected : null;
   },
   pickArabicPatchFile: async (title: string): Promise<string | null> => {

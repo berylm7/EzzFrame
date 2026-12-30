@@ -119,14 +119,15 @@ export function GameLibraryView({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.searchGames}
-                className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25 focus:outline-none"
+                className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25"
               />
             </div>
 
             <button
               type="button"
+              disabled={scanning}
               onClick={onAddFolder}
-              className="h-9 px-3.5 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-45 text-[#141415] text-[14px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={2} />
               <span>{t.addGame}</span>
@@ -212,8 +213,10 @@ export function GameLibraryView({
                     </bdi>
                     <button
                       type="button"
+                      disabled={scanning}
+                      aria-label={t.removeGame}
                       onClick={() => onRemoveCustomScanDir(dir)}
-                      className="text-[#7e7e85] hover:text-[#e5484d] cursor-pointer"
+                      className="text-[#7e7e85] hover:text-[#e5484d] disabled:opacity-45 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -223,8 +226,9 @@ export function GameLibraryView({
             </div>
             <button
               type="button"
+              disabled={scanning}
               onClick={onAddCustomScanDir}
-              className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] text-[13px] font-medium text-[#ededed] cursor-pointer shrink-0"
+              className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] disabled:opacity-45 text-[13px] font-medium text-[#ededed] cursor-pointer shrink-0"
             >
               + {t.addScanFolder}
             </button>

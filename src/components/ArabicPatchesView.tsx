@@ -47,6 +47,7 @@ export function ArabicPatchesView({
   onOpenExternal,
 }: ArabicPatchesViewProps) {
   const [query, setQuery] = useState("");
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const manifestMap = new Map<string, ArabicPatchManifest>();
   for (const m of installedManifests) {
@@ -102,7 +103,7 @@ export function ArabicPatchesView({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.arabicSearchPlaceholder}
-                  className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25 focus:outline-none transition-colors"
+                  className="w-full h-9 ps-9 pe-3 rounded-lg bg-[#1a1a1c] border border-white/[0.08] text-[14px] text-[#ededed] placeholder:text-[#7e7e85] focus:border-white/25 transition-colors"
                 />
               </div>
             )}
@@ -152,11 +153,20 @@ export function ArabicPatchesView({
                 const installed = manifestMap.get(entry.id);
                 const isInstaller = isInstallerEntry(entry);
                 const isBusy = busyPatchKey === entry.id;
-                const coverSrc =
-                  entry.coverUrl ||
-                  (entry.steamAppId
-                    ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${entry.steamAppId}/header.jpg`
+                const safeCoverUrl =
+                  entry.coverUrl && entry.coverUrl.trim().startsWith("https://")
+                    ? entry.coverUrl.trim()
+                    : null;
+                const safeSteamId =
+                  entry.steamAppId && /^\d+$/.test(entry.steamAppId.trim())
+                    ? entry.steamAppId.trim()
+                    : null;
+                const rawCoverSrc =
+                  safeCoverUrl ||
+                  (safeSteamId
+                    ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${safeSteamId}/header.jpg`
                     : null);
+                const coverSrc = failedCovers[entry.id] ? null : rawCoverSrc;
 
                 return (
                   <article
@@ -169,6 +179,12 @@ export function ArabicPatchesView({
                         <img
                           src={coverSrc}
                           alt={entry.name}
+                          onError={() =>
+                            setFailedCovers((prev) => ({
+                              ...prev,
+                              [entry.id]: true,
+                            }))
+                          }
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -320,9 +336,11 @@ export function ArabicPatchesView({
                       type="button"
                       disabled={busyPatchKey !== null}
                       onClick={() => onUninstallPatch(m.patchKey)}
-                      className="h-8 px-3 rounded-lg hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[12px] font-medium text-[#f29ca0] shrink-0 transition-colors cursor-pointer"
+                      className="h-8 px-3 rounded-lg hover:bg-[#e5484d]/10 disabled:opacity-45 border border-[#e5484d]/30 text-[12px] font-medium text-[#f29ca0] shrink-0 transition-colors cursor-pointer"
                     >
-                      {t.arabicRemoveAction}
+                      {busyPatchKey === m.patchKey
+                        ? t.arabicRemoving
+                        : t.arabicRemoveAction}
                     </button>
                   </div>
                 ))}

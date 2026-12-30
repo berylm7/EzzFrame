@@ -5,10 +5,13 @@ use std::ffi::{c_void, CStr};
 use std::mem::{size_of, transmute, zeroed};
 use std::os::windows::ffi::OsStrExt;
 use windows_sys::Win32::Foundation::{FreeLibrary, HMODULE};
-use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
 
 // Official NVIDIA NVAPI interface IDs
 const ID_NVAPI_INITIALIZE: u32 = 0x0150E828;
+const ID_NVAPI_UNLOAD: u32 = 0xD22BDD7E;
 const ID_DRS_CREATE_SESSION: u32 = 0x0694D52E;
 const ID_DRS_DESTROY_SESSION: u32 = 0xDAD9CFF8;
 const ID_DRS_LOAD_SETTINGS: u32 = 0x375DBD6B;
@@ -37,6 +40,7 @@ const MFG_COUNT_3X: u32 = 0x0000_0002;
 const MFG_COUNT_4X: u32 = 0x0000_0003;
 
 const NVAPI_OK: i32 = 0;
+const NVAPI_PROFILE_NAME_IN_USE: i32 = -167;
 const NVDRS_DWORD_TYPE: u32 = 0;
 const NVAPI_UNICODE_STRING_MAX: usize = 2048;
 const NVAPI_BINARY_DATA_MAX: usize = 4096;
@@ -146,6 +150,7 @@ fn write_wide_buf(buf: &mut [u16; NVAPI_UNICODE_STRING_MAX], s: &str) {
 
 type QueryInterfaceFn = unsafe extern "C" fn(u32) -> *const c_void;
 type InitializeFn = unsafe extern "C" fn() -> i32;
+type UnloadFn = unsafe extern "C" fn() -> i32;
 type CreateSessionFn = unsafe extern "C" fn(*mut *mut c_void) -> i32;
 type DestroySessionFn = unsafe extern "C" fn(*mut c_void) -> i32;
 type LoadSettingsFn = unsafe extern "C" fn(*mut c_void) -> i32;
@@ -168,6 +173,7 @@ type DeleteSettingFn = unsafe extern "C" fn(*mut c_void, *mut c_void, u32) -> i3
 
 struct NvapiLib {
     module: HMODULE,
+    unload: Option<UnloadFn>,
     create_session: CreateSessionFn,
     destroy_session: DestroySessionFn,
     load_settings: LoadSettingsFn,
@@ -186,6 +192,9 @@ impl Drop for NvapiLib {
     fn drop(&mut self) {
         if !self.module.is_null() {
             unsafe {
+                if let Some(unload) = self.unload {
+                    let _ = unload();
+                }
                 FreeLibrary(self.module);
             }
         }
@@ -198,12 +207,27 @@ impl NvapiLib {
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
-        let module = unsafe { LoadLibraryW(dll_name.as_ptr()) };
+        let module = unsafe {
+            LoadLibraryExW(
+                dll_name.as_ptr(),
+                std::ptr::null_mut(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            )
+        };
         if module.is_null() {
             return None;
         }
-        let proc_name = CStr::from_bytes_with_nul(b"nvapi_QueryInterface\0").ok()?;
-        let qi_ptr = unsafe { GetProcAddress(module, proc_name.as_ptr() as *const u8) }?;
+        let proc_name = match CStr::from_bytes_with_nul(b"nvapi_QueryInterface\0") {
+            Ok(p) => p,
+            Err(_) => {
+                unsafe { FreeLibrary(module) };
+                return None;
+            }
+        };
+        let Some(qi_ptr) = (unsafe { GetProcAddress(module, proc_name.as_ptr() as *const u8) }) else {
+            unsafe { FreeLibrary(module) };
+            return None;
+        };
         let qi: QueryInterfaceFn = unsafe { transmute(qi_ptr) };
 
         macro_rules! resolve {
@@ -222,9 +246,16 @@ impl NvapiLib {
             unsafe { FreeLibrary(module) };
             return None;
         }
+        let unload_ptr = unsafe { qi(ID_NVAPI_UNLOAD) };
+        let unload = if unload_ptr.is_null() {
+            None
+        } else {
+            Some(unsafe { transmute::<*const c_void, UnloadFn>(unload_ptr) })
+        };
 
         Some(Self {
             module,
+            unload,
             create_session: resolve!(ID_DRS_CREATE_SESSION, CreateSessionFn),
             destroy_session: resolve!(ID_DRS_DESTROY_SESSION, DestroySessionFn),
             load_settings: resolve!(ID_DRS_LOAD_SETTINGS, LoadSettingsFn),
@@ -237,6 +268,33 @@ impl NvapiLib {
             set_setting: resolve!(ID_DRS_SET_SETTING, SetSettingFn),
             delete_setting: resolve!(ID_DRS_DELETE_PROFILE_SETTING, DeleteSettingFn),
         })
+    }
+
+    fn create_profile_unique(
+        &self,
+        session: *mut c_void,
+        game_name: &str,
+        exe_name: &str,
+    ) -> Result<*mut c_void, i32> {
+        let candidates = [
+            format!("FrameShift: {game_name}"),
+            format!("FrameShift: {game_name} ({exe_name})"),
+            format!("FrameShift: {exe_name}"),
+        ];
+        let mut last_err = -1;
+        for name in candidates {
+            let mut profile: *mut c_void = std::ptr::null_mut();
+            let mut prof_info = NvdrsProfileV1::new(&name);
+            let st = unsafe { (self.create_profile)(session, &mut prof_info, &mut profile) };
+            if st == NVAPI_OK && !profile.is_null() {
+                return Ok(profile);
+            }
+            last_err = st;
+            if st != NVAPI_PROFILE_NAME_IN_USE {
+                break;
+            }
+        }
+        Err(last_err)
     }
 }
 
@@ -385,13 +443,11 @@ pub fn set_game_dlss_preset(
                 has_driver_profile: false,
             });
         }
-        let mut prof_info = NvdrsProfileV1::new(&format!("FrameShift: {game_name}"));
-        let st = unsafe { (lib.create_profile)(session.handle, &mut prof_info, &mut profile) };
-        if st != NVAPI_OK || profile.is_null() {
-            return Err(AppError::Validation(format!(
-                "Failed to create NVIDIA driver profile ({st})"
-            )));
-        }
+        profile = lib
+            .create_profile_unique(session.handle, game_name, exe_name)
+            .map_err(|st| {
+                AppError::Validation(format!("Failed to create NVIDIA driver profile ({st})"))
+            })?;
         let mut new_app = NvdrsApplicationV1::new_create(exe_name, game_name);
         let st = unsafe { (lib.create_app)(session.handle, profile, &mut new_app) };
         if st != NVAPI_OK {
@@ -550,13 +606,11 @@ pub fn set_game_dlss_mfg_override(
                 has_driver_profile: false,
             });
         }
-        let mut prof_info = NvdrsProfileV1::new(&format!("FrameShift: {game_name}"));
-        let st = unsafe { (lib.create_profile)(session.handle, &mut prof_info, &mut profile) };
-        if st != NVAPI_OK || profile.is_null() {
-            return Err(AppError::Validation(format!(
-                "Failed to create NVIDIA driver profile ({st})"
-            )));
-        }
+        profile = lib
+            .create_profile_unique(session.handle, game_name, exe_name)
+            .map_err(|st| {
+                AppError::Validation(format!("Failed to create NVIDIA driver profile ({st})"))
+            })?;
         let mut new_app = NvdrsApplicationV1::new_create(exe_name, game_name);
         let st = unsafe { (lib.create_app)(session.handle, profile, &mut new_app) };
         if st != NVAPI_OK {

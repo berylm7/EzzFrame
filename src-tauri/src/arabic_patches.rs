@@ -396,17 +396,31 @@ fn is_valid_sha256_hex(s: &str) -> bool {
     t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn parse_version_tuple(name: &str) -> Vec<u32> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse::<u32>().unwrap_or(0))
+        .collect()
+}
+
 fn find_defender_cli() -> Option<PathBuf> {
-    // Prefer newest versioned platform binary on Windows 10/11
+    // Prefer newest versioned platform binary on Windows 10/11 (numeric version comparison)
     let platform_root = Path::new(r"C:\ProgramData\Microsoft\Windows Defender\Platform");
     if let Ok(entries) = std::fs::read_dir(platform_root) {
-        let mut versions: Vec<PathBuf> = entries
+        let mut versions: Vec<(Vec<u32>, PathBuf)> = entries
             .flatten()
-            .map(|e| e.path().join("MpCmdRun.exe"))
-            .filter(|p| p.is_file())
+            .filter_map(|e| {
+                let exe = e.path().join("MpCmdRun.exe");
+                if exe.is_file() {
+                    let ver = parse_version_tuple(&e.file_name().to_string_lossy());
+                    Some((ver, exe))
+                } else {
+                    None
+                }
+            })
             .collect();
-        versions.sort();
-        if let Some(latest) = versions.pop() {
+        versions.sort_by(|a, b| a.0.cmp(&b.0));
+        if let Some((_, latest)) = versions.pop() {
             return Some(latest);
         }
     }
@@ -700,6 +714,8 @@ pub fn run_arabic_installer_from_catalog(
         ))
     })?;
     let _ = child.wait();
+    // Clean up extracted installer staging directory after installer exits
+    let _ = std::fs::remove_dir_all(&staged_dir);
 
     let manifest = if let (Some(root), Some(before)) = (game_root, before_snap) {
         let after = snapshot_game_files(root);
@@ -761,13 +777,21 @@ pub fn install_arabic_patch_from_catalog(
         "zip".into()
     };
 
-    let dl_name = entry
-        .download_url
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty() && !s.contains('?'))
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("{}.{ext}", entry.id));
+    let clean_id: String = entry
+        .id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let dl_name = format!(
+        "{}.{ext}",
+        if clean_id.is_empty() { "patch" } else { &clean_id }
+    );
 
     let tmp_file = cache_dir.join("arabic_dl").join(&dl_name);
     download_patch_file(&entry.download_url, &tmp_file)?;
@@ -801,14 +825,17 @@ pub fn install_arabic_patch_from_catalog(
 }
 
 pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppError> {
+    let map_perm = |e: std::io::Error, path: &str| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            AppError::AccessDenied(path.to_string())
+        } else {
+            AppError::Io(e)
+        }
+    };
     for f in &manifest.installed_files {
         let p = Path::new(f);
         if p.is_file() {
-            if let Err(e) = std::fs::remove_file(p) {
-                if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    return Err(AppError::AccessDenied(f.clone()));
-                }
-            }
+            std::fs::remove_file(p).map_err(|e| map_perm(e, f))?;
             // Clean up empty ~mods directory if it became empty after removing the localization
             if let Some(parent) = p.parent() {
                 if parent
@@ -828,9 +855,10 @@ pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppE
             if src.is_file() {
                 let dst = Path::new(dst_str);
                 if let Some(parent) = dst.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                    std::fs::create_dir_all(parent).map_err(|e| map_perm(e, dst_str))?;
                 }
-                let _ = std::fs::copy(src, dst);
+                // Only remove backup AFTER restore copy succeeds!
+                std::fs::copy(src, dst).map_err(|e| map_perm(e, dst_str))?;
                 let _ = std::fs::remove_file(src);
             }
         }
@@ -841,13 +869,7 @@ pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppE
             let trimmed = app_id.trim();
             if !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_digit()) {
                 let uri = format!("steam://validate/{trimmed}");
-                let mut cmd = Command::new("cmd");
-                cmd.args(["/C", "start", "", &uri]);
-                #[cfg(windows)]
-                {
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                }
-                let _ = cmd.spawn();
+                let _ = crate::shell_open_target(&uri);
             }
         }
     }

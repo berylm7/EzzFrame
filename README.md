@@ -10,7 +10,7 @@
 
 Download and run the single-file installer from the Releases page:
 
-**[Download FrameShift_1.3.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.3.0_x64-setup.exe)**
+**[Download Latest FrameShift Installer (Windows x64)](https://github.com/berylm7/FrameShift/releases/latest)**
 
 - Installs cleanly with Desktop & Start Menu shortcuts and an uninstaller.
 - Automatically handles Microsoft WebView2 Runtime if missing.
@@ -23,7 +23,11 @@ Download and run the single-file installer from the Releases page:
 ## Features
 
 - **Universal Cover-Art Game Library:** Automatically scans installed games from **Steam, Epic Games, GOG, Xbox, and custom folders** (or drag & drop any game folder) and fetches official HD cover artwork & hero banners automatically.
-- **DLSS Frame Gen (`dlssg_for_sm86`):**
+- **RTX 4000 Multi-Frame Gen (`Universal MFG Unlocker`):**
+  - Dedicated 1-click **3X / 4X / 6X + Dynamic MFG** support for **RTX 4000** GPUs via [dashdogy/MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker) with automatic SHA-256 verification, proxy switching, and in-game `Backspace` menu.
+- **RTX 5000 Native Driver MFG (`NVAPI DRS`):**
+  - Native hardware **2X / 3X / 4X** Multi-Frame Generation driver override directly via NVIDIA DRS — zero DLL injection.
+- **DLSS Frame Gen (`dlssg_for_sm86` for RTX 20 / 30):**
   - Automatic detection of the real rendering executable (including deep Unreal Engine `Binaries\Win64` layouts).
   - PE import & folder conflict analysis to automatically choose the safest proxy DLL (`version.dll`, `winmm.dll`, `dbghelp.dll`, `dinput8.dll`, `dxgi.dll`, `d3d12.dll`).
   - Automatic upgrade of legacy Gen-A `nvngx_dlssg.dll` files with full backup and 1-click restore.

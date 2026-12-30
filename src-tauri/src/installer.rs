@@ -16,6 +16,8 @@ use walkdir::WalkDir;
 #[serde(rename_all = "camelCase")]
 pub struct InstallRequest {
     pub game_id: String,
+    #[serde(default)]
+    pub game_name: String,
     pub game_root: PathBuf,
     pub exe_path: PathBuf,
     pub proxy_name: String,
@@ -102,6 +104,14 @@ pub fn is_game_exe_running(exe_path: &Path) -> bool {
 }
 
 fn proxy_source_path(pkg: &PackageInfo, proxy_name: &str) -> Result<PathBuf, AppError> {
+    if !PROXY_ORDER
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case(proxy_name))
+    {
+        return Err(AppError::Validation(format!(
+            "Unsupported proxy filename: {proxy_name}"
+        )));
+    }
     let root = Path::new(&pkg.root_dir);
     let p = if proxy_name.eq_ignore_ascii_case("version.dll") {
         root.join("version.dll")
@@ -173,11 +183,16 @@ pub fn install_mod(
         .parent()
         .ok_or_else(|| AppError::Validation("Invalid EXE path".into()))?;
 
-    let game_name = req
+    let fallback_name = req
         .game_root
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("");
+    let game_name = if !req.game_name.trim().is_empty() {
+        req.game_name.as_str()
+    } else {
+        fallback_name
+    };
     let ac = detect_anticheat_for_game(game_name, &req.game_root, &req.exe_path);
     if ac.detected {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
@@ -342,7 +357,7 @@ pub fn upgrade_mod(
     for sub in ["backend", "kernels", "runtime", "xefg", "sr", "rr"] {
         let dst_sub = dlssg_dst.join(sub);
         if dst_sub.exists() {
-            let _ = std::fs::remove_dir_all(&dst_sub);
+            std::fs::remove_dir_all(&dst_sub).map_err(map_io_err)?;
         }
         let src_sub = Path::new(&pkg.root_dir).join("dlssg_sm86").join(sub);
         if src_sub.is_dir() {
@@ -552,8 +567,41 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
             },
         },
         ElevatedOperation::SwapDll { src_path, dst_path } => {
-            match std::fs::copy(&src_path, &dst_path) {
-                Ok(_) => ElevatedResult {
+            let validated = (|| -> Result<(), AppError> {
+                let data_root = std::fs::canonicalize(crate::state::AppState::default_data_dir())
+                    .map_err(|e| AppError::Validation(format!("Data dir unavailable: {e}")))?;
+                let canon_src = std::fs::canonicalize(&src_path)
+                    .map_err(|e| AppError::Validation(format!("Invalid source DLL: {e}")))?;
+                if !canon_src.starts_with(&data_root) || !canon_src.is_file() {
+                    return Err(AppError::Validation(
+                        "Refused elevated SwapDll: source outside FrameShift data directory".into(),
+                    ));
+                }
+                let allowed_dst = [
+                    "nvngx_dlss.dll",
+                    "nvngx_dlssg.dll",
+                    "nvngx_dlssd.dll",
+                    "libxess.dll",
+                    "amd_fidelityfx_dx12.dll",
+                ];
+                let dst_leaf = dst_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("");
+                if !dst_path.is_file()
+                    || !allowed_dst
+                        .iter()
+                        .any(|a| a.eq_ignore_ascii_case(dst_leaf))
+                {
+                    return Err(AppError::Validation(format!(
+                        "Refused elevated SwapDll: unsupported target DLL {dst_leaf}"
+                    )));
+                }
+                std::fs::copy(&canon_src, &dst_path)?;
+                Ok(())
+            })();
+            match validated {
+                Ok(()) => ElevatedResult {
                     ok: true,
                     error: None,
                     manifest: None,
@@ -584,10 +632,15 @@ pub fn dispatch_elevated_operation(op: ElevatedOperation) -> Result<ElevatedResu
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
     let exe = std::env::current_exe()?;
-    let tmp = std::env::temp_dir();
-    let stamp = timestamp_secs();
-    let plan_path = tmp.join(format!("dlssg_mgr_plan_{stamp}.json"));
-    let result_path = tmp.join(format!("dlssg_mgr_res_{stamp}.json"));
+    let elev_dir = crate::state::AppState::default_data_dir().join("elevated");
+    std::fs::create_dir_all(&elev_dir)?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let plan_path = elev_dir.join(format!("plan_{pid}_{nanos}.json"));
+    let result_path = elev_dir.join(format!("res_{pid}_{nanos}.json"));
 
     let plan = ElevatedPlan {
         operation: op,
@@ -687,6 +740,7 @@ mod tests {
 
         let req = InstallRequest {
             game_id: "g1".into(),
+            game_name: "Online Game".into(),
             game_root,
             exe_path: exe,
             proxy_name: "version.dll".into(),
@@ -724,6 +778,7 @@ mod tests {
 
         let req = InstallRequest {
             game_id: "g2".into(),
+            game_name: "Safe Game".into(),
             game_root: game_root.clone(),
             exe_path: exe.clone(),
             proxy_name: "version.dll".into(),
@@ -764,6 +819,7 @@ mod tests {
 
         let req = InstallRequest {
             game_id: "g3".into(),
+            game_name: "Upgrade Game".into(),
             game_root: exe_dir.clone(),
             exe_path: exe,
             proxy_name: "version.dll".into(),
@@ -802,6 +858,7 @@ mod tests {
 
         let req = InstallRequest {
             game_id: "g4".into(),
+            game_name: "Rollback Game".into(),
             game_root: exe_dir.clone(),
             exe_path: exe,
             proxy_name: "version.dll".into(),
@@ -841,6 +898,7 @@ mod tests {
 
         let req = InstallRequest {
             game_id: "sh2".into(),
+            game_name: "Silent Hill 2".into(),
             game_root: root,
             exe_path: exe,
             proxy_name: "version.dll".into(),

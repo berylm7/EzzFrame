@@ -85,6 +85,11 @@ pub fn fetch_latest_optiscaler_release() -> Result<OptiScalerReleaseAsset, AppEr
 }
 
 pub fn download_optiscaler_archive(url: &str, dest_path: &Path) -> Result<(), AppError> {
+    if !url.trim().starts_with("https://") {
+        return Err(AppError::Validation(
+            "OptiScaler download URL must use https://".into(),
+        ));
+    }
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -328,6 +333,8 @@ pub fn render_optiscaler_ini(template: &str, cfg: &OptiScalerConfig) -> String {
 
     let mut current_section = String::new();
     let mut out_lines: Vec<String> = Vec::new();
+    let mut seen_keys: std::collections::HashSet<(&'static str, &'static str)> =
+        std::collections::HashSet::new();
 
     for raw_line in template.lines() {
         let trimmed = raw_line.trim();
@@ -342,24 +349,49 @@ pub fn render_optiscaler_ini(template: &str, cfg: &OptiScalerConfig) -> String {
         }
         if let Some((k, _)) = raw_line.split_once('=') {
             let key = k.trim();
-            let replacement: Option<String> = match (current_section.as_str(), key) {
-                ("upscalers", "Dx12Upscaler") => Some(format!("Dx12Upscaler={dx12_up}")),
-                ("upscalers", "Dx11Upscaler") => Some(format!("Dx11Upscaler={dx11_up}")),
-                ("upscalers", "VulkanUpscaler") => Some(format!("VulkanUpscaler={vk_up}")),
-                ("framegen", "Enabled") => Some(format!("Enabled={fg_enabled}")),
-                ("framegen", "FGInput") => Some(format!("FGInput={fg_input}")),
-                ("framegen", "FGOutput") => Some(format!("FGOutput={fg_output}")),
-                ("fsr", "Fsr4Update") => Some(format!("Fsr4Update={fsr4_update}")),
-                ("fsr", "Fsr4ForceEnableInt8") => {
-                    Some(format!("Fsr4ForceEnableInt8={int8_val}"))
-                }
-                ("fsr", "Fsr4EnableWatermark") => {
-                    Some(format!("Fsr4EnableWatermark={watermark}"))
-                }
-                ("spoofing", "Dxgi") => Some(format!("Dxgi={dxgi_spoof}")),
-                _ => None,
-            };
-            if let Some(rep) = replacement {
+            let key_low = key.to_ascii_lowercase();
+            let replacement: Option<(&'static str, &'static str, String)> =
+                match (current_section.as_str(), key_low.as_str()) {
+                    ("upscalers", "dx12upscaler") => {
+                        Some(("upscalers", "Dx12Upscaler", format!("Dx12Upscaler={dx12_up}")))
+                    }
+                    ("upscalers", "dx11upscaler") => {
+                        Some(("upscalers", "Dx11Upscaler", format!("Dx11Upscaler={dx11_up}")))
+                    }
+                    ("upscalers", "vulkanupscaler") => Some((
+                        "upscalers",
+                        "VulkanUpscaler",
+                        format!("VulkanUpscaler={vk_up}"),
+                    )),
+                    ("framegen", "enabled") => {
+                        Some(("framegen", "Enabled", format!("Enabled={fg_enabled}")))
+                    }
+                    ("framegen", "fginput") => {
+                        Some(("framegen", "FGInput", format!("FGInput={fg_input}")))
+                    }
+                    ("framegen", "fgoutput") => {
+                        Some(("framegen", "FGOutput", format!("FGOutput={fg_output}")))
+                    }
+                    ("fsr", "fsr4update") => {
+                        Some(("fsr", "Fsr4Update", format!("Fsr4Update={fsr4_update}")))
+                    }
+                    ("fsr", "fsr4forceenableint8") => Some((
+                        "fsr",
+                        "Fsr4ForceEnableInt8",
+                        format!("Fsr4ForceEnableInt8={int8_val}"),
+                    )),
+                    ("fsr", "fsr4enablewatermark") => Some((
+                        "fsr",
+                        "Fsr4EnableWatermark",
+                        format!("Fsr4EnableWatermark={watermark}"),
+                    )),
+                    ("spoofing", "dxgi") => {
+                        Some(("spoofing", "Dxgi", format!("Dxgi={dxgi_spoof}")))
+                    }
+                    _ => None,
+                };
+            if let Some((sec_id, key_id, rep)) = replacement {
+                seen_keys.insert((sec_id, key_id));
                 out_lines.push(rep);
                 continue;
             }
@@ -371,6 +403,38 @@ pub fn render_optiscaler_ini(template: &str, cfg: &OptiScalerConfig) -> String {
         return format!(
             "[Upscalers]\r\nDx12Upscaler={dx12_up}\r\nDx11Upscaler={dx11_up}\r\nVulkanUpscaler={vk_up}\r\n\r\n[FrameGen]\r\nEnabled={fg_enabled}\r\nFGInput={fg_input}\r\nFGOutput={fg_output}\r\n\r\n[FSR]\r\nFsr4Update={fsr4_update}\r\nFsr4ForceEnableInt8={int8_val}\r\nFsr4EnableWatermark={watermark}\r\n\r\n[Spoofing]\r\nDxgi={dxgi_spoof}\r\n"
         );
+    }
+
+    // Append any required keys that were absent or commented out in the upstream template
+    let required: [(&str, &str, &str, String); 10] = [
+        ("upscalers", "Upscalers", "Dx12Upscaler", format!("Dx12Upscaler={dx12_up}")),
+        ("upscalers", "Upscalers", "Dx11Upscaler", format!("Dx11Upscaler={dx11_up}")),
+        ("upscalers", "Upscalers", "VulkanUpscaler", format!("VulkanUpscaler={vk_up}")),
+        ("framegen", "FrameGen", "Enabled", format!("Enabled={fg_enabled}")),
+        ("framegen", "FrameGen", "FGInput", format!("FGInput={fg_input}")),
+        ("framegen", "FrameGen", "FGOutput", format!("FGOutput={fg_output}")),
+        ("fsr", "FSR", "Fsr4Update", format!("Fsr4Update={fsr4_update}")),
+        ("fsr", "FSR", "Fsr4ForceEnableInt8", format!("Fsr4ForceEnableInt8={int8_val}")),
+        ("fsr", "FSR", "Fsr4EnableWatermark", format!("Fsr4EnableWatermark={watermark}")),
+        ("spoofing", "Spoofing", "Dxgi", format!("Dxgi={dxgi_spoof}")),
+    ];
+    for (sec_low, sec_title, key_id, line) in required {
+        if seen_keys.contains(&(sec_low, key_id)) {
+            continue;
+        }
+        // Insert right after matching [Section] header if present, else append at end
+        if let Some(pos) = out_lines.iter().position(|l| {
+            let t = l.trim();
+            t.starts_with('[')
+                && t.ends_with(']')
+                && t[1..t.len() - 1].eq_ignore_ascii_case(sec_low)
+        }) {
+            out_lines.insert(pos + 1, line);
+        } else {
+            out_lines.push(String::new());
+            out_lines.push(format!("[{sec_title}]"));
+            out_lines.push(line);
+        }
     }
 
     out_lines.join("\r\n") + "\r\n"
@@ -480,10 +544,17 @@ pub fn install_optiscaler(
     installed_files.push(proxy.to_string());
 
     // 2. Write configured OptiScaler.ini
+    let map_perm = |e: std::io::Error| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            AppError::AccessDenied(exe_dir.to_string_lossy().to_string())
+        } else {
+            AppError::Io(e)
+        }
+    };
     let template_ini = std::fs::read_to_string(pkg_root.join("OptiScaler.ini")).unwrap_or_default();
     let rendered_ini = render_optiscaler_ini(&template_ini, cfg);
     backup_if_exists("OptiScaler.ini")?;
-    std::fs::write(exe_dir.join("OptiScaler.ini"), rendered_ini)?;
+    std::fs::write(exe_dir.join("OptiScaler.ini"), rendered_ini).map_err(&map_perm)?;
     installed_files.push("OptiScaler.ini".to_string());
 
     // 3. Copy bundled runtime companions (Fakenvapi, Nukem dlssg_to_fsr3, etc.)
@@ -495,13 +566,13 @@ pub fn install_optiscaler(
         let src = pkg_root.join(companion);
         if src.is_file() {
             backup_if_exists(companion)?;
-            std::fs::copy(&src, exe_dir.join(companion))?;
+            std::fs::copy(&src, exe_dir.join(companion)).map_err(&map_perm)?;
             installed_files.push(companion.to_string());
         }
     }
 
-    // 4. Copy bundled FFX 2.4 / FSR 4.1.2 / XeSS 3.0.2 directories
-    for dir_name in ["D3D12_Optiscaler", "DlssOverrides", "Licenses"] {
+    // 4. Copy bundled FFX 2.4 / FSR 4.1.2 / XeSS 3.0.2 directories (never touch game's own Licenses/)
+    for dir_name in ["D3D12_Optiscaler", "DlssOverrides"] {
         let src = pkg_root.join(dir_name);
         if src.is_dir() {
             copy_dir_recursive(&src, &exe_dir.join(dir_name))?;
@@ -530,14 +601,18 @@ pub fn uninstall_optiscaler(
     }
     let exe_dir = Path::new(&manifest.exe_dir);
 
+    let map_perm = |e: std::io::Error| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            AppError::AccessDenied(exe_dir.to_string_lossy().to_string())
+        } else {
+            AppError::Io(e)
+        }
+    };
+
     for f in &manifest.installed_files {
         let p = exe_dir.join(f);
         if p.exists() {
-            if let Err(e) = std::fs::remove_file(&p) {
-                if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    return Err(AppError::AccessDenied(p.to_string_lossy().to_string()));
-                }
-            }
+            std::fs::remove_file(&p).map_err(&map_perm)?;
         }
     }
     for log_name in ["OptiScaler.log", "fakenvapi.log", "dlssg_to_fsr3.log"] {
@@ -549,7 +624,7 @@ pub fn uninstall_optiscaler(
     for d in &manifest.installed_dirs {
         let p = exe_dir.join(d);
         if p.is_dir() {
-            let _ = std::fs::remove_dir_all(&p);
+            std::fs::remove_dir_all(&p).map_err(&map_perm)?;
         }
     }
     for bak in &manifest.backups {
@@ -560,7 +635,8 @@ pub fn uninstall_optiscaler(
             .map(PathBuf::from)
             .unwrap_or_else(|| exe_dir.join(&bak.filename));
         if src.is_file() {
-            let _ = std::fs::copy(src, &dst);
+            // Only delete backup AFTER restore copy succeeds!
+            std::fs::copy(src, &dst).map_err(&map_perm)?;
             let _ = std::fs::remove_file(src);
         }
     }

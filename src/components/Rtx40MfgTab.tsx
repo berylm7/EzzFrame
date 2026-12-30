@@ -222,6 +222,7 @@ export function Rtx40MfgTab({
         <section className="rounded-xl bg-[#1a1a1c] border border-white/[0.08]">
           <button
             type="button"
+            aria-expanded={showCompat}
             onClick={() => setShowCompat((v) => !v)}
             className="w-full px-5 py-4 flex items-center justify-between gap-4 text-[14px] font-medium text-[#a1a1a6] hover:text-[#ededed] transition-colors cursor-pointer"
           >
@@ -297,7 +298,7 @@ export function Rtx40MfgTab({
           {!isInstalled || proxyChanged ? (
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={busy !== null || !status}
               onClick={onInstall}
               className="w-full h-11 rounded-xl bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] font-semibold text-[15px] transition-colors cursor-pointer"
             >
@@ -324,7 +325,7 @@ export function Rtx40MfgTab({
               type="button"
               disabled={busy !== null}
               onClick={onUninstall}
-              className="w-full h-10 rounded-xl bg-transparent hover:bg-[#e5484d]/12 border border-[#e5484d]/35 text-[14px] font-medium text-[#f29ca0] transition-colors cursor-pointer"
+              className="w-full h-10 rounded-xl bg-transparent hover:bg-[#e5484d]/12 disabled:opacity-45 border border-[#e5484d]/35 text-[14px] font-medium text-[#f29ca0] transition-colors cursor-pointer"
             >
               {busy === "mfgUninstall" ? t.uninstalling : t.uninstallAction}
             </button>

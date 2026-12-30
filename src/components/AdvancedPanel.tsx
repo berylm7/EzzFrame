@@ -79,6 +79,7 @@ export function AdvancedPanel({
     <section className="rounded-xl bg-[#1a1a1c] border border-white/[0.08]">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="w-full px-5 py-3.5 flex items-center justify-between text-[14px] font-medium text-[#a1a1a6] hover:text-[#ededed] transition-colors cursor-pointer"
       >
@@ -126,8 +127,9 @@ export function AdvancedPanel({
             {game.source === "manual" && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={onRemoveManualGame}
-                className="h-9 px-3.5 rounded-lg hover:bg-[#e5484d]/15 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] flex items-center gap-2 cursor-pointer"
+                className="h-9 px-3.5 rounded-lg hover:bg-[#e5484d]/15 disabled:opacity-45 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] flex items-center gap-2 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" strokeWidth={1.6} />
                 <span>{t.removeGame}</span>
@@ -376,8 +378,9 @@ export function AdvancedPanel({
               </label>
               <select
                 value={config.spoofArchValue}
+                disabled={busy || config.spoofArchToGame === "0"}
                 onChange={(e) => update({ spoofArchValue: e.target.value })}
-                className="w-full h-9 px-3 rounded-lg bg-[#141415] border border-white/[0.08] text-[13px] text-[#ededed]"
+                className="w-full h-9 px-3 rounded-lg bg-[#141415] border border-white/[0.08] text-[13px] text-[#ededed] disabled:opacity-45"
               >
                 <option value="Auto">{t.spoofArchValueAuto}</option>
                 <option value="Ada">{t.spoofArchValueAda}</option>

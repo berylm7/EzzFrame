@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft, Play, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { AdvancedPanel } from "./components/AdvancedPanel";
 import { ArabicPatchesView } from "./components/ArabicPatchesView";
@@ -79,6 +79,7 @@ const DEFAULT_OPTI_CONFIG: OptiScalerConfig = {
 
 export default function App() {
   const [boot, setBoot] = useState<BootstrapState | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>("ar");
   const [games, setGames] = useState<GameEntry[]>([]);
   const [artworks, setArtworks] = useState<Record<string, GameArtwork>>({});
@@ -126,9 +127,10 @@ export default function App() {
   const [gameDlls, setGameDlls] = useState<Record<string, GameSwappableDll[]>>(
     {}
   );
-  const [swappingKind, setSwappingKind] = useState<SwappableDllKind | null>(
-    null
-  );
+  const [busyDllOp, setBusyDllOp] = useState<{
+    kind: SwappableDllKind;
+    op: "swap" | "restore";
+  } | null>(null);
   const [dlssPresets, setDlssPresets] = useState<
     Record<string, DlssPresetStatus>
   >({});
@@ -154,12 +156,32 @@ export default function App() {
     text: string;
   } | null>(null);
 
+  const activeGameIdRef = useRef<string | null>(null);
+  const busyActionRef = useRef<string | null>(null);
+  const langRef = useRef<Lang>(lang);
+  const toastTimerRef = useRef<number | null>(null);
+  const engineSyncedRef = useRef(false);
+
+  useEffect(() => {
+    activeGameIdRef.current = activeGameId;
+  }, [activeGameId]);
+  useEffect(() => {
+    busyActionRef.current = busyAction;
+  }, [busyAction]);
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
   const t = dict[lang];
 
   const pushToast = useCallback((kind: "ok" | "err", text: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast({ kind, text });
-    window.setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((prev) => (prev?.text === text ? null : prev));
+      toastTimerRef.current = null;
     }, 4500);
   }, []);
 
@@ -202,7 +224,7 @@ export default function App() {
       try {
         const res = await api.analyzeGame(gameId);
         setAnalyses((prev) => ({ ...prev, [gameId]: res }));
-        if (syncControls) {
+        if (syncControls && activeGameIdRef.current === gameId) {
           setSelectedProxy(
             res.installedProxy || res.recommendation.proxyName || "version.dll"
           );
@@ -223,41 +245,55 @@ export default function App() {
     [pushToast]
   );
 
+  const probeStatusesForGames = useCallback((list: GameEntry[]) => {
+    for (const g of list) {
+      if (!g.anticheat?.detected) {
+        api
+          .analyzeGame(g.id)
+          .then((res) => setAnalyses((prev) => ({ ...prev, [g.id]: res })))
+          .catch(() => {});
+        api
+          .getOptiScalerStatus(g.id)
+          .then((st) => setOptiStatuses((prev) => ({ ...prev, [g.id]: st })))
+          .catch(() => {});
+        api
+          .getMfgUnlockerStatus(g.id)
+          .then((st) => setMfgStatuses((prev) => ({ ...prev, [g.id]: st })))
+          .catch(() => {});
+      }
+    }
+  }, []);
+
   const loadBootstrap = useCallback(async () => {
     try {
+      setBootError(null);
       const data = await api.getBootstrapState();
       setBoot(data);
       setLang(data.language === "en" ? "en" : "ar");
       setGames(data.games);
       void loadArtworksForGames(data.games);
-      // Lightweight background analysis for safe games to show "Enabled" pills on library cards
-      for (const g of data.games) {
-        if (!g.anticheat?.detected) {
-          api
-            .analyzeGame(g.id)
-            .then((res) => setAnalyses((prev) => ({ ...prev, [g.id]: res })))
-            .catch(() => {});
-          api
-            .getOptiScalerStatus(g.id)
-            .then((st) => setOptiStatuses((prev) => ({ ...prev, [g.id]: st })))
-            .catch(() => {});
-          api
-            .getMfgUnlockerStatus(g.id)
-            .then((st) => setMfgStatuses((prev) => ({ ...prev, [g.id]: st })))
-            .catch(() => {});
-        }
-      }
+      probeStatusesForGames(data.games);
     } catch (e) {
+      setBootError(String(e));
       pushToast("err", String(e));
     }
-  }, [loadArtworksForGames, pushToast]);
+  }, [loadArtworksForGames, probeStatusesForGames, pushToast]);
 
   useEffect(() => {
     void loadBootstrap();
   }, [loadBootstrap]);
 
-  // Silent background auto-update for the Frame Gen engine (GitHub releases)
+  // Silent background auto-update for dlssg_for_sm86 (only on RTX 20/30/50 where it's used)
   useEffect(() => {
+    if (!boot || engineSyncedRef.current) return;
+    if (
+      boot.system.gpuFamily !== "nvidiaRtx" ||
+      boot.system.gpuTier === "rtx40Ada"
+    ) {
+      engineSyncedRef.current = true;
+      return;
+    }
+    engineSyncedRef.current = true;
     let cancelled = false;
     setSyncingEngine(true);
     api
@@ -267,7 +303,10 @@ export default function App() {
         if (res.status === "updated") {
           void loadBootstrap();
           if (res.version) {
-            pushToast("ok", `${t.toastEngineAutoUpdated} v${res.version}`);
+            pushToast(
+              "ok",
+              `${dict[langRef.current].toastEngineAutoUpdated} v${res.version}`
+            );
           }
         }
       })
@@ -278,9 +317,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-    // Run once on startup
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [boot, loadBootstrap, pushToast]);
 
   // Silent startup check for newer FrameShift releases on GitHub
   useEffect(() => {
@@ -313,24 +350,25 @@ export default function App() {
     [pushToast]
   );
 
-  const handleOpenGame = useCallback(
-    async (gameId: string) => {
-      setActiveGameId(gameId);
-      const isRtxGpu = boot?.system?.gpuFamily === "nvidiaRtx";
-      setActiveTab(isRtxGpu ? "frameGen" : "optiscaler");
-      await refreshAnalysis(gameId, true);
+  const refreshAllGameStatuses = useCallback(
+    async (gameId: string, syncControls = true) => {
+      await refreshAnalysis(gameId, syncControls);
       api
         .getOptiScalerStatus(gameId)
         .then((st) => {
           setOptiStatuses((prev) => ({ ...prev, [gameId]: st }));
-          setOptiConfig(st.config);
+          if (activeGameIdRef.current === gameId) {
+            setOptiConfig(st.config);
+          }
         })
         .catch(() => {});
       api
         .getMfgUnlockerStatus(gameId)
         .then((st) => {
           setMfgStatuses((prev) => ({ ...prev, [gameId]: st }));
-          setMfgProxy(st.activeProxy || st.recommendedProxy || "version.dll");
+          if (activeGameIdRef.current === gameId) {
+            setMfgProxy(st.activeProxy || st.recommendedProxy || "version.dll");
+          }
         })
         .catch(() => {});
       api
@@ -348,7 +386,39 @@ export default function App() {
         )
         .catch(() => {});
     },
-    [boot?.system?.gpuFamily, refreshAnalysis]
+    [refreshAnalysis]
+  );
+
+  const handleOpenGame = useCallback(
+    async (gameId: string) => {
+      activeGameIdRef.current = gameId;
+      setLogDiag(null);
+      setActiveGameId(gameId);
+      const isRtxGpu = boot?.system?.gpuFamily === "nvidiaRtx";
+      setActiveTab(isRtxGpu ? "frameGen" : "optiscaler");
+
+      // Seed cached state immediately so previous game's controls never bleed through
+      const cachedOpti = optiStatuses[gameId];
+      if (cachedOpti) setOptiConfig(cachedOpti.config);
+      const cachedMfg = mfgStatuses[gameId];
+      setMfgProxy(
+        cachedMfg?.activeProxy || cachedMfg?.recommendedProxy || "version.dll"
+      );
+
+      await refreshAnalysis(gameId, true);
+      if (activeGameIdRef.current !== gameId) return;
+      const targetGame = games.find((g) => g.id === gameId);
+      if (targetGame?.anticheat?.detected) return;
+      await refreshAllGameStatuses(gameId, false);
+    },
+    [
+      boot?.system?.gpuFamily,
+      games,
+      mfgStatuses,
+      optiStatuses,
+      refreshAllGameStatuses,
+      refreshAnalysis,
+    ]
   );
 
   useEffect(() => {
@@ -409,6 +479,8 @@ export default function App() {
             ? prev.map((g) => (g.id === entry.id ? entry : g))
             : [entry, ...prev];
         });
+        void loadArtworksForGames([entry]);
+        setActiveSection("library");
         await handleOpenGame(entry.id);
         if (entry.anticheat?.detected) {
           pushToast("err", t.toastGameAddedBlocked);
@@ -425,15 +497,18 @@ export default function App() {
   );
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     getCurrentWebview()
       .onDragDropEvent((event) => {
+        if (disposed) return;
         if (event.payload.type === "over") {
           setDragging(true);
         } else if (event.payload.type === "leave") {
           setDragging(false);
         } else if (event.payload.type === "drop") {
           setDragging(false);
+          if (busyActionRef.current !== null) return;
           const first = event.payload.paths?.[0];
           if (!first) return;
           if (first.toLowerCase().endsWith(".zip")) {
@@ -444,10 +519,15 @@ export default function App() {
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       })
       .catch(() => {});
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [handleImportSpecificZip, handleAddManualPath]);
@@ -466,6 +546,7 @@ export default function App() {
       const scanned = await api.scanGames();
       setGames(scanned);
       void loadArtworksForGames(scanned);
+      probeStatusesForGames(scanned);
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -474,13 +555,23 @@ export default function App() {
   };
 
   const handlePickFolder = async () => {
-    const path = await api.pickFolder(t.addFolder);
-    if (path) await handleAddManualPath(path);
+    try {
+      const path = await api.pickFolder(t.addFolder);
+      if (path) await handleAddManualPath(path);
+    } catch (e) {
+      pushToast("err", String(e));
+    }
   };
 
   const handleAddCustomScanDir = async () => {
     if (!boot) return;
-    const dir = await api.pickFolder(t.addScanFolder);
+    let dir: string | null = null;
+    try {
+      dir = await api.pickFolder(t.addScanFolder);
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
     if (!dir) return;
     const next = Array.from(new Set([...boot.customScanDirs, dir]));
     setScanning(true);
@@ -489,6 +580,7 @@ export default function App() {
       setBoot({ ...boot, customScanDirs: next });
       setGames(updated);
       void loadArtworksForGames(updated);
+      probeStatusesForGames(updated);
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -558,6 +650,13 @@ export default function App() {
         });
         setAnalyses((prev) => ({ ...prev, [selectedGame.id]: updated }));
         api
+          .getOptiScalerStatus(selectedGame.id)
+          .then((st) => {
+            setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: st }));
+            setOptiConfig(st.config);
+          })
+          .catch(() => {});
+        api
           .getMfgUnlockerStatus(selectedGame.id)
           .then((st) =>
             setMfgStatuses((prev) => ({ ...prev, [selectedGame.id]: st }))
@@ -585,6 +684,7 @@ export default function App() {
           selectedProxy,
           allowBackupForeign
         );
+        setAnalyses((prev) => ({ ...prev, [selectedGame.id]: latest }));
       }
       latest = await api.applyGameIni(selectedGame.id, config);
       setAnalyses((prev) => ({ ...prev, [selectedGame.id]: latest }));
@@ -604,12 +704,11 @@ export default function App() {
         !c.excludedForVulkan &&
         c.role.kind !== "foreignConflict"
     );
-    if (usable.length === 0) return;
-    const curIdx = usable.findIndex(
-      (c) => c.name === (selectedAnalysis.installedProxy || selectedProxy)
-    );
+    if (usable.length <= 1) return;
+    const currentProxy = selectedAnalysis.installedProxy || selectedProxy;
+    const curIdx = usable.findIndex((c) => c.name === currentProxy);
     const next = usable[(curIdx + 1) % usable.length];
-    if (!next) return;
+    if (!next || next.name === currentProxy) return;
 
     setBusyAction("switch");
     try {
@@ -668,15 +767,20 @@ export default function App() {
   };
 
   const handleEnableLevel2 = async () => {
-    if (!selectedGame) return;
+    if (!selectedGame || busyAction !== null) return;
+    setBusyAction("save");
     const next = { ...config, loggingLevel: 2 };
     setConfig(next);
     try {
       const updated = await api.applyGameIni(selectedGame.id, next);
       setAnalyses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      const diag = await api.inspectGameLog(selectedGame.id);
+      setLogDiag(diag);
       pushToast("ok", t.toastConfigSaved);
     } catch (e) {
       pushToast("err", String(e));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -685,7 +789,7 @@ export default function App() {
     try {
       const updated = await api.setGameExe(selectedGame.id, exePath);
       setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
-      await refreshAnalysis(updated.id, true);
+      await refreshAllGameStatuses(updated.id, true);
     } catch (e) {
       pushToast("err", String(e));
     }
@@ -693,10 +797,27 @@ export default function App() {
 
   const handleRemoveManualGame = async () => {
     if (!selectedGame) return;
+    const removedId = selectedGame.id;
     try {
-      await api.removeGame(selectedGame.id);
-      setGames((prev) => prev.filter((g) => g.id !== selectedGame.id));
+      await api.removeGame(removedId);
+      setGames((prev) => prev.filter((g) => g.id !== removedId));
+      setAnalyses((prev) => {
+        const next = { ...prev };
+        delete next[removedId];
+        return next;
+      });
+      setOptiStatuses((prev) => {
+        const next = { ...prev };
+        delete next[removedId];
+        return next;
+      });
+      setMfgStatuses((prev) => {
+        const next = { ...prev };
+        delete next[removedId];
+        return next;
+      });
       setActiveGameId(null);
+      setLogDiag(null);
     } catch (e) {
       pushToast("err", String(e));
     }
@@ -707,7 +828,7 @@ export default function App() {
     record: ManifestDllRecord
   ) => {
     if (!selectedGame) return;
-    setSwappingKind(record.kind);
+    setBusyDllOp({ kind: record.kind, op: "swap" });
     try {
       const updated = await api.swapGameDlss({
         gameId: selectedGame.id,
@@ -720,7 +841,7 @@ export default function App() {
     } catch (e) {
       pushToast("err", String(e));
     } finally {
-      setSwappingKind(null);
+      setBusyDllOp(null);
     }
   };
 
@@ -729,7 +850,7 @@ export default function App() {
     targetPath: string
   ) => {
     if (!selectedGame) return;
-    setSwappingKind(kind);
+    setBusyDllOp({ kind, op: "restore" });
     try {
       const updated = await api.restoreGameDlss({
         gameId: selectedGame.id,
@@ -742,7 +863,7 @@ export default function App() {
     } catch (e) {
       pushToast("err", String(e));
     } finally {
-      setSwappingKind(null);
+      setBusyDllOp(null);
     }
   };
 
@@ -786,9 +907,10 @@ export default function App() {
       await refreshAnalysis(selectedGame.id, false);
       api
         .getOptiScalerStatus(selectedGame.id)
-        .then((st) =>
-          setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: st }))
-        )
+        .then((st) => {
+          setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: st }));
+          setOptiConfig(st.config);
+        })
         .catch(() => {});
       pushToast("ok", t.toastMfgUnlockerInstalled);
     } catch (e) {
@@ -822,8 +944,20 @@ export default function App() {
     }
   };
 
+  const handleOpenFolderSafe = (dirPath: string) => {
+    api.openFolder(dirPath).catch((e) => pushToast("err", String(e)));
+  };
+
   const handleInstallAppUpdate = async () => {
-    if (!appUpdate?.downloadUrl) return;
+    if (!appUpdate) return;
+    if (!appUpdate.downloadUrl) {
+      if (appUpdate.releaseUrl) {
+        api
+          .openExternalUrl(appUpdate.releaseUrl)
+          .catch((e) => pushToast("err", String(e)));
+      }
+      return;
+    }
     setUpdatingApp(true);
     try {
       await api.installAppUpdate(appUpdate.downloadUrl);
@@ -837,9 +971,14 @@ export default function App() {
   const handleRestoreAllGames = async () => {
     setRestoringAll(true);
     try {
-      await api.restoreAllGames();
+      const summary = await api.restoreAllGames();
+      setGameDlls({});
       await loadBootstrap();
-      pushToast("ok", t.toastRestoredAll);
+      if (summary.skipped > 0) {
+        pushToast("err", `${t.toastRestoredAll} (${summary.skipped})`);
+      } else {
+        pushToast("ok", t.toastRestoredAll);
+      }
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -854,7 +993,13 @@ export default function App() {
       const updated = await api.installOptiScaler(selectedGame.id, optiConfig);
       setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
       setOptiConfig(updated.config);
-      await refreshAnalysis(selectedGame.id, false);
+      await refreshAnalysis(selectedGame.id, true);
+      api
+        .getMfgUnlockerStatus(selectedGame.id)
+        .then((st) =>
+          setMfgStatuses((prev) => ({ ...prev, [selectedGame.id]: st }))
+        )
+        .catch(() => {});
       pushToast("ok", t.toastOptiInstalled);
     } catch (e) {
       pushToast("err", String(e));
@@ -885,7 +1030,12 @@ export default function App() {
   ) => {
     let targetRoot = detectedGameRoot;
     if (!targetRoot) {
-      targetRoot = await api.pickFolder(t.arabicLocalSelectGame);
+      try {
+        targetRoot = await api.pickFolder(t.arabicLocalSelectGame);
+      } catch (e) {
+        pushToast("err", String(e));
+        return;
+      }
       if (!targetRoot) return;
     }
     setBusyArabicKey(entry.id);
@@ -936,12 +1086,31 @@ export default function App() {
   };
 
   const handleInstallLocalArabic = async () => {
-    const gameRoot = await api.pickFolder(t.arabicLocalSelectGame);
-    if (!gameRoot) return;
-    const patchPath = await api.pickArabicPatchFile(t.arabicLocalPickPatch);
-    if (!patchPath) return;
+    let gameRoot: string | null = null;
+    let patchPath: string | null = null;
+    try {
+      gameRoot = await api.pickFolder(t.arabicLocalSelectGame);
+      if (!gameRoot) return;
+      patchPath = await api.pickArabicPatchFile(t.arabicLocalPickPatch);
+      if (!patchPath) return;
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
     const gameName = gameRoot.split(/[\\/]/).filter(Boolean).pop() ?? "Game";
-    const gameId = gameName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slug = gameName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    // Deterministic FNV-1a hash of normalized path prevents collisions on Arabic/non-ASCII folder names
+    const normPath = gameRoot.replace(/\\/g, "/").toLowerCase();
+    let h = 2166136261;
+    for (let i = 0; i < normPath.length; i++) {
+      h ^= normPath.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
+    const gameId = slug ? `${slug}-${hashSuffix}` : `game-${hashSuffix}`;
     setBusyArabicKey(`local-${gameId}`);
     try {
       await api.installLocalArabicPatch({
@@ -962,8 +1131,21 @@ export default function App() {
 
   if (!boot) {
     return (
-      <div className="h-full flex items-center justify-center bg-[#141415] text-[15px] text-[#a1a1a6]">
-        ...
+      <div className="h-full flex flex-col items-center justify-center gap-4 bg-[#141415] px-6 text-center">
+        {bootError ? (
+          <>
+            <p className="text-[14px] text-[#f29ca0] max-w-md">{bootError}</p>
+            <button
+              type="button"
+              onClick={() => void loadBootstrap()}
+              className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium cursor-pointer"
+            >
+              {t.scanGames}
+            </button>
+          </>
+        ) : (
+          <span className="text-[15px] text-[#a1a1a6]">...</span>
+        )}
       </div>
     );
   }
@@ -1015,8 +1197,9 @@ export default function App() {
         </div>
       )}
 
-      {/* One-click Windows HAGS fix bar (shown ONLY when HAGS is off) */}
-      {boot.system.hags === "disabled" && (
+      {/* One-click Windows HAGS fix bar (shown ONLY on NVIDIA RTX when HAGS is off) */}
+      {boot.system.gpuFamily === "nvidiaRtx" &&
+        boot.system.hags === "disabled" && (
         <div className="px-6 py-2 bg-[#e0a346]/10 border-b border-[#e0a346]/25 flex items-center justify-between gap-4 flex-wrap">
           <span className="text-[13px] text-[#f3ca82]">{t.hagsFixBanner}</span>
           <button
@@ -1070,11 +1253,12 @@ export default function App() {
           mfgStatuses={mfgStatuses}
           scanning={scanning}
           restoringAll={restoringAll}
-          hasAnyModified={
-            Object.values(analyses).some((a) => a.installed) ||
-            Object.values(optiStatuses).some((s) => s.installed) ||
-            Object.values(mfgStatuses).some((s) => s.installed)
-          }
+          hasAnyModified={games.some(
+            (g) =>
+              analyses[g.id]?.installed ||
+              optiStatuses[g.id]?.installed ||
+              mfgStatuses[g.id]?.installed
+          )}
           customScanDirs={boot.customScanDirs}
           onOpenGame={(id) => void handleOpenGame(id)}
           onScanGames={handleScanGames}
@@ -1145,20 +1329,35 @@ export default function App() {
                   </div>
                 </div>
 
-                {!isBlocked &&
-                  (selectedAnalysis?.installed ||
-                    (activeGameId && mfgStatuses[activeGameId]?.installed) ||
-                    (activeGameId && optiStatuses[activeGameId]?.installed)) &&
-                  selectedAnalysis && (
+                <div className="flex items-center gap-2">
+                  {selectedGame.source === "manual" && (
                     <button
                       type="button"
-                      onClick={() => void handleLaunchGame()}
-                      className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleRemoveManualGame()}
+                      className="h-9 px-3 rounded-lg bg-[#141415]/80 hover:bg-[#e5484d]/20 disabled:opacity-45 border border-[#e5484d]/35 text-[13px] font-medium text-[#f29ca0] flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5" strokeWidth={2} />
-                      <span>{t.launchGame}</span>
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>{t.removeGame}</span>
                     </button>
                   )}
+
+                  {!isBlocked &&
+                    (selectedAnalysis?.installed ||
+                      (activeGameId && mfgStatuses[activeGameId]?.installed) ||
+                      (activeGameId && optiStatuses[activeGameId]?.installed)) &&
+                    selectedAnalysis && (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => void handleLaunchGame()}
+                        className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-45 text-[#141415] text-[14px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5" strokeWidth={2} />
+                        <span>{t.launchGame}</span>
+                      </button>
+                    )}
+                </div>
               </div>
             </div>
           </div>
@@ -1237,7 +1436,9 @@ export default function App() {
                     onChangeConfig={setOptiConfig}
                     onInstall={() => void handleInstallOptiScaler()}
                     onUninstall={() => void handleUninstallOptiScaler()}
-                    onOpenFolder={() => api.openFolder(selectedAnalysis.exeDir)}
+                    onOpenFolder={() =>
+                      handleOpenFolderSafe(selectedAnalysis.exeDir)
+                    }
                   />
                 ) : activeTab === "swapper" ? (
                   <DlssSwapperTab
@@ -1245,7 +1446,7 @@ export default function App() {
                     dlls={gameDlls[selectedGame.id] ?? []}
                     manifest={manifest}
                     loadingManifest={loadingManifest}
-                    swappingKind={swappingKind}
+                    busyDllOp={busyDllOp}
                     dlssPreset={dlssPresets[selectedGame.id] ?? null}
                     savingPreset={savingPreset}
                     onRefreshManifest={() => void loadManifest(true)}
@@ -1267,7 +1468,7 @@ export default function App() {
                     onUninstall={() => void handleUninstallMfgUnlocker()}
                     onLaunchGame={() => void handleLaunchGame()}
                     onOpenFolder={() =>
-                      api.openFolder(selectedAnalysis.exeDir)
+                      handleOpenFolderSafe(selectedAnalysis.exeDir)
                     }
                   />
                 ) : (
@@ -1331,7 +1532,8 @@ export default function App() {
                       )}
 
                       {/* RTX 5000 Native Driver Multi-Frame Gen Override */}
-                      {boot.system.gpuTier === "rtx50Blackwell" && (
+                      {boot.system.gpuTier === "rtx50Blackwell" &&
+                        dlssMfgOverrides[selectedGame.id]?.supported && (
                         <section className="p-5 rounded-xl bg-[#1a1a1c] border border-white/[0.08] space-y-4">
                           <div className="space-y-1">
                             <div className="text-[15px] font-medium text-[#ededed]">
@@ -1511,7 +1713,7 @@ export default function App() {
                         }}
                         onChangeExe={handleChangeExe}
                         onOpenFolder={() =>
-                          api.openFolder(selectedAnalysis.exeDir)
+                          handleOpenFolderSafe(selectedAnalysis.exeDir)
                         }
                         onInspectLog={handleInspectLog}
                         onRemoveManualGame={handleRemoveManualGame}
@@ -1638,6 +1840,7 @@ export default function App() {
         <LogDrawer
           t={t}
           diag={logDiag}
+          busy={busyAction !== null}
           onRefresh={handleInspectLog}
           onSwitchNextProxy={async () => {
             setLogDiag(null);

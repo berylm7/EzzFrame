@@ -148,6 +148,11 @@ pub fn fetch_sha256sums(url: &str) -> Result<HashMap<String, String>, AppError> 
 }
 
 pub fn download_mfg_unlocker_archive(url: &str, dest_path: &Path) -> Result<(), AppError> {
+    if !url.trim().starts_with("https://") {
+        return Err(AppError::Validation(
+            "MFG Unlocker download URL must use https://".into(),
+        ));
+    }
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -449,7 +454,13 @@ pub fn uninstall_mfg_unlocker(
             .map(PathBuf::from)
             .unwrap_or_else(|| exe_dir.join(&bak.filename));
         if src.is_file() {
-            std::fs::copy(src, &dst)?;
+            std::fs::copy(src, &dst).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    AppError::AccessDenied(exe_dir.to_string_lossy().to_string())
+                } else {
+                    AppError::Io(e)
+                }
+            })?;
             let _ = std::fs::remove_file(src);
         }
     }

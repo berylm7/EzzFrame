@@ -29,17 +29,35 @@ struct ParsedLine<'a> {
 
 fn parse_line(line: &str) -> Option<ParsedLine<'_>> {
     // Expected format:
-    // 2026-10-22 14:03:11.482  pid 12345  Cyberpunk2077.exe  E  {"event":...}
+    // 2026-10-22 14:03:11.482  pid 12345  Cyberpunk 2077.exe  E  {"event":...}
     let json_start = line.find('{')?;
     let prefix = line[..json_start].trim();
     let json_str = line[json_start..].trim();
     let json: serde_json::Value = serde_json::from_str(json_str).ok()?;
 
-    let tokens: Vec<&str> = prefix.split_whitespace().collect();
-    // Expect at least: date, time, "pid", <pid>, <exe>, <level>
-    let pid_idx = tokens.iter().position(|t| t.eq_ignore_ascii_case("pid"))?;
-    let pid: u32 = tokens.get(pid_idx + 1)?.parse().ok()?;
-    let exe = *tokens.get(pid_idx + 2)?;
+    // Locate "pid <digits>" case-insensitively and capture the full EXE name (including spaces)
+    let low_prefix = prefix.to_ascii_lowercase();
+    let pid_pos = low_prefix.find("pid ")?;
+    let after_pid_kw = prefix[pid_pos + 4..].trim_start();
+    let pid_end = after_pid_kw.find(char::is_whitespace)?;
+    let pid: u32 = after_pid_kw[..pid_end].parse().ok()?;
+
+    let rest = after_pid_kw[pid_end..].trim();
+    // Strip trailing single-letter log level token (I/W/E/D/T)
+    let exe = match rest.rfind(char::is_whitespace) {
+        Some(idx) => {
+            let tail = rest[idx..].trim();
+            if tail.len() == 1 && tail.chars().all(|c| c.is_ascii_alphabetic()) {
+                rest[..idx].trim()
+            } else {
+                rest
+            }
+        }
+        None => rest,
+    };
+    if exe.is_empty() {
+        return None;
+    }
 
     Some(ParsedLine {
         pid,

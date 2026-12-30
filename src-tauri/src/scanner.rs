@@ -14,7 +14,7 @@ use winreg::RegKey;
 pub fn normalize_path_key(path: &Path) -> String {
     let s = path.to_string_lossy().replace('/', "\\");
     let stripped = s.strip_prefix(r"\\?\").unwrap_or(&s);
-    stripped.trim_end_matches('\\').to_ascii_lowercase()
+    stripped.trim_end_matches('\\').to_lowercase()
 }
 
 fn normalize_windows_path(raw: &str) -> PathBuf {
@@ -338,7 +338,16 @@ pub fn load_game_artwork(
         };
     }
     if miss_file.is_file() {
-        return crate::models::GameArtwork::default();
+        let still_fresh = std::fs::metadata(&miss_file)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|age| age < std::time::Duration::from_secs(60 * 60 * 24))
+            .unwrap_or(false);
+        if still_fresh {
+            return crate::models::GameArtwork::default();
+        }
+        let _ = std::fs::remove_file(&miss_file);
     }
 
     // 3. Fetch official Steam CDN cover & hero banner for Epic / GOG / Xbox / Manual games
@@ -638,7 +647,7 @@ fn scan_steam_games() -> Vec<GameEntry> {
             let Some((appid, name, installdir)) = parse_steam_appmanifest_full(&raw) else {
                 continue;
             };
-            if !seen_appids.insert(appid.clone()) {
+            if seen_appids.contains(&appid) {
                 continue;
             }
             if name.to_ascii_lowercase().contains("steamworks common redistributables") {
@@ -650,6 +659,7 @@ fn scan_steam_games() -> Vec<GameEntry> {
             }
             let exes = resolve_render_exes(&game_root);
             if let Some(primary) = exes.first() {
+                seen_appids.insert(appid.clone());
                 let anticheat = detect_anticheat_for_game(&name, &game_root, primary);
                 games.push(GameEntry {
                     id: stable_game_id(&game_root),
@@ -757,9 +767,24 @@ fn scan_gog_games() -> Vec<GameEntry> {
     games
 }
 
+fn is_local_fixed_drive(letter: u8) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    const DRIVE_FIXED: u32 = 3;
+    let root = format!("{}:\\", letter as char);
+    let wide: Vec<u16> = std::ffi::OsStr::new(&root)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe { GetDriveTypeW(wide.as_ptr()) == DRIVE_FIXED }
+}
+
 fn scan_xbox_games() -> Vec<GameEntry> {
     let mut games = Vec::new();
     for letter in b'C'..=b'Z' {
+        if !is_local_fixed_drive(letter) {
+            continue;
+        }
         let root = PathBuf::from(format!("{}:\\XboxGames", letter as char));
         let Ok(rd) = std::fs::read_dir(&root) else {
             continue;

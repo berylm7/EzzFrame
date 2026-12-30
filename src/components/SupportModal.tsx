@@ -63,6 +63,7 @@ export function SupportModal({
       className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="support-modal-title"
       onClick={onClose}
     >
       <div
@@ -71,7 +72,10 @@ export function SupportModal({
       >
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
-          <h3 className="text-[16px] font-semibold text-[#ededed]">
+          <h3
+            id="support-modal-title"
+            className="text-[16px] font-semibold text-[#ededed]"
+          >
             {t.supportTitle}
           </h3>
           <button

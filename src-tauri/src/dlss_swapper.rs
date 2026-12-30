@@ -97,9 +97,68 @@ fn cache_zip_path(cache_dir: &Path, kind: SwappableDllKind, version: &str, md5: 
             }
         })
         .collect();
+    let clean_md5: String = md5
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .take(32)
+        .collect();
     cache_dir
         .join(kind.cache_key())
-        .join(format!("{clean_ver}_{md5}.zip"))
+        .join(format!("{clean_ver}_{clean_md5}.zip"))
+}
+
+pub fn validate_swappable_target_path(
+    game_root: &Path,
+    target_path: &Path,
+    kind: SwappableDllKind,
+) -> Result<PathBuf, AppError> {
+    let canon_root = std::fs::canonicalize(game_root).map_err(|_| {
+        AppError::NotFound(format!("Game folder not found: {}", game_root.display()))
+    })?;
+    let canon_target = std::fs::canonicalize(target_path).map_err(|_| {
+        AppError::NotFound(format!("Target DLL not found: {}", target_path.display()))
+    })?;
+    if !canon_target.starts_with(&canon_root) {
+        return Err(AppError::Validation(
+            "Target DLL path must reside inside the selected game folder".into(),
+        ));
+    }
+    let leaf = canon_target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if !leaf.eq_ignore_ascii_case(kind.filename()) {
+        return Err(AppError::Validation(format!(
+            "Target filename {leaf} does not match expected {}",
+            kind.filename()
+        )));
+    }
+    Ok(canon_target)
+}
+
+pub fn resolve_authoritative_record(
+    data_dir: &Path,
+    requested: &ManifestDllRecord,
+) -> Result<ManifestDllRecord, AppError> {
+    let summary = fetch_or_load_manifest(data_dir, false)?;
+    let list = match requested.kind {
+        SwappableDllKind::Dlss => &summary.dlss,
+        SwappableDllKind::DlssG => &summary.dlss_g,
+        SwappableDllKind::DlssD => &summary.dlss_d,
+        SwappableDllKind::Xess => &summary.xess,
+        SwappableDllKind::Fsr31Dx12 => &summary.fsr_31_dx12,
+    };
+    list.iter()
+        .find(|r| {
+            r.version == requested.version
+                && r.md5_hash.eq_ignore_ascii_case(&requested.md5_hash)
+        })
+        .cloned()
+        .ok_or_else(|| {
+            AppError::Validation(
+                "Requested DLL version was not found in the verified DLSS Swapper catalog".into(),
+            )
+        })
 }
 
 fn backup_dll_path(backups_dir: &Path, game_id: &str, kind: SwappableDllKind) -> PathBuf {
@@ -199,21 +258,42 @@ pub fn fetch_or_load_manifest(
         }
     }
 
-    let resp = ureq::get(DLSS_SWAPPER_MANIFEST_URL)
+    match ureq::get(DLSS_SWAPPER_MANIFEST_URL)
         .timeout(Duration::from_secs(20))
         .call()
-        .map_err(|e| AppError::Validation(format!("Failed to download DLSS manifest: {e}")))?;
-    let raw = resp
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed to read DLSS manifest: {e}")))?;
-
-    std::fs::create_dir_all(data_dir)?;
-    std::fs::write(&manifest_path, &raw)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs().to_string())
-        .unwrap_or_default();
-    parse_manifest_json(&raw, &cache_dir, now)
+    {
+        Ok(resp) => {
+            let raw = resp.into_string().map_err(|e| {
+                AppError::Validation(format!("Failed to read DLSS manifest: {e}"))
+            })?;
+            std::fs::create_dir_all(data_dir)?;
+            std::fs::write(&manifest_path, &raw)?;
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs().to_string())
+                .unwrap_or_default();
+            parse_manifest_json(&raw, &cache_dir, now)
+        }
+        Err(net_err) => {
+            // Offline fallback: reuse stale cached manifest if available
+            if manifest_path.is_file() {
+                if let Ok(raw) = std::fs::read_to_string(&manifest_path) {
+                    let ts = std::fs::metadata(&manifest_path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs().to_string())
+                        .unwrap_or_default();
+                    if let Ok(summary) = parse_manifest_json(&raw, &cache_dir, ts) {
+                        return Ok(summary);
+                    }
+                }
+            }
+            Err(AppError::Validation(format!(
+                "Failed to download DLSS manifest: {net_err}"
+            )))
+        }
+    }
 }
 
 pub fn scan_game_swappable_dlls(
@@ -336,14 +416,20 @@ pub fn extract_verified_dll_from_zip(
         )));
     }
 
-    if !expected_md5.is_empty() {
-        let actual = md5_file(out_path)?;
-        if !actual.eq_ignore_ascii_case(expected_md5) {
-            let _ = std::fs::remove_file(out_path);
-            return Err(AppError::Validation(format!(
-                "DLL hash mismatch (expected {expected_md5}, got {actual})"
-            )));
-        }
+    if expected_md5.trim().len() != 32
+        || !expected_md5.trim().chars().all(|c| c.is_ascii_hexdigit())
+    {
+        let _ = std::fs::remove_file(out_path);
+        return Err(AppError::Validation(
+            "Missing or invalid expected MD5 checksum for DLL".into(),
+        ));
+    }
+    let actual = md5_file(out_path)?;
+    if !actual.eq_ignore_ascii_case(expected_md5.trim()) {
+        let _ = std::fs::remove_file(out_path);
+        return Err(AppError::Validation(format!(
+            "DLL hash mismatch (expected {expected_md5}, got {actual})"
+        )));
     }
     Ok(())
 }
@@ -352,6 +438,11 @@ pub fn ensure_cached_dll(
     record: &ManifestDllRecord,
     cache_dir: &Path,
 ) -> Result<PathBuf, AppError> {
+    if !record.download_url.trim().starts_with("https://") {
+        return Err(AppError::Validation(
+            "DLL download URL must use https://".into(),
+        ));
+    }
     let zip_path = cache_zip_path(cache_dir, record.kind, &record.version, &record.md5_hash);
     if !zip_path.is_file() {
         if let Some(parent) = zip_path.parent() {
