@@ -1,7 +1,7 @@
 use crate::models::{AppError, AppUpdateInfo, PackageCapabilities, PackageInfo};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -21,17 +21,168 @@ pub struct GithubReleaseInfo {
     pub download_url: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct RawGithubAsset {
     name: String,
     browser_download_url: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct RawGithubRelease {
     tag_name: String,
     #[serde(default)]
+    html_url: String,
+    #[serde(default)]
     assets: Vec<RawGithubAsset>,
+}
+
+fn percent_decode_filename(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex_str = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                out.push(val);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+pub fn extract_tag_from_release_url(url: &str) -> Option<String> {
+    let clean = url.split(['?', '#']).next().unwrap_or(url).trim_end_matches('/');
+    let idx = clean.find("/releases/tag/")?;
+    let tag = &clean[idx + "/releases/tag/".len()..];
+    if tag.is_empty() {
+        None
+    } else {
+        Some(percent_decode_filename(tag))
+    }
+}
+
+fn parse_github_expanded_assets_html(html: &str, repo: &str) -> Vec<RawGithubAsset> {
+    let mut assets = Vec::new();
+    let mut seen = HashSet::new();
+    let repo_prefix = format!("/{}/releases/download/", repo.to_ascii_lowercase());
+    let html_low = html.to_ascii_lowercase();
+    let mut cursor = 0;
+
+    while let Some(pos) = html_low[cursor..].find("href=\"") {
+        let start = cursor + pos + "href=\"".len();
+        let Some(end_rel) = html[start..].find('"') else {
+            break;
+        };
+        let href = &html[start..start + end_rel];
+        cursor = start + end_rel + 1;
+
+        let href_low = href.to_ascii_lowercase();
+        let path_part = if let Some(stripped) = href_low.strip_prefix("https://github.com") {
+            let offset = "https://github.com".len();
+            if stripped.starts_with(&repo_prefix) {
+                &href[offset..]
+            } else {
+                continue;
+            }
+        } else if href_low.starts_with(&repo_prefix) {
+            href
+        } else {
+            continue;
+        };
+
+        let clean_path = path_part.split(['?', '#']).next().unwrap_or(path_part);
+        let Some(raw_name) = clean_path.rsplit('/').next() else {
+            continue;
+        };
+        if raw_name.is_empty() {
+            continue;
+        }
+        let name = percent_decode_filename(raw_name);
+        let download_url = format!("https://github.com{clean_path}");
+        if seen.insert(download_url.to_ascii_lowercase()) {
+            assets.push(RawGithubAsset {
+                name,
+                browser_download_url: download_url,
+            });
+        }
+    }
+
+    assets
+}
+
+/// Fetches the latest GitHub release JSON for `owner/repo`.
+/// Uses `api.github.com` first, and automatically falls back to GitHub's public
+/// `/releases/latest` redirect + `/releases/expanded_assets/<tag>` page when
+/// unauthenticated API rate limits (HTTP 403) are hit.
+pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(15))
+        .build();
+
+    let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    if let Ok(resp) = agent
+        .get(&api_url)
+        .set("User-Agent", "EzzFrame/1.5")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+    {
+        if let Ok(body) = resp.into_string() {
+            if !body.trim().is_empty() {
+                return Ok(body);
+            }
+        }
+    }
+
+    // Fallback: public GitHub web redirect (not subject to 60/hr REST API rate limit)
+    let web_latest_url = format!("https://github.com/{repo}/releases/latest");
+    let latest_resp = agent
+        .get(&web_latest_url)
+        .set("User-Agent", "EzzFrame/1.5")
+        .call()
+        .map_err(|e| AppError::Validation(format!("GitHub release lookup failed for {repo}: {e}")))?;
+
+    let final_url = latest_resp.get_url().to_string();
+    let tag_raw = final_url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(&final_url)
+        .trim_end_matches('/')
+        .split("/releases/tag/")
+        .nth(1)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::Validation(format!(
+                "Could not determine latest release tag for {repo} from {final_url}"
+            ))
+        })?
+        .to_string();
+    let tag_name = percent_decode_filename(&tag_raw);
+
+    let expanded_url = format!("https://github.com/{repo}/releases/expanded_assets/{tag_raw}");
+    let expanded_html = agent
+        .get(&expanded_url)
+        .set("User-Agent", "EzzFrame/1.5")
+        .call()
+        .map_err(|e| {
+            AppError::Validation(format!(
+                "GitHub expanded assets lookup failed for {repo} ({tag_name}): {e}"
+            ))
+        })?
+        .into_string()
+        .map_err(|e| AppError::Validation(format!("Failed reading GitHub assets page: {e}")))?;
+
+    let assets = parse_github_expanded_assets_html(&expanded_html, repo);
+    let release = RawGithubRelease {
+        tag_name,
+        html_url: final_url,
+        assets,
+    };
+    Ok(serde_json::to_string(&release)?)
 }
 
 pub fn normalize_release_tag(raw: &str) -> String {
@@ -83,17 +234,7 @@ pub fn should_update_engine(current_version: Option<&str>, latest_tag: &str) -> 
 }
 
 pub fn fetch_latest_github_release() -> Result<GithubReleaseInfo, AppError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .build();
-    let body = agent
-        .get(GITHUB_LATEST_RELEASE_URL)
-        .set("User-Agent", "EzzFrame/1.4")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| AppError::Validation(format!("GitHub API request failed: {e}")))?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed to read GitHub API response: {e}")))?;
+    let body = fetch_github_latest_release_json("sdli1995/dlssg_for_sm86")?;
     parse_github_release_json(&body)
 }
 
@@ -180,16 +321,8 @@ pub fn parse_app_update_json(raw: &str, current_version: &str) -> Result<AppUpda
 }
 
 pub fn check_app_update(current_version: &str) -> AppUpdateInfo {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .build();
-    let res = agent
-        .get(APP_LATEST_RELEASE_URL)
-        .set("User-Agent", "EzzFrame/1.4")
-        .set("Accept", "application/vnd.github+json")
-        .call()
+    let res = fetch_github_latest_release_json("berylm7/EzzFrame")
         .ok()
-        .and_then(|r| r.into_string().ok())
         .and_then(|body| parse_app_update_json(&body, current_version).ok());
 
     res.unwrap_or_else(|| AppUpdateInfo {
@@ -565,5 +698,33 @@ mod tests {
         assert!(info.available);
         assert_eq!(info.latest_version.as_deref(), Some("1.2.0"));
         assert!(info.download_url.unwrap().ends_with("-setup.exe"));
+    }
+
+    #[test]
+    fn parses_github_web_release_fallback_html_and_tag() {
+        assert_eq!(
+            extract_tag_from_release_url("https://github.com/berylm7/EzzFrame/releases/tag/v1.5.1"),
+            Some("v1.5.1".into())
+        );
+        assert_eq!(
+            extract_tag_from_release_url("https://github.com/Tkachov/Overstrike/releases/tag/OS%2Fv1.9.1?foo=bar"),
+            Some("OS/v1.9.1".into())
+        );
+
+        let html = r#"
+            <ul>
+              <li><a href="/berylm7/EzzFrame/releases/download/v1.5.1/EzzFrame_1.5.1_x64-setup.exe">setup</a></li>
+              <li><a href="/berylm7/EzzFrame/releases/download/v1.5.1/EzzFrame_1.5.1_x64-setup.exe">dup</a></li>
+              <li><a href="/other/repo/releases/download/v1.0.0/ignore.zip">ignore</a></li>
+              <li><a href="/berylm7/EzzFrame/archive/refs/tags/v1.5.1.zip">source</a></li>
+            </ul>
+        "#;
+        let assets = parse_github_expanded_assets_html(html, "berylm7/EzzFrame");
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].name, "EzzFrame_1.5.1_x64-setup.exe");
+        assert_eq!(
+            assets[0].browser_download_url,
+            "https://github.com/berylm7/EzzFrame/releases/download/v1.5.1/EzzFrame_1.5.1_x64-setup.exe"
+        );
     }
 }

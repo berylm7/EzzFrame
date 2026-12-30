@@ -70,17 +70,7 @@ pub fn parse_optiscaler_release_json(raw: &str) -> Result<OptiScalerReleaseAsset
 }
 
 pub fn fetch_latest_optiscaler_release() -> Result<OptiScalerReleaseAsset, AppError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .build();
-    let body = agent
-        .get(OPTISCALER_LATEST_RELEASE_URL)
-        .set("User-Agent", "EzzFrame/1.4")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| AppError::Validation(format!("OptiScaler GitHub API failed: {e}")))?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed reading OptiScaler release: {e}")))?;
+    let body = crate::packages::fetch_github_latest_release_json("optiscaler/OptiScaler")?;
     parse_optiscaler_release_json(&body)
 }
 

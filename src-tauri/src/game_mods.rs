@@ -5918,19 +5918,7 @@ fn fetch_github_release_asset(
         assets: Vec<Asset>,
     }
 
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(20))
-        .build();
-    let body = agent
-        .get(&url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| AppError::Validation(format!("GitHub API request failed for {repo}: {e}")))?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed reading GitHub release for {repo}: {e}")))?;
-
+    let body = crate::packages::fetch_github_latest_release_json(repo)?;
     let release: Release = serde_json::from_str(&body)?;
     let version = normalize_release_tag(&release.tag_name);
     let asset = release
@@ -6434,7 +6422,7 @@ mod tests {
         let tmp = tempdir().unwrap();
         let data_dir = tmp.path().join("AppData");
         let sekiro_root = tmp.path().join("Sekiro");
-        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro.exe", Some("814380"));
+        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro_test.exe", Some("814380"));
 
         let st_before = build_game_mod_status(&sekiro, &[]);
         assert_eq!(st_before.prerequisites.len(), 1);
@@ -6732,7 +6720,7 @@ mod tests {
 
         // 1. Dropping an already-extracted mod folder onto Sekiro routes cleanly into mods/parts/
         let sekiro_root = tmp.path().join("Sekiro");
-        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro.exe", Some("814380"));
+        let sekiro = make_game("Sekiro: Shadows Die Twice", &sekiro_root, "sekiro_test.exe", Some("814380"));
         let extracted_mod_dir = tmp.path().join("edit_Shinobi");
         std::fs::create_dir_all(extracted_mod_dir.join("parts")).unwrap();
         std::fs::write(

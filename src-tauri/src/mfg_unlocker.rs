@@ -119,17 +119,7 @@ pub fn parse_sha256sums(raw: &str) -> HashMap<String, String> {
 }
 
 pub fn fetch_latest_mfg_unlocker_release() -> Result<MfgUnlockerReleaseAsset, AppError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .build();
-    let body = agent
-        .get(MFG_UNLOCKER_LATEST_RELEASE_URL)
-        .set("User-Agent", "EzzFrame/1.4")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| AppError::Validation(format!("MFG Unlocker GitHub API failed: {e}")))?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed reading MFG Unlocker release: {e}")))?;
+    let body = crate::packages::fetch_github_latest_release_json("dashdogy/MFG-Unlocker")?;
     parse_mfg_unlocker_release_json(&body)
 }
 
