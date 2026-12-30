@@ -79,6 +79,8 @@ const EMPTY_CAPS: PackageCapabilities = {
   hasRr: false,
 };
 
+const DISCORD_URL = "https://discord.gg/nyAgMRwxbq";
+
 const DEFAULT_OPTI_CONFIG: OptiScalerConfig = {
   upscaler: "fsr4",
   fsr4Int8Mode: "auto",
@@ -190,6 +192,7 @@ export default function App() {
     "library"
   );
   const activeModsGameIdRef = useRef<string | null>(null);
+  const gameModStatusesRef = useRef<Record<string, GameModStatus>>({});
   const busyActionRef = useRef<string | null>(null);
   const busyModOpRef = useRef<string | null>(null);
   const langRef = useRef<Lang>(lang);
@@ -205,6 +208,9 @@ export default function App() {
   useEffect(() => {
     activeModsGameIdRef.current = activeModsGameId;
   }, [activeModsGameId]);
+  useEffect(() => {
+    gameModStatusesRef.current = gameModStatuses;
+  }, [gameModStatuses]);
   useEffect(() => {
     busyActionRef.current = busyAction;
   }, [busyAction]);
@@ -697,6 +703,12 @@ export default function App() {
             activeSectionRef.current === "mods" &&
             activeModsGameIdRef.current
           ) {
+            if (
+              !gameModStatusesRef.current[activeModsGameIdRef.current]
+                ?.nexusDirectMatch
+            ) {
+              return;
+            }
             void handleInstallGameModFile(activeModsGameIdRef.current, first);
             return;
           }
@@ -1609,6 +1621,11 @@ export default function App() {
             setModsResetTick((n) => n + 1);
           }
         }}
+        onOpenDiscord={() => {
+          api
+            .openExternalUrl(DISCORD_URL)
+            .catch((e) => pushToast("err", String(e)));
+        }}
         onOpenSupport={() => setShowSupport(true)}
         onToggleLang={handleToggleLang}
       />
@@ -1729,6 +1746,11 @@ export default function App() {
           onAddFolder={handlePickFolderForMods}
           onOpenNexus={(url) => {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+          onOpenDiscord={() => {
+            api
+              .openExternalUrl(DISCORD_URL)
+              .catch((e) => pushToast("err", String(e)));
           }}
           onPickAndInstallMod={(gid) => void handlePickAndInstallGameMod(gid)}
           onInstallPrerequisite={(gid, pid) =>
@@ -2319,7 +2341,12 @@ export default function App() {
       )}
 
       {/* Drag & Drop Overlay */}
-      {dragging && (
+      {dragging &&
+        !(
+          activeSection === "mods" &&
+          activeModsGameId &&
+          !gameModStatuses[activeModsGameId]?.nexusDirectMatch
+        ) && (
         <div className="fixed inset-0 z-50 bg-[#141415]/90 border-2 border-dashed border-[#76b900] m-4 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <div className="text-[18px] font-semibold text-[#ededed]">
             {activeSection === "mods" && activeModsGameId

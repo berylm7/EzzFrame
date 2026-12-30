@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 
 const KOFI_URL = "https://ko-fi.com/berylm7";
+const DISCORD_URL = "https://discord.gg/nyAgMRwxbq";
 const DIRECT_METHODS = [
   {
     id: "redotpay" as const,
@@ -166,6 +167,25 @@ export function SupportModal({
                 );
               })}
             </div>
+          </div>
+
+          {/* Discord Support & Feedback */}
+          <div className="pt-2 space-y-2">
+            <div className="space-y-0.5">
+              <div className="text-[13px] font-medium text-[#ededed]">
+                {t.discordModalHeading}
+              </div>
+              <p className="text-[12px] text-[#7e7e85] leading-[1.6]">
+                {t.discordModalDesc}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenExternal(DISCORD_URL)}
+              className="w-full h-9 px-4 rounded-lg bg-[#5865F2]/15 hover:bg-[#5865F2]/25 border border-[#5865F2]/40 text-[#c9cdfb] hover:text-white font-medium text-[13px] transition-colors cursor-pointer"
+            >
+              {t.discordModalAction}
+            </button>
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FolderPlus,
+  Lock,
   Play,
   RefreshCw,
   Search,
@@ -34,6 +35,7 @@ interface ModsSectionViewProps {
   onScanGames: () => void;
   onAddFolder: () => void;
   onOpenNexus: (url: string) => void;
+  onOpenDiscord: () => void;
   onPickAndInstallMod: (gameId: string) => void;
   onInstallPrerequisite: (gameId: string, prerequisiteId: string) => void;
   onUninstallMod: (gameId: string, modId: string) => void;
@@ -67,6 +69,7 @@ export function ModsSectionView({
   onScanGames,
   onAddFolder,
   onOpenNexus,
+  onOpenDiscord,
   onPickAndInstallMod,
   onInstallPrerequisite,
   onUninstallMod,
@@ -129,8 +132,13 @@ export function ModsSectionView({
   };
 
   // Match curated catalog entries to locally installed games
-  const { installedMatchesByProfile, catalogOnlyGames } = useMemo(() => {
+  const {
+    installedMatchesByProfile,
+    supportedInstalledGameIds,
+    catalogOnlyGames,
+  } = useMemo(() => {
     const byProfile = new Map<string, GameEntry>();
+    const supportedIds = new Set<string>();
     const unowned: ModCatalogGame[] = [];
 
     for (const entry of modCatalog) {
@@ -143,16 +151,28 @@ export function ModsSectionView({
 
       if (matched) {
         byProfile.set(entry.profileId, matched);
+        supportedIds.add(matched.id);
       } else {
         unowned.push(entry);
       }
     }
 
+    for (const g of games) {
+      if (modStatuses[g.id]?.nexusDirectMatch) {
+        supportedIds.add(g.id);
+      }
+    }
+
     return {
       installedMatchesByProfile: byProfile,
+      supportedInstalledGameIds: supportedIds,
       catalogOnlyGames: unowned,
     };
   }, [games, modCatalog, modStatuses]);
+
+  const isCatalogSupported = (g: GameEntry) =>
+    supportedInstalledGameIds.has(g.id) ||
+    Boolean(modStatuses[g.id]?.nexusDirectMatch);
 
   const selectedGame = selectedGameId
     ? games.find((g) => g.id === selectedGameId) ?? null
@@ -184,15 +204,17 @@ export function ModsSectionView({
         return g.name.toLowerCase().includes(q) || engine.includes(q);
       })
       .sort((a, b) => {
-        const ab = isBlocked(a) ? 1 : 0;
-        const bb = isBlocked(b) ? 1 : 0;
-        if (ab !== bb) return ab - bb;
+        const rank = (g: GameEntry) =>
+          isBlocked(g) ? 2 : isCatalogSupported(g) ? 0 : 1;
+        const ra = rank(a);
+        const rb = rank(b);
+        if (ra !== rb) return ra - rb;
         const am = modStatuses[a.id]?.installedMods.length ?? 0;
         const bm = modStatuses[b.id]?.installedMods.length ?? 0;
         if (am > 0 !== bm > 0) return bm - am;
         return a.name.localeCompare(b.name);
       });
-  }, [games, q, modStatuses, analyses]);
+  }, [games, q, modStatuses, analyses, supportedInstalledGameIds]);
 
   const filteredCatalogOnly = useMemo(() => {
     if (filterMode === "installed") return [];
@@ -208,6 +230,7 @@ export function ModsSectionView({
   // Installed Game Detail View
   if (selectedGame) {
     const blocked = isBlocked(selectedGame);
+    const unsupported = !blocked && !isCatalogSupported(selectedGame);
     const blockedNames =
       analyses[selectedGame.id]?.anticheat?.names?.length
         ? analyses[selectedGame.id].anticheat.names
@@ -236,7 +259,9 @@ export function ModsSectionView({
                   }))
                 }
                 className={`w-full h-full object-cover object-center ${
-                  blocked ? "grayscale-[65%] opacity-35" : "opacity-45"
+                  blocked || unsupported
+                    ? "grayscale-[65%] opacity-35"
+                    : "opacity-45"
                 }`}
               />
             )}
@@ -278,7 +303,9 @@ export function ModsSectionView({
                   </div>
                 </div>
 
-                {!blocked && (status?.installedMods.length ?? 0) > 0 && (
+                {!blocked &&
+                  !unsupported &&
+                  (status?.installedMods.length ?? 0) > 0 && (
                   <button
                     type="button"
                     disabled={busyOp !== null}
@@ -321,6 +348,31 @@ export function ModsSectionView({
                 <p className="text-[13px] text-[#7e7e85] pt-2 border-t border-white/[0.08]">
                   {t.antiCheatSafeNote}
                 </p>
+              </section>
+            ) : unsupported ? (
+              <section className="max-w-xl space-y-4">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-white/[0.05] border border-white/[0.1] text-[12px] font-medium text-[#a1a1a6]">
+                  <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{t.modsUnsupportedBadge}</span>
+                </div>
+                <h2 className="text-[20px] font-medium text-[#ededed]">
+                  {t.modsUnsupportedTitle}
+                </h2>
+                <p className="text-[15px] text-[#a1a1a6] leading-[1.75]">
+                  {t.modsUnsupportedBody}
+                </p>
+                <p className="text-[13px] text-[#7e7e85] pt-2 border-t border-white/[0.08] leading-[1.7]">
+                  {t.modsUnsupportedHint}
+                </p>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={onOpenDiscord}
+                    className="h-9 px-4 rounded-lg bg-[#5865F2]/15 hover:bg-[#5865F2]/25 border border-[#5865F2]/40 text-[#c9cdfb] hover:text-white text-[13px] font-medium transition-colors cursor-pointer"
+                  >
+                    {t.modsUnsupportedDiscordAction}
+                  </button>
+                </div>
               </section>
             ) : (
               <GameModsTab
@@ -625,13 +677,15 @@ export function ModsSectionView({
   }
 
   // Grid View: installed games + full supported catalog
-  const totalSupportedCount = games.length + catalogOnlyGames.length;
+  const totalSupportedCount =
+    supportedInstalledGameIds.size + catalogOnlyGames.length;
   const hasAnyVisible =
     sortedInstalled.length > 0 || filteredCatalogOnly.length > 0;
 
   const renderInstalledCard = (game: GameEntry) => {
     const art = artworks[game.id];
     const blocked = isBlocked(game);
+    const unsupported = !blocked && !isCatalogSupported(game);
     const status = modStatuses[game.id];
     const modCount = status?.installedMods.length ?? 0;
     const coverKey = `inst:${game.id}`;
@@ -644,7 +698,11 @@ export function ModsSectionView({
         key={game.id}
         type="button"
         onClick={() => onSelectGame(game.id)}
-        className="group text-start rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] hover:border-white/[0.24] transition-colors cursor-pointer focus-visible:outline-2"
+        className={`group text-start rounded-xl overflow-hidden bg-[#1a1a1c] border transition-colors cursor-pointer focus-visible:outline-2 ${
+          unsupported
+            ? "border-white/[0.06] hover:border-white/[0.16] opacity-80"
+            : "border-white/[0.08] hover:border-white/[0.24]"
+        }`}
       >
         <div className="relative aspect-[460/215] w-full bg-[#111113] overflow-hidden">
           {coverSrc ? (
@@ -656,7 +714,7 @@ export function ModsSectionView({
                 setFailedCovers((prev) => ({ ...prev, [coverKey]: true }))
               }
               className={`w-full h-full object-cover ${
-                blocked ? "grayscale-[55%] opacity-75" : ""
+                blocked || unsupported ? "grayscale-[55%] opacity-70" : ""
               }`}
             />
           ) : (
@@ -676,6 +734,11 @@ export function ModsSectionView({
             <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#e5484d]/45 text-[12px] font-medium text-[#f29ca0]">
               {t.blockedBadge}
             </span>
+          ) : unsupported ? (
+            <span className="absolute top-2.5 end-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-white/[0.14] text-[12px] font-medium text-[#a1a1a6]">
+              <Lock className="w-3 h-3 shrink-0" strokeWidth={1.8} />
+              <span>{t.modsUnsupportedBadge}</span>
+            </span>
           ) : modCount > 0 ? (
             <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#4cc38a]/45 text-[12px] font-medium text-[#7ee0b0] tabular-nums">
               {modCount} {t.navMods}
@@ -689,11 +752,15 @@ export function ModsSectionView({
         </div>
 
         <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <span className="text-[15px] font-medium text-[#ededed] truncate">
+          <span
+            className={`text-[15px] font-medium truncate ${
+              unsupported ? "text-[#a1a1a6]" : "text-[#ededed]"
+            }`}
+          >
             <bdi>{game.name}</bdi>
           </span>
           <span className="text-[12px] text-[#7e7e85] shrink-0">
-            {t.modsOpenGameAction}
+            {unsupported ? t.modsUnsupportedCardAction : t.modsOpenGameAction}
           </span>
         </div>
       </button>

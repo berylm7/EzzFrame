@@ -351,6 +351,25 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         exe_names: &["sb-win64-shipping.exe"],
     },
     CuratedGameDef {
+        profile_id: "thebloodofdawnwalker",
+        display_name: "The Blood of Dawnwalker",
+        nexus_domain: "thebloodofdawnwalker",
+        kind: ProfileKind::UnrealEngine,
+        steam_app_ids: &["3751260"],
+        name_tokens: &[
+            "the blood of dawnwalker",
+            "blood of dawnwalker",
+            "the blood of dawn walker",
+            "blood of dawn walker",
+            "dawnwalker",
+        ],
+        exe_names: &[
+            "dawnwalker-win64-shipping.exe",
+            "thebloodofdawnwalker-win64-shipping.exe",
+            "dawnwalker.exe",
+        ],
+    },
+    CuratedGameDef {
         profile_id: "palworld",
         display_name: "Palworld",
         nexus_domain: "palworld",
@@ -7149,6 +7168,11 @@ mod tests {
         assert!(by_id("hades").prerequisites[0].auto_installable);
         assert!(by_id("hades2").prerequisites[0].auto_installable);
         assert!(by_id("silenthill2").prerequisites[0].auto_installable);
+        assert!(by_id("thebloodofdawnwalker").prerequisites[0].auto_installable);
+        assert_eq!(
+            by_id("thebloodofdawnwalker").nexus_url,
+            "https://www.nexusmods.com/thebloodofdawnwalker/mods/"
+        );
         assert!(by_id("cuphead").prerequisites[0].auto_installable);
         assert!(by_id("oriwillowisps").prerequisites[0].auto_installable);
         assert!(by_id("rdr1").prerequisites[0].auto_installable);

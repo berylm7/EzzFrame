@@ -139,6 +139,11 @@ export interface Dictionary {
   toastEngineAutoUpdated: string;
   toastEngineOfflineNeeded: string;
   supportButton: string;
+  discordButton: string;
+  discordTooltip: string;
+  discordModalHeading: string;
+  discordModalDesc: string;
+  discordModalAction: string;
   supportTitle: string;
   supportSubtitle: string;
   supportKofiAction: string;
@@ -356,6 +361,12 @@ export interface Dictionary {
   modsSearchNoResultsHint: string;
   modsAutoInstallBadge: string;
   modsManualDropBadge: string;
+  modsUnsupportedBadge: string;
+  modsUnsupportedCardAction: string;
+  modsUnsupportedTitle: string;
+  modsUnsupportedBody: string;
+  modsUnsupportedHint: string;
+  modsUnsupportedDiscordAction: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -546,6 +557,12 @@ export const dict: Record<Lang, Dictionary> = {
     toastEngineOfflineNeeded:
       "تعذر تحميل محرك Frame Gen بدون إنترنت — اتصل بالإنترنت لمرة واحدة ليتم تحميله تلقائياً.",
     supportButton: "دعم المطور",
+    discordButton: "ديسكورد",
+    discordTooltip: "انضم لسيرفر الديسكورد للشكاوى والمشاكل وطلبات الألعاب",
+    discordModalHeading: "لديك مشكلة أو شكوى أو اقتراح؟",
+    discordModalDesc:
+      "انضم إلى سيرفر الديسكورد للتبليغ عن أي مشكلة في التطبيق أو طلب دعم ألعاب جديدة.",
+    discordModalAction: "انضم لسيرفر الديسكورد",
     supportTitle: "دعم التطوير",
     supportSubtitle:
       "تطبيق EzzFrame مجاني بالكامل. إذا أفادك التطبيق ورغبت في دعم التحديثات القادمة:",
@@ -800,6 +817,14 @@ export const dict: Record<Lang, Dictionary> = {
       "جرّب البحث باسم مختلف، أو اضغط «إضافة لعبة» لإضافة أي لعبة أخرى من جهازك.",
     modsAutoInstallBadge: "تثبيت تلقائي بضغطة زر",
     modsManualDropBadge: "تحميل رسمي وسحب للتطبيق",
+    modsUnsupportedBadge: "غير متوفرة حالياً",
+    modsUnsupportedCardAction: "قريباً",
+    modsUnsupportedTitle: "هذه اللعبة غير متوفرة حالياً في قسم المودات",
+    modsUnsupportedBody:
+      "هذه اللعبة مثبّتة على جهازك لكنها غير مضافة حالياً ضمن قائمة الألعاب المدعومة للمودات. نعمل على إضافة دعم المزيد من الألعاب في التحديثات القادمة.",
+    modsUnsupportedHint:
+      "إذا كنت ترغب بطلب دعم هذه اللعبة في المودات أو لديك أي ملاحظة، تواصل معنا عبر سيرفر الديسكورد.",
+    modsUnsupportedDiscordAction: "طلب الدعم عبر ديسكورد",
   },
   en: {
     appName: "EzzFrame",
@@ -984,6 +1009,12 @@ export const dict: Record<Lang, Dictionary> = {
     toastEngineOfflineNeeded:
       "Could not fetch Frame Gen engine offline — connect once so EzzFrame can download it automatically.",
     supportButton: "Support Developer",
+    discordButton: "Discord",
+    discordTooltip: "Join our Discord server for support, bug reports & game requests",
+    discordModalHeading: "Have an issue, bug report, or request?",
+    discordModalDesc:
+      "Join our Discord server to report bugs, ask for help, or request mod support for new games.",
+    discordModalAction: "Join Discord Server",
     supportTitle: "Support Development",
     supportSubtitle:
       "EzzFrame is completely free. If it saved you time or boosted your FPS, you can support ongoing updates:",
@@ -1237,5 +1268,13 @@ export const dict: Record<Lang, Dictionary> = {
       "Try a different search term, or click Add Game to add any game installed on your PC.",
     modsAutoInstallBadge: "1-click auto install",
     modsManualDropBadge: "Official download & drop",
+    modsUnsupportedBadge: "Not yet available",
+    modsUnsupportedCardAction: "Coming soon",
+    modsUnsupportedTitle: "This game is not available in Mods yet",
+    modsUnsupportedBody:
+      "This game is installed on your PC, but it is not part of the supported Mods catalog yet. Support for more titles will be added in future updates.",
+    modsUnsupportedHint:
+      "Want us to add mod support for this game or have feedback? Reach out on our Discord server.",
+    modsUnsupportedDiscordAction: "Request on Discord",
   },
 };
