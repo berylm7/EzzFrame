@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FrameShift Manager (فريم شيفت) — DLSS Frame Generation, AMD FSR 4 &amp; DLSS Swapper</title>
+    <meta
+      name="description"
+      content="FrameShift Manager (فريم شيفت مانجر) by berylm7 is a free open-source Windows app combining DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, and Arabic game translations."
+    />
+    <meta
+      name="keywords"
+      content="FrameShift Manager, FrameShift, فريم شيفت, فريم شيفت مانجر, berylm7, DLSS Frame Generation, Multi-Frame Gen, AMD FSR 4, OptiScaler, DLSS Swapper, DLSS 4 Preset K, تعريب الألعاب, Windows"
+    />
+    <meta name="author" content="berylm7" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://berylm7.github.io/FrameShift/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="https://berylm7.github.io/FrameShift/sitemap.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FrameShift Manager" />
+    <meta property="og:title" content="FrameShift Manager (فريم شيفت) — DLSS Frame Gen, FSR 4 &amp; DLSS Swapper" />
+    <meta
+      property="og:description"
+      content="Free open-source Windows desktop app by berylm7: DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, and Arabic game translations."
+    />
+    <meta property="og:url" content="https://berylm7.github.io/FrameShift/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ar_DZ" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="FrameShift Manager (فريم شيفت) by berylm7" />
+    <meta
+      name="twitter:description"
+      content="DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic game translations in one Windows app."
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "FrameShift Manager",
+        "alternateName": ["FrameShift", "فريم شيفت", "فريم شيفت مانجر", "FrameShift Manager by berylm7"],
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Windows 10, Windows 11 (x64)",
+        "softwareVersion": "1.4.7",
+        "url": "https://berylm7.github.io/FrameShift/",
+        "downloadUrl": "https://github.com/berylm7/FrameShift/releases/latest",
+        "codeRepository": "https://github.com/berylm7/FrameShift",
+        "author": {
+          "@type": "Person",
+          "name": "berylm7",
+          "url": "https://github.com/berylm7"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "inLanguage": ["en", "ar"],
+        "description": "Free open-source Windows desktop app built with Rust + Tauri v2 combining DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, and Arabic game translations."
+      }
+    </script>
+
+    <style>
+      :root {
+        --bg: #0f1012;
+        --card: #17191d;
+        --border: #262930;
+        --text: #ededed;
+        --muted: #a1a7b3;
+        --accent: #76b900;
+        --accent-hover: #89d108;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 48px 20px 64px;
+      }
+      header {
+        text-align: center;
+        margin-bottom: 40px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 1px solid #35471a;
+        background: rgba(118, 185, 0, 0.12);
+        color: #9be01e;
+        font-size: 0.85rem;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+      h1 {
+        font-size: clamp(2rem, 4.5vw, 3rem);
+        margin: 0 0 12px;
+        letter-spacing: -0.02em;
+      }
+      .subtitle {
+        color: var(--muted);
+        font-size: 1.1rem;
+        max-width: 680px;
+        margin: 0 auto 24px;
+      }
+      .cta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: center;
+      }
+      .btn {
+        display: inline-block;
+        padding: 12px 22px;
+        border-radius: 10px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: 0.15s ease;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: #0b0d08;
+      }
+      .btn-primary:hover {
+        background: var(--accent-hover);
+      }
+      .btn-secondary {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+      }
+      .btn-secondary:hover {
+        border-color: #3f4450;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 16px;
+        margin: 32px 0;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px;
+      }
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 1.08rem;
+        color: #b7f04d;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      .ar {
+        direction: rtl;
+        text-align: right;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        margin-top: 28px;
+      }
+      .ar h2 {
+        margin: 0 0 10px;
+        font-size: 1.35rem;
+      }
+      .ar ul {
+        margin: 12px 0 0;
+        padding-right: 20px;
+        color: var(--muted);
+      }
+      footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      footer a {
+        color: #9be01e;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <div class="badge">Open Source · Rust + Tauri v2 · Windows x64</div>
+        <h1>FrameShift Manager</h1>
+        <p class="subtitle">
+          <strong>DLSS Frame Generation</strong>, <strong>AMD FSR 4 (OptiScaler)</strong>,
+          <strong>DLSS Swapper</strong>, and <strong>Arabic Game Translations</strong>
+          in one clean Windows desktop app by <strong>berylm7</strong>.
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/berylm7/FrameShift/releases/latest">
+            Download Installer (Windows x64)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/berylm7/FrameShift">
+            View Source on GitHub
+          </a>
+        </div>
+      </header>
+
+      <section class="grid" aria-label="Features">
+        <article class="card">
+          <h2>Universal Game Library</h2>
+          <p>Auto-scans Steam, Epic Games, GOG, Xbox, and custom folders with official HD cover artwork.</p>
+        </article>
+        <article class="card">
+          <h2>DLSS Frame Gen &amp; MFG</h2>
+          <p>RTX 20/30 (`dlssg_for_sm86`), RTX 40 (MFG Unlocker 3X/4X/6X), and RTX 50 native driver MFG.</p>
+        </article>
+        <article class="card">
+          <h2>AMD FSR 4 (OptiScaler)</h2>
+          <p>Automated OptiScaler setup with FP8/INT8 support, safe proxy DLL detection, and 1-click restore.</p>
+        </article>
+        <article class="card">
+          <h2>DLSS Swapper + Presets</h2>
+          <p>Signed DLL updates with MD5 verification and built-in NVIDIA DLSS 4 Preset K / J overrides.</p>
+        </article>
+        <article class="card">
+          <h2>Arabic Translations</h2>
+          <p>Dedicated live catalog powered by FrameShift-Arabic with automatic Unreal Engine pak placement.</p>
+        </article>
+        <article class="card">
+          <h2>Anti-Cheat Protection</h2>
+          <p>Automatically locks online and anti-cheat games in both UI and backend to protect accounts.</p>
+        </article>
+      </section>
+
+      <section class="ar" lang="ar">
+        <h2>فريم شيفت مانجر — FrameShift Manager</h2>
+        <p>
+          <strong>فريم شيفت مانجر (FrameShift Manager)</strong> من تطوير <strong>berylm7</strong>
+          هو برنامج مجاني ومفتوح المصدر لنظام ويندوز 10 و11 (64-bit) يجمع أدوات رفع الأداء وتعريب الألعاب في مكان واحد:
+        </p>
+        <ul>
+          <li>تفعيل توليد الإطارات <strong>DLSS Frame Generation</strong> و <strong>Multi-Frame Gen</strong> لكروت RTX 20 / 30 / 40 / 50.</li>
+          <li>دعم <strong>AMD FSR 4 (OptiScaler)</strong> لكروت AMD Radeon و Intel Arc و NVIDIA مع استرجاع الملفات الأصلية بضغطة زر.</li>
+          <li>أداة <strong>DLSS Swapper</strong> لتحديث ملفات DLL الرسمية مع التحقق من التوقيع واختيار <strong>Preset K / J</strong>.</li>
+          <li>قسم <strong>تعريب الألعاب</strong> الجاهز مع حماية تلقائية ضد تعديل ألعاب الأونلاين المحمية بأنظمة Anti-Cheat.</li>
+        </ul>
+      </section>
+
+      <footer>
+        <p>
+          Built by <a href="https://github.com/berylm7">berylm7</a> ·
+          <a href="https://github.com/berylm7/FrameShift">GitHub Repository</a> ·
+          <a href="https://github.com/berylm7/FrameShift/releases/latest">Latest Release</a> ·
+          <a href="https://ko-fi.com/berylm7">Support on Ko-fi</a>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

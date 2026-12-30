@@ -1,8 +1,9 @@
-# FrameShift
+# FrameShift Manager (فريم شيفت)
 
-**DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
+**FrameShift Manager** by [berylm7](https://github.com/berylm7) — **DLSS Frame Generation + AMD FSR 4 (OptiScaler) + DLSS Swapper + Arabic Game Translations** in one clean, native Windows desktop app built with **Rust + Tauri v2**.
 
 [![Download Latest Release](https://img.shields.io/github/v/release/berylm7/FrameShift?label=Download%20Installer&color=76b900&style=for-the-badge)](https://github.com/berylm7/FrameShift/releases/latest)
+[![Website](https://img.shields.io/badge/Website-FrameShift%20Manager-76b900?style=for-the-badge)](https://berylm7.github.io/FrameShift/)
 
 ---
 
@@ -66,9 +67,22 @@ Download and run the single-file installer from the Releases page:
 
 ---
 
+## نبذة بالعربية — فريم شيفت مانجر (FrameShift Manager)
+
+**FrameShift Manager (فريم شيفت / فريم شيفت مانجر)** من تطوير **berylm7** هو برنامج مجاني ومفتوح المصدر لنظام ويندوز (Windows 10/11 64-bit) يجمع في واجهة واحدة عربية وإنجليزية:
+
+- **توليد الإطارات DLSS Frame Generation & Multi-Frame Gen** لكروت NVIDIA RTX 20 / 30 / 40 / 50.
+- **AMD FSR 4 (OptiScaler) & FSR-FG** لكروت AMD Radeon RX 5000 / 6000 / 7000 / 9000 و Intel Arc و NVIDIA.
+- **DLSS Swapper + DLSS 4 Model Presets** لتحديث ملفات DLL الرسمية بأمان مع نسخ احتياطي واسترجاع بضغطة زر.
+- **قسم تعريب الألعاب (Arabic Game Translations)** لتثبيت التعريبات الجاهزة تلقائياً مع دعم الألعاب المحمية من الغش (Anti-Cheat Protection).
+
+رابط التحميل الرسمي: [berylm7/FrameShift Releases](https://github.com/berylm7/FrameShift/releases/latest) | الموقع الرسمي: [FrameShift Manager](https://berylm7.github.io/FrameShift/)
+
+---
+
 ## Support
 
-FrameShift is completely free and open source. If it helped you, you can support ongoing development:
+FrameShift Manager is completely free and open source. If it helped you, you can support ongoing development:
 
 - **Ko-fi (PayPal / Card):** https://ko-fi.com/berylm7
 - **RedotPay UID:** `1458954306`
