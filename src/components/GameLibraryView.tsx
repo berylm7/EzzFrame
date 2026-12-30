@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FolderCog, Plus, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { FolderCog, RefreshCw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   GameAnalysis,
@@ -127,10 +127,9 @@ export function GameLibraryView({
               type="button"
               disabled={scanning}
               onClick={onAddFolder}
-              className="h-9 px-3.5 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-45 text-[#141415] text-[14px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-45 text-[#141415] text-[14px] font-medium transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" strokeWidth={2} />
-              <span>{t.addGame}</span>
+              {t.addGame}
             </button>
 
             <button
@@ -143,7 +142,7 @@ export function GameLibraryView({
             >
               <RefreshCw
                 className={`w-4 h-4 ${scanning ? "animate-spin" : ""}`}
-                strokeWidth={1.6}
+                strokeWidth={1.5}
               />
             </button>
 
@@ -158,7 +157,7 @@ export function GameLibraryView({
                   : "bg-[#1a1a1c] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed]"
               }`}
             >
-              <FolderCog className="w-4 h-4" strokeWidth={1.6} />
+              <FolderCog className="w-4 h-4" strokeWidth={1.5} />
             </button>
 
             {hasAnyModified && (
@@ -174,20 +173,17 @@ export function GameLibraryView({
                   setConfirmRestoreAll(false);
                   onRestoreAll();
                 }}
-                className={`h-9 px-3 rounded-lg border text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                className={`h-9 px-3 rounded-lg border text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
                   confirmRestoreAll
                     ? "bg-[#e5484d]/15 border-[#e5484d]/50 text-[#f29ca0]"
                     : "bg-[#1a1a1c] hover:bg-[#222225] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed]"
                 }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.7} />
-                <span>
-                  {restoringAll
-                    ? t.restoringAll
-                    : confirmRestoreAll
-                      ? t.restoreAllConfirm
-                      : t.restoreAllAction}
-                </span>
+                {restoringAll
+                  ? t.restoringAll
+                  : confirmRestoreAll
+                    ? t.restoreAllConfirm
+                    : t.restoreAllAction}
               </button>
             )}
           </div>
@@ -262,7 +258,7 @@ export function GameLibraryView({
                   key={game.id}
                   type="button"
                   onClick={() => onOpenGame(game.id)}
-                  className="group text-start rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] hover:border-white/[0.24] transition-[border-color,transform] duration-150 active:scale-[0.99] cursor-pointer focus-visible:outline-2"
+                  className="group text-start rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] hover:border-white/[0.24] transition-colors cursor-pointer focus-visible:outline-2"
                 >
                   {/* Wide rectangular cover art (Steam 460x215 proportion) */}
                   <div className="relative aspect-[460/215] w-full bg-[#111113] overflow-hidden">
@@ -270,7 +266,7 @@ export function GameLibraryView({
                       <img
                         src={art.coverDataUri}
                         alt={game.name}
-                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                        className={`w-full h-full object-cover ${
                           blocked ? "grayscale-[55%] opacity-75" : ""
                         }`}
                       />

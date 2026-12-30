@@ -139,7 +139,7 @@ export function DlssSwapperTab({
                   onClick={() => onChangeDlssPreset(value)}
                   className={`h-8 px-3 rounded-lg border text-[13px] transition-colors cursor-pointer disabled:opacity-50 ${
                     active
-                      ? "bg-[#76b900] border-[#76b900] text-[#0c1106] font-semibold"
+                      ? "bg-[#2a2a2e] border-white/[0.18] text-[#ededed] font-medium"
                       : "bg-[#141415] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] hover:border-white/[0.18]"
                   }`}
                 >
@@ -260,7 +260,7 @@ export function DlssSwapperTab({
                     onClick={() =>
                       chosenRecord && onSwap(dll.path, chosenRecord)
                     }
-                    className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-40 text-[#0c1106] text-[14px] font-semibold transition-colors cursor-pointer"
+                    className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-40 text-[#141415] text-[13px] font-medium transition-colors cursor-pointer"
                   >
                     {isSwappingThis ? t.swapperSwapping : t.swapperApply}
                   </button>

@@ -1,4 +1,3 @@
-import { FolderOpen } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   GpuFamily,
@@ -128,7 +127,7 @@ export function OptiScalerTab({
                     }
                     className={`h-9 px-3.5 rounded-lg border text-[13px] transition-colors cursor-pointer ${
                       active
-                        ? "bg-[#76b900] border-[#76b900] text-[#0c1106] font-semibold"
+                        ? "bg-[#2a2a2e] border-white/[0.18] text-[#ededed] font-medium"
                         : "bg-[#1a1a1c] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed]"
                     }`}
                   >
@@ -253,10 +252,9 @@ export function OptiScalerTab({
           <button
             type="button"
             onClick={onOpenFolder}
-            className="w-full h-9 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[13px] font-medium text-[#ededed] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full h-9 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
           >
-            <FolderOpen className="w-3.5 h-3.5 text-[#a1a1a6]" strokeWidth={1.6} />
-            <span>{t.openFolder}</span>
+            {t.openFolder}
           </button>
         </div>
 

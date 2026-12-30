@@ -1878,7 +1878,7 @@ export default function App() {
                                   }
                                   className={`h-9 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
                                     active
-                                      ? "bg-[#76b900] text-[#0c1106] font-semibold"
+                                      ? "bg-[#2a2a2e] border border-white/[0.18] text-[#ededed]"
                                       : "text-[#a1a1a6] hover:text-[#ededed]"
                                   }`}
                                 >
@@ -1994,7 +1994,7 @@ export default function App() {
                                 }}
                                 className={`h-9 rounded-lg text-[14px] font-medium transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
                                   active
-                                    ? "bg-[#76b900] text-[#0c1106] font-semibold"
+                                    ? "bg-[#2a2a2e] border border-white/[0.18] text-[#ededed]"
                                     : "text-[#a1a1a6] hover:text-[#ededed]"
                                 }`}
                               >

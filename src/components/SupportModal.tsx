@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Coffee, Copy, ExternalLink, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 
 const KOFI_URL = "https://ko-fi.com/berylm7";
@@ -98,15 +98,11 @@ export function SupportModal({
             <button
               type="button"
               onClick={() => onOpenExternal(KOFI_URL)}
-              className="w-full h-11 px-4 rounded-xl bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold text-[14px] flex items-center justify-between transition-colors cursor-pointer"
+              className="w-full h-10 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] font-medium text-[14px] transition-colors cursor-pointer"
             >
-              <span className="flex items-center gap-2.5">
-                <Coffee className="w-4 h-4" strokeWidth={2} />
-                <span>{t.supportKofiAction}</span>
-              </span>
-              <ExternalLink className="w-4 h-4 opacity-80" strokeWidth={1.8} />
+              {t.supportKofiAction}
             </button>
-            <div className="flex items-center justify-between text-[12px] text-[#7e7e85] px-1">
+            <div className="flex items-center justify-between text-[12px] text-[#7e7e85] px-0.5">
               <span>{t.supportKofiHint}</span>
               <bdi dir="ltr" className="font-mono-data">
                 ko-fi.com/berylm7
@@ -157,23 +153,13 @@ export function SupportModal({
                       <button
                         type="button"
                         onClick={() => void handleCopy(m.id, m.value)}
-                        className={`h-8 px-2.5 rounded-lg border text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        className={`h-8 px-3 rounded-lg border text-[12px] font-medium transition-colors cursor-pointer ${
                           isCopied
-                            ? "bg-[#4cc38a]/15 border-[#4cc38a]/40 text-[#8ce0b7]"
+                            ? "bg-[#222225] border-white/[0.18] text-[#4cc38a]"
                             : "bg-[#222225] hover:bg-[#2a2a2e] border-white/[0.08] text-[#ededed]"
                         }`}
                       >
-                        {isCopied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" strokeWidth={2} />
-                            <span>{t.supportCopied}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" strokeWidth={1.7} />
-                            <span>{t.supportCopy}</span>
-                          </>
-                        )}
+                        {isCopied ? t.supportCopied : t.supportCopy}
                       </button>
                     </div>
                   </div>

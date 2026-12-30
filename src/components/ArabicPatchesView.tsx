@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ExternalLink,
-  RefreshCw,
-  Search,
-  X,
-} from "lucide-react";
+import { RefreshCw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   ArabicCatalog,
@@ -161,20 +154,14 @@ export function ArabicPatchesView({
 
         {/* Post-install translator instructions (shown after native .tarib direct install) */}
         {installNote && (
-          <div className="p-4 rounded-xl bg-[#4cc38a]/[0.08] border border-[#4cc38a]/30 flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <CheckCircle2
-                className="w-5 h-5 text-[#7ee0b0] shrink-0 mt-0.5"
-                strokeWidth={1.8}
-              />
-              <div className="space-y-1 min-w-0">
-                <div className="text-[14px] font-semibold text-[#7ee0b0]">
-                  {t.arabicInstallNotesTitle} — <bdi>{installNote.gameName}</bdi>
-                </div>
-                <p className="text-[13px] text-[#ededed]/90 leading-[1.7] whitespace-pre-line">
-                  {installNote.message}
-                </p>
+          <div className="p-4 rounded-xl bg-[#1a1a1c] border border-[#4cc38a]/35 flex items-start justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="text-[14px] font-medium text-[#4cc38a]">
+                {t.arabicInstallNotesTitle} — <bdi>{installNote.gameName}</bdi>
               </div>
+              <p className="text-[13px] text-[#ededed]/90 leading-[1.7] whitespace-pre-line">
+                {installNote.message}
+              </p>
             </div>
             <button
               type="button"
@@ -182,36 +169,30 @@ export function ArabicPatchesView({
               aria-label={t.close}
               className="text-[#a1a1a6] hover:text-[#ededed] p-1 rounded-md cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         )}
 
         {/* Windows Defender Guidance Callout (shown when Defender blocks an external .exe installer) */}
         {defenderNotice && (
-          <div className="p-4 rounded-xl bg-[#e0a346]/10 border border-[#e0a346]/30 space-y-2.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <AlertTriangle
-                  className="w-5 h-5 text-[#f3ca82] shrink-0 mt-0.5"
-                  strokeWidth={1.8}
-                />
-                <div className="space-y-1 min-w-0">
-                  <div className="text-[14px] font-semibold text-[#f3ca82]">
-                    {defenderNotice.kind === "threat"
-                      ? t.arabicDefenderThreatTitle
-                      : t.arabicDefenderUnavailableTitle}{" "}
-                    — <bdi>{defenderNotice.gameName}</bdi>
-                  </div>
-                  <p className="text-[13px] text-[#ededed]/85 leading-[1.65]">
-                    {defenderNotice.kind === "threat"
-                      ? t.arabicDefenderThreatDesc
-                      : t.arabicDefenderUnavailableDesc}
-                  </p>
-                  <p className="text-[13px] text-[#a1a1a6] leading-[1.65]">
-                    {t.arabicDefenderHint}
-                  </p>
+          <div className="p-4 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/35 space-y-3">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="text-[14px] font-medium text-[#e0a346]">
+                  {defenderNotice.kind === "threat"
+                    ? t.arabicDefenderThreatTitle
+                    : t.arabicDefenderUnavailableTitle}{" "}
+                  — <bdi>{defenderNotice.gameName}</bdi>
                 </div>
+                <p className="text-[13px] text-[#ededed]/85 leading-[1.65]">
+                  {defenderNotice.kind === "threat"
+                    ? t.arabicDefenderThreatDesc
+                    : t.arabicDefenderUnavailableDesc}
+                </p>
+                <p className="text-[13px] text-[#a1a1a6] leading-[1.65]">
+                  {t.arabicDefenderHint}
+                </p>
               </div>
               <button
                 type="button"
@@ -219,18 +200,17 @@ export function ArabicPatchesView({
                 aria-label={t.close}
                 className="text-[#a1a1a6] hover:text-[#ededed] p-1 rounded-md cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
             {defenderNotice.sourceUrl && (
-              <div className="ps-7">
+              <div>
                 <button
                   type="button"
                   onClick={() => onOpenExternal(defenderNotice.sourceUrl!)}
-                  className="h-8 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-[#e0a346]/40 text-[12px] font-medium text-[#f3ca82] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.1] text-[12px] font-medium text-[#ededed] transition-colors cursor-pointer"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.7} />
-                  <span>{t.arabicOpenOfficialSource}</span>
+                  {t.arabicOpenOfficialSource}
                 </button>
               </div>
             )}
@@ -300,15 +280,11 @@ export function ArabicPatchesView({
                       )}
                       <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1a1a1c] to-transparent pointer-events-none" />
 
-                      {installed ? (
-                        <span className="absolute top-3 end-3 px-2.5 py-0.5 rounded-md bg-[#141415]/90 border border-[#4cc38a]/40 text-[12px] font-medium text-[#7ee0b0]">
+                      {installed && (
+                        <span className="absolute top-3 end-3 px-2 py-0.5 rounded-md bg-[#141415]/90 border border-[#4cc38a]/40 text-[12px] font-medium text-[#7ee0b0]">
                           {t.arabicInstalledBadge}
                         </span>
-                      ) : matchedGame ? (
-                        <span className="absolute top-3 end-3 px-2.5 py-0.5 rounded-md bg-[#141415]/90 border border-white/[0.12] text-[12px] font-medium text-[#ededed]">
-                          {t.arabicDetectedOnPc}
-                        </span>
-                      ) : null}
+                      )}
                     </div>
 
                     {/* Quiet card body */}
@@ -329,6 +305,17 @@ export function ArabicPatchesView({
                         </div>
 
                         <div className="flex items-center gap-2 text-[13px] text-[#a1a1a6] flex-wrap">
+                          {matchedGame && !installed && (
+                            <>
+                              <span className="inline-flex items-center gap-1.5 text-[#ededed]/85">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#76b900]" />
+                                <span>{t.arabicDetectedOnPc}</span>
+                              </span>
+                              {(entry.translator || entry.sourceUrl) && (
+                                <span className="text-white/15">·</span>
+                              )}
+                            </>
+                          )}
                           {entry.translator && (
                             <span className="truncate">
                               <bdi>{entry.translator}</bdi>
@@ -336,7 +323,7 @@ export function ArabicPatchesView({
                           )}
                           {entry.sourceUrl && (
                             <>
-                              <span className="text-white/15">•</span>
+                              <span className="text-white/15">·</span>
                               <button
                                 type="button"
                                 onClick={() => onOpenExternal(entry.sourceUrl!)}
@@ -377,7 +364,7 @@ export function ArabicPatchesView({
                             }
                             className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
                               matchedGame
-                                ? "bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold"
+                                ? "bg-[#ededed] hover:bg-white text-[#141415]"
                                 : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
                             }`}
                           >
@@ -399,7 +386,7 @@ export function ArabicPatchesView({
                             }
                             className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
                               matchedGame
-                                ? "bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold"
+                                ? "bg-[#ededed] hover:bg-white text-[#141415]"
                                 : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
                             }`}
                           >

@@ -41,6 +41,17 @@
     font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
     direction: ltr;
     unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background-color: rgba(118, 185, 0, 0.28);
+    color: var(--ink-primary);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent);
   }
 
   *:focus-visible {

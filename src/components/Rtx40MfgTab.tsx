@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, FolderOpen, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Play } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { MfgUnlockerGameStatus } from "../types";
 
@@ -110,9 +110,9 @@ export function Rtx40MfgTab({
           </h3>
           <ol className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {/* Step 1 */}
-            <li className="py-4 flex items-start gap-4">
-              <span className="w-6 h-6 rounded-md bg-[#1a1a1c] border border-white/[0.08] font-mono-data tabular-nums text-[13px] text-[#a1a1a6] flex items-center justify-center shrink-0 mt-0.5">
-                1
+            <li className="py-4 flex items-start gap-3">
+              <span className="w-5 font-mono-data tabular-nums text-[13px] text-[#7e7e85] shrink-0 pt-0.5">
+                1.
               </span>
               <div className="space-y-1 min-w-0">
                 <div className="text-[15px] font-medium text-[#ededed] leading-[1.5]">
@@ -125,9 +125,9 @@ export function Rtx40MfgTab({
             </li>
 
             {/* Step 2 */}
-            <li className="py-4 flex items-start gap-4">
-              <span className="w-6 h-6 rounded-md bg-[#1a1a1c] border border-white/[0.08] font-mono-data tabular-nums text-[13px] text-[#a1a1a6] flex items-center justify-center shrink-0 mt-0.5">
-                2
+            <li className="py-4 flex items-start gap-3">
+              <span className="w-5 font-mono-data tabular-nums text-[13px] text-[#7e7e85] shrink-0 pt-0.5">
+                2.
               </span>
               <div className="space-y-1 min-w-0">
                 <div className="text-[15px] font-medium text-[#ededed] leading-[1.5]">
@@ -154,9 +154,9 @@ export function Rtx40MfgTab({
             </li>
 
             {/* Step 3 */}
-            <li className="py-4 flex items-start gap-4">
-              <span className="w-6 h-6 rounded-md bg-[#1a1a1c] border border-white/[0.08] font-mono-data tabular-nums text-[13px] text-[#a1a1a6] flex items-center justify-center shrink-0 mt-0.5">
-                3
+            <li className="py-4 flex items-start gap-3">
+              <span className="w-5 font-mono-data tabular-nums text-[13px] text-[#7e7e85] shrink-0 pt-0.5">
+                3.
               </span>
               <div className="space-y-1 min-w-0">
                 <div className="text-[15px] font-medium text-[#ededed] leading-[1.5]">
@@ -369,10 +369,9 @@ export function Rtx40MfgTab({
         <button
           type="button"
           onClick={onOpenFolder}
-          className="w-full h-9 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[13px] font-medium text-[#ededed] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="w-full h-9 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
         >
-          <FolderOpen className="w-4 h-4 text-[#a1a1a6]" strokeWidth={1.5} />
-          <span>{t.openFolder}</span>
+          {t.openFolder}
         </button>
       </aside>
     </div>
