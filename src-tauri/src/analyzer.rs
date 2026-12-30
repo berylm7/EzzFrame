@@ -254,7 +254,12 @@ pub fn detect_anticheat_for_game(
     game_root: &Path,
     exe_path: &Path,
 ) -> AntiCheatStatus {
-    let exe_dir = exe_path.parent().unwrap_or(game_root);
+    // Never walk above `game_root` (e.g. `steamapps/common`) when a directory is passed as `exe_path`.
+    let exe_dir = if exe_path == game_root || exe_path.is_dir() {
+        exe_path
+    } else {
+        exe_path.parent().unwrap_or(game_root)
+    };
     let mut names: Vec<String> = Vec::new();
     let mut add = |label: &str| {
         if !names.iter().any(|n| n == label) {
@@ -316,8 +321,12 @@ pub fn detect_anticheat_for_game(
         add("EasyAntiCheat");
     }
 
-    // 2. Filesystem anti-cheat binary / directory signatures
-    for root in [game_root, exe_dir] {
+    // 2. Filesystem anti-cheat binary / directory signatures (strictly inside game_root / exe_dir)
+    let mut scan_roots = vec![game_root];
+    if exe_dir != game_root && exe_dir.starts_with(game_root) {
+        scan_roots.push(exe_dir);
+    }
+    for root in scan_roots {
         for entry in WalkDir::new(root)
             .max_depth(4)
             .into_iter()
@@ -766,5 +775,23 @@ mod tests {
         let ac = detect_anticheat(tmp.path(), tmp.path());
         assert!(ac.detected);
         assert!(ac.names.iter().any(|n| n.contains("EasyAntiCheat")));
+    }
+
+    #[test]
+    fn does_not_leak_anticheat_from_sibling_game_folder() {
+        let tmp = tempdir().unwrap();
+        let common = tmp.path().join("steamapps").join("common");
+        let sh2_root = common.join("SILENT HILL 2");
+        let ea_sibling = common.join("Battlefield 6").join("EAAntiCheat");
+        std::fs::create_dir_all(&sh2_root).unwrap();
+        std::fs::create_dir_all(&ea_sibling).unwrap();
+        std::fs::write(ea_sibling.join("EAAntiCheat.GameServiceLauncher.exe"), b"stub").unwrap();
+
+        let ac = detect_anticheat_for_game("SILENT HILL 2", &sh2_root, &sh2_root);
+        assert!(
+            !ac.detected,
+            "Sibling folder anti-cheat leaked into SILENT HILL 2: {:?}",
+            ac.names
+        );
     }
 }
