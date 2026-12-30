@@ -16,6 +16,7 @@ import type {
   GameAnalysis,
   GameArtwork,
   GameEntry,
+  GameModStatus,
   GameSwappableDll,
   IniConfig,
   LogDiagnostics,
@@ -112,6 +113,17 @@ export const api = {
     invoke<void>("restore_save_file_cmd", { saveKey }),
   exportSaveFolder: (sourceDir: string, destZipPath: string) =>
     invoke<number>("export_save_folder_cmd", { sourceDir, destZipPath }),
+  getGameModStatus: (gameId: string) =>
+    invoke<GameModStatus>("get_game_mod_status_cmd", { gameId }),
+  installGameModFile: (gameId: string, filePath: string) =>
+    invoke<GameModStatus>("install_game_mod_file_cmd", { gameId, filePath }),
+  installModPrerequisite: (gameId: string, prerequisiteId: string) =>
+    invoke<GameModStatus>("install_mod_prerequisite_cmd", {
+      gameId,
+      prerequisiteId,
+    }),
+  uninstallGameModEntry: (gameId: string, modId: string) =>
+    invoke<GameModStatus>("uninstall_game_mod_entry_cmd", { gameId, modId }),
   scanGames: () => invoke<GameEntry[]>("scan_games"),
   addManualGame: (inputPath: string) =>
     invoke<GameEntry>("add_manual_game", { inputPath }),
@@ -225,6 +237,40 @@ export const api = {
       title,
       defaultPath: defaultName,
       filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+  pickModFile: async (title: string): Promise<string | null> => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title,
+      filters: [
+        {
+          name: "Mod Archives & Files",
+          extensions: [
+            "zip",
+            "7z",
+            "rar",
+            "pak",
+            "ucas",
+            "utoc",
+            "asi",
+            "lua",
+            "archive",
+            "xl",
+            "reds",
+            "esp",
+            "esm",
+            "esl",
+            "ba2",
+            "bsa",
+            "cs",
+            "dll",
+          ],
+        },
+        { name: "All Files", extensions: ["*"] },
+      ],
     });
     return typeof selected === "string" ? selected : null;
   },

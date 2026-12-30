@@ -1,6 +1,7 @@
 pub mod analyzer;
 pub mod arabic_patches;
 pub mod dlss_swapper;
+pub mod game_mods;
 pub mod ini;
 pub mod installer;
 pub mod logs;
@@ -23,6 +24,10 @@ use crate::dlss_swapper::{
     ensure_cached_dll, fetch_or_load_manifest, resolve_authoritative_record, restore_game_dll,
     scan_game_swappable_dlls, swap_game_dll, validate_swappable_target_path,
 };
+use crate::game_mods::{
+    build_game_mod_status, install_local_mod_for_game, install_prerequisite_for_game,
+    uninstall_game_mod_entry,
+};
 use crate::ini::{preset_config, PresetKind};
 use crate::installer::{
     apply_ini_only, dispatch_elevated_operation, install_mod, switch_proxy, uninstall_mod,
@@ -38,7 +43,7 @@ use crate::models::{
     AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
     ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
     DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
-    GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
+    GameEntry, GameModStatus, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
     MfgUnlockerGameStatus, MfgUnlockerPackageInfo, OptiScalerConfig, OptiScalerGameStatus,
     OptiScalerPackageInfo, PackageCapabilities, PackageInfo, ResolvedSavePath, RestoreAllSummary,
     SaveFileCatalog, SaveFileManifest, SwappableDllKind, SystemReadiness,
@@ -161,6 +166,26 @@ impl ManagerContext {
             .find(|g| g.id == game_id)
             .cloned()
             .ok_or_else(|| AppError::NotFound(format!("Game not found: {game_id}")))
+    }
+
+    pub fn active_frameshift_proxies_for(&self, game_id: &str) -> Vec<String> {
+        let mut proxies = Vec::new();
+        if let Some(m) = self.state.manifests.get(game_id) {
+            if !m.proxy_name.is_empty() {
+                proxies.push(m.proxy_name.clone());
+            }
+        }
+        if let Some(m) = self.state.optiscaler_manifests.get(game_id) {
+            if !m.proxy_name.is_empty() {
+                proxies.push(m.proxy_name.clone());
+            }
+        }
+        if let Some(m) = self.state.mfg_unlocker_manifests.get(game_id) {
+            if !m.proxy_name.is_empty() {
+                proxies.push(m.proxy_name.clone());
+            }
+        }
+        proxies
     }
 
     pub fn analyze_by_id(&self, game_id: &str) -> Result<GameAnalysis, AppError> {
@@ -2327,6 +2352,132 @@ async fn export_save_folder_cmd(
     .map_err(|e| AppError::Validation(format!("Save export task failed: {e}")))?
 }
 
+#[tauri::command]
+fn get_game_mod_status_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameModStatus, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let mods = guard
+        .state
+        .game_mods
+        .get(&game_id)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    Ok(build_game_mod_status(&game, mods))
+}
+
+#[tauri::command]
+async fn install_game_mod_file_cmd(
+    game_id: String,
+    file_path: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameModStatus, AppError> {
+    let (game, data_dir, active_proxies) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        let game = guard.find_game(&game_id)?;
+        (
+            game,
+            guard.data_dir.clone(),
+            guard.active_frameshift_proxies_for(&game_id),
+        )
+    };
+
+    let game_clone = game.clone();
+    let src_pb = PathBuf::from(&file_path);
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        install_local_mod_for_game(&game_clone, &src_pb, &data_dir, &active_proxies)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Mod install task failed: {e}")))??;
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let list = guard.state.game_mods.entry(game_id.clone()).or_default();
+    if let Some(ref pid) = installed.prerequisite_id {
+        list.retain(|m| m.prerequisite_id.as_deref() != Some(pid.as_str()));
+    }
+    list.insert(0, installed);
+    let snapshot = list.clone();
+    guard.save()?;
+    Ok(build_game_mod_status(&game, &snapshot))
+}
+
+#[tauri::command]
+async fn install_mod_prerequisite_cmd(
+    game_id: String,
+    prerequisite_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameModStatus, AppError> {
+    let (game, data_dir, active_proxies) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        let game = guard.find_game(&game_id)?;
+        (
+            game,
+            guard.data_dir.clone(),
+            guard.active_frameshift_proxies_for(&game_id),
+        )
+    };
+
+    let game_clone = game.clone();
+    let pid_clone = prerequisite_id.clone();
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        install_prerequisite_for_game(&game_clone, &pid_clone, &data_dir, &active_proxies)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Prerequisite install task failed: {e}")))??;
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let list = guard.state.game_mods.entry(game_id.clone()).or_default();
+    list.retain(|m| m.prerequisite_id.as_deref() != Some(prerequisite_id.as_str()));
+    list.push(installed);
+    let snapshot = list.clone();
+    guard.save()?;
+    Ok(build_game_mod_status(&game, &snapshot))
+}
+
+#[tauri::command]
+fn uninstall_game_mod_entry_cmd(
+    game_id: String,
+    mod_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameModStatus, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let existing = guard
+        .state
+        .game_mods
+        .get(&game_id)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(target) = existing.iter().find(|m| m.mod_id == mod_id) {
+        uninstall_game_mod_entry(
+            target,
+            Path::new(&game.root_dir),
+            Path::new(&game.exe_path),
+            &existing,
+        )?;
+        let list = guard.state.game_mods.entry(game_id.clone()).or_default();
+        list.retain(|m| m.mod_id != mod_id);
+        let snapshot = list.clone();
+        guard.save()?;
+        return Ok(build_game_mod_status(&game, &snapshot));
+    }
+    Ok(build_game_mod_status(&game, &existing))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2360,6 +2511,10 @@ pub fn run() {
             install_local_save_file_cmd,
             restore_save_file_cmd,
             export_save_folder_cmd,
+            get_game_mod_status_cmd,
+            install_game_mod_file_cmd,
+            install_mod_prerequisite_cmd,
+            uninstall_game_mod_entry_cmd,
             scan_games,
             add_manual_game,
             remove_game,

@@ -690,3 +690,62 @@ pub struct ResolvedSavePath {
     pub resolved_dir: Option<String>,
     pub exists: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModPrerequisiteStatus {
+    pub id: String,
+    pub name: String,
+    pub description_ar: String,
+    pub description_en: String,
+    pub installed: bool,
+    pub managed_by_frameshift: bool,
+    pub auto_installable: bool,
+    pub official_url: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub drop_hint_ar: Option<String>,
+    #[serde(default)]
+    pub drop_hint_en: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledGameMod {
+    pub mod_id: String,
+    pub game_id: String,
+    pub name: String,
+    pub source_filename: String,
+    pub route_label: String,
+    pub target_dir: String,
+    pub installed_at: String,
+    #[serde(default)]
+    pub is_prerequisite: bool,
+    #[serde(default)]
+    pub prerequisite_id: Option<String>,
+    #[serde(default)]
+    pub version: Option<String>,
+    pub installed_files: Vec<String>,
+    #[serde(default)]
+    pub backups: Vec<BackupRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameModStatus {
+    pub profile_id: String,
+    pub engine_label: String,
+    pub nexus_url: String,
+    pub nexus_direct_match: bool,
+    pub supported_extensions: Vec<String>,
+    pub install_destination_hint: String,
+    #[serde(default)]
+    pub online_warning_ar: Option<String>,
+    #[serde(default)]
+    pub online_warning_en: Option<String>,
+    pub guide_note_ar: String,
+    pub guide_note_en: String,
+    pub prerequisites: Vec<ModPrerequisiteStatus>,
+    pub installed_mods: Vec<InstalledGameMod>,
+}

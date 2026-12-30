@@ -9,6 +9,7 @@ export interface Dictionary {
   tabFrameGen: string;
   tabOptiScaler: string;
   tabDlssSwapper: string;
+  tabMods: string;
   systemReady: string;
   systemAttention: string;
   driver: string;
@@ -295,6 +296,41 @@ export interface Dictionary {
   spoofArchValueAda: string;
   spoofArchValueBlackwell: string;
   summarySpoofArch: string;
+  modsTitle: string;
+  modsSubtitle: string;
+  modsOpenNexusDirect: string;
+  modsOpenNexusSearch: string;
+  modsInstallFileAction: string;
+  modsInstallingFile: string;
+  modsPickFileTitle: string;
+  modsDropHint: string;
+  modsDropOverlayTitle: string;
+  modsDropOverlaySub: string;
+  modsStepsHeading: string;
+  modsStep1Title: string;
+  modsStep1Desc: string;
+  modsStep2Title: string;
+  modsStep2Desc: string;
+  modsStep3Title: string;
+  modsStep3Desc: string;
+  modsPrereqsHeading: string;
+  modsPrereqsReadyBadge: string;
+  modsPrereqsMissingBadge: string;
+  modsPrereqsAutoInstall: string;
+  modsPrereqsInstalling: string;
+  modsPrereqsDownloadOfficial: string;
+  modsInstalledHeading: string;
+  modsEmptyInstalled: string;
+  modsFilesCount: string;
+  modsRemoveAction: string;
+  modsRemoving: string;
+  modsSummaryEngine: string;
+  modsSummaryDestination: string;
+  modsSummaryInstalledCount: string;
+  modsSafetyFooter: string;
+  toastModInstalled: string;
+  toastModRemoved: string;
+  toastModPrereqInstalled: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -307,6 +343,7 @@ export const dict: Record<Lang, Dictionary> = {
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
+    tabMods: "المودات",
     systemReady: "جاهز",
     systemAttention: "راجع التعريف",
     driver: "التعريف",
@@ -662,6 +699,47 @@ export const dict: Record<Lang, Dictionary> = {
     spoofArchValueAda: "Ada (RTX 4000)",
     spoofArchValueBlackwell: "Blackwell (RTX 5000)",
     summarySpoofArch: "معمارية التزييف",
+    modsTitle: "إدارة مودات اللعبة",
+    modsSubtitle:
+      "حمّل المود الذي يعجبك من Nexus Mods ثم اختر الملف أو اسحبه هنا، وسيتولى FrameShift وضعه في المسار الصحيح مع نسخة احتياطية وإزالة آمنة.",
+    modsOpenNexusDirect: "فتح مودات اللعبة في Nexus Mods",
+    modsOpenNexusSearch: "البحث عن اللعبة في Nexus Mods",
+    modsInstallFileAction: "اختيار ملف مود وتثبيته",
+    modsInstallingFile: "جاري تحليل وتثبيت المود...",
+    modsPickFileTitle: "اختر ملف المود (.zip / .7z / .rar / .pak / .asi)",
+    modsDropHint: "أو اسحب ملف المود وأفلته في أي مكان بهذه الصفحة",
+    modsDropOverlayTitle: "أفلت ملف المود هنا لتثبيته",
+    modsDropOverlaySub: "سيتم فحص الأرشيف ووضعه تلقائياً داخل مجلد اللعبة مع نسخة احتياطية",
+    modsStepsHeading: "كيف تركّب مود بخطوات بسيطة",
+    modsStep1Title: "افتح Nexus Mods وحمّل المود",
+    modsStep1Desc:
+      "اضغط زر Nexus Mods الجانبي للوصول لمودات هذه اللعبة، ثم حمّل المود (Manual Download) كملف مضغوط .zip أو .7z أو .rar.",
+    modsStep2Title: "جهّز المتطلبات الأساسية (إن وجدت)",
+    modsStep2Desc:
+      "إذا كانت اللعبة تحتاج مشغّل مودات، ستجده بالأسفل بحالة واضحة — الأدوات المفتوحة المصدر تُثبّت هنا بضغطة زر، والباقي تحمّله من الرابط الرسمي وتسحبه هنا.",
+    modsStep3Title: "اختر ملف المود أو اسحبه هنا",
+    modsStep3Desc:
+      "يضع FrameShift كل ملف في مكانه الصحيح تلقائياً، ويحفظ نسخة احتياطية من أي ملف مستبدَل لتتمكن من الحذف بأمان في أي وقت.",
+    modsPrereqsHeading: "الأدوات الأساسية لتشغيل المودات",
+    modsPrereqsReadyBadge: "جاهز",
+    modsPrereqsMissingBadge: "مطلوب",
+    modsPrereqsAutoInstall: "تثبيت تلقائي",
+    modsPrereqsInstalling: "جاري التحميل والتثبيت...",
+    modsPrereqsDownloadOfficial: "تحميل من الموقع الرسمي",
+    modsInstalledHeading: "المودات المثبّتة عبر FrameShift",
+    modsEmptyInstalled:
+      "لم تُثبّت أي مودات لهذه اللعبة بعد. حمّل موداً من Nexus Mods ثم اختر الملف أو اسحبه هنا.",
+    modsFilesCount: "ملفات",
+    modsRemoveAction: "إزالة",
+    modsRemoving: "جاري الإزالة...",
+    modsSummaryEngine: "المحرك / النمط",
+    modsSummaryDestination: "مسار التثبيت",
+    modsSummaryInstalledCount: "المودات المثبّتة",
+    modsSafetyFooter:
+      "يمنع FrameShift تشغيل ملفات .exe أو .bat داخل المودات تلقائياً ويحفظ نسخة احتياطية لكل ملف يتم استبداله.",
+    toastModInstalled: "تم تثبيت المود في المسار الصحيح بنجاح",
+    toastModRemoved: "تمت إزالة المود واستعادة الملفات الأصلية",
+    toastModPrereqInstalled: "تم تحميل وتثبيت الأداة الأساسية بنجاح",
   },
   en: {
     appName: "FrameShift",
@@ -672,6 +750,7 @@ export const dict: Record<Lang, Dictionary> = {
     tabFrameGen: "DLSS Frame Gen",
     tabOptiScaler: "FSR 4 / OptiScaler",
     tabDlssSwapper: "DLSS Swapper",
+    tabMods: "Mods",
     systemReady: "Ready",
     systemAttention: "Check driver",
     driver: "Driver",
@@ -1022,5 +1101,46 @@ export const dict: Record<Lang, Dictionary> = {
     spoofArchValueAda: "Ada (RTX 4000)",
     spoofArchValueBlackwell: "Blackwell (RTX 5000)",
     summarySpoofArch: "Spoofed arch",
+    modsTitle: "Game Mod Manager",
+    modsSubtitle:
+      "Download any mod from Nexus Mods, then pick or drop the archive here — FrameShift routes every file safely with automatic backup and 1-click removal.",
+    modsOpenNexusDirect: "Browse Mods on Nexus Mods",
+    modsOpenNexusSearch: "Find Game on Nexus Mods",
+    modsInstallFileAction: "Select & Install Mod File",
+    modsInstallingFile: "Inspecting & installing mod...",
+    modsPickFileTitle: "Choose a mod file (.zip / .7z / .rar / .pak / .asi)",
+    modsDropHint: "Or drag and drop the mod archive anywhere on this screen",
+    modsDropOverlayTitle: "Drop mod file here to install",
+    modsDropOverlaySub: "FrameShift will route the files into this game with automatic backup",
+    modsStepsHeading: "How to install a mod in 3 steps",
+    modsStep1Title: "Open Nexus Mods & download the mod",
+    modsStep1Desc:
+      "Click the Nexus Mods button to browse mods for this game, then choose Manual Download (.zip, .7z, or .rar).",
+    modsStep2Title: "Install core frameworks (if needed)",
+    modsStep2Desc:
+      "If this game needs a mod loader, you will see it listed below — open-source loaders install in 1 click, and others can be downloaded officially and dropped right here.",
+    modsStep3Title: "Pick or drop the mod file here",
+    modsStep3Desc:
+      "FrameShift automatically places every file in the right folder, backs up overwritten files, and lets you remove any mod cleanly.",
+    modsPrereqsHeading: "Core Mod Loaders & Requirements",
+    modsPrereqsReadyBadge: "Ready",
+    modsPrereqsMissingBadge: "Missing",
+    modsPrereqsAutoInstall: "Install automatically",
+    modsPrereqsInstalling: "Downloading & installing...",
+    modsPrereqsDownloadOfficial: "Official download page",
+    modsInstalledHeading: "Installed Mods",
+    modsEmptyInstalled:
+      "No mods installed for this game yet. Grab a mod from Nexus Mods and pick or drop the file here.",
+    modsFilesCount: "files",
+    modsRemoveAction: "Remove",
+    modsRemoving: "Removing...",
+    modsSummaryEngine: "Engine / Profile",
+    modsSummaryDestination: "Install path",
+    modsSummaryInstalledCount: "Installed mods",
+    modsSafetyFooter:
+      "FrameShift blocks untrusted .exe/.bat scripts inside mod archives and backs up any overwritten game files automatically.",
+    toastModInstalled: "Mod installed cleanly",
+    toastModRemoved: "Mod removed and original files restored",
+    toastModPrereqInstalled: "Core framework downloaded and installed",
   },
 };

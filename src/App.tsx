@@ -10,6 +10,7 @@ import {
 } from "./components/ArabicPatchesView";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
+import { GameModsTab } from "./components/GameModsTab";
 import { LogDrawer } from "./components/LogDrawer";
 import { OptiScalerTab } from "./components/OptiScalerTab";
 import { Rtx40MfgTab } from "./components/Rtx40MfgTab";
@@ -31,6 +32,7 @@ import type {
   GameAnalysis,
   GameArtwork,
   GameEntry,
+  GameModStatus,
   GameSwappableDll,
   IniConfig,
   LogDiagnostics,
@@ -120,8 +122,12 @@ export default function App() {
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "frameGen" | "optiscaler" | "swapper"
+    "frameGen" | "optiscaler" | "swapper" | "mods"
   >("frameGen");
+  const [gameModStatuses, setGameModStatuses] = useState<
+    Record<string, GameModStatus>
+  >({});
+  const [busyModOp, setBusyModOp] = useState<string | null>(null);
   const [optiStatuses, setOptiStatuses] = useState<
     Record<string, OptiScalerGameStatus>
   >({});
@@ -176,7 +182,11 @@ export default function App() {
   } | null>(null);
 
   const activeGameIdRef = useRef<string | null>(null);
+  const activeTabRef = useRef<"frameGen" | "optiscaler" | "swapper" | "mods">(
+    "frameGen"
+  );
   const busyActionRef = useRef<string | null>(null);
+  const busyModOpRef = useRef<string | null>(null);
   const langRef = useRef<Lang>(lang);
   const toastTimerRef = useRef<number | null>(null);
   const engineSyncedRef = useRef(false);
@@ -185,8 +195,14 @@ export default function App() {
     activeGameIdRef.current = activeGameId;
   }, [activeGameId]);
   useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+  useEffect(() => {
     busyActionRef.current = busyAction;
   }, [busyAction]);
+  useEffect(() => {
+    busyModOpRef.current = busyModOp;
+  }, [busyModOp]);
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
@@ -405,6 +421,10 @@ export default function App() {
           setDlssMfgOverrides((prev) => ({ ...prev, [gameId]: st }))
         )
         .catch(() => {});
+      api
+        .getGameModStatus(gameId)
+        .then((st) => setGameModStatuses((prev) => ({ ...prev, [gameId]: st })))
+        .catch(() => {});
     },
     [refreshAnalysis]
   );
@@ -445,7 +465,19 @@ export default function App() {
     if (activeTab === "swapper" && !manifest && !loadingManifest) {
       void loadManifest(false);
     }
-  }, [activeTab, manifest, loadingManifest, loadManifest]);
+    if (
+      activeTab === "mods" &&
+      activeGameId &&
+      !gameModStatuses[activeGameId]
+    ) {
+      api
+        .getGameModStatus(activeGameId)
+        .then((st) =>
+          setGameModStatuses((prev) => ({ ...prev, [activeGameId]: st }))
+        )
+        .catch(() => {});
+    }
+  }, [activeTab, activeGameId, gameModStatuses, manifest, loadingManifest, loadManifest]);
 
   const loadArabicCatalog = useCallback(
     async (forceRefresh = false) => {
@@ -541,6 +573,66 @@ export default function App() {
     [handleOpenGame, pushToast, t.toastGameAdded, t.toastGameAddedBlocked]
   );
 
+  const handleInstallGameModFile = useCallback(
+    async (gameId: string, filePath: string) => {
+      setBusyModOp("installFile");
+      try {
+        const updated = await api.installGameModFile(gameId, filePath);
+        setGameModStatuses((prev) => ({ ...prev, [gameId]: updated }));
+        pushToast("ok", dict[langRef.current].toastModInstalled);
+      } catch (e) {
+        pushToast("err", String(e));
+      } finally {
+        setBusyModOp(null);
+      }
+    },
+    [pushToast]
+  );
+
+  const handlePickAndInstallGameMod = async () => {
+    if (!selectedGame) return;
+    let filePath: string | null = null;
+    try {
+      filePath = await api.pickModFile(t.modsPickFileTitle);
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
+    if (!filePath) return;
+    await handleInstallGameModFile(selectedGame.id, filePath);
+  };
+
+  const handleInstallModPrerequisite = async (prerequisiteId: string) => {
+    if (!selectedGame) return;
+    setBusyModOp(`prereq:${prerequisiteId}`);
+    try {
+      const updated = await api.installModPrerequisite(
+        selectedGame.id,
+        prerequisiteId
+      );
+      setGameModStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      pushToast("ok", t.toastModPrereqInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyModOp(null);
+    }
+  };
+
+  const handleUninstallGameModEntry = async (modId: string) => {
+    if (!selectedGame) return;
+    setBusyModOp(`remove:${modId}`);
+    try {
+      const updated = await api.uninstallGameModEntry(selectedGame.id, modId);
+      setGameModStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      pushToast("ok", t.toastModRemoved);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyModOp(null);
+    }
+  };
+
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -553,9 +645,14 @@ export default function App() {
           setDragging(false);
         } else if (event.payload.type === "drop") {
           setDragging(false);
-          if (busyActionRef.current !== null) return;
+          if (busyActionRef.current !== null || busyModOpRef.current !== null)
+            return;
           const first = event.payload.paths?.[0];
           if (!first) return;
+          if (activeGameIdRef.current && activeTabRef.current === "mods") {
+            void handleInstallGameModFile(activeGameIdRef.current, first);
+            return;
+          }
           if (first.toLowerCase().endsWith(".zip")) {
             void handleImportSpecificZip(first);
           } else {
@@ -575,7 +672,7 @@ export default function App() {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [handleImportSpecificZip, handleAddManualPath]);
+  }, [handleImportSpecificZip, handleAddManualPath, handleInstallGameModFile]);
 
   const handleToggleLang = async () => {
     const next: Lang = lang === "ar" ? "en" : "ar";
@@ -1657,7 +1754,10 @@ export default function App() {
                   {!isBlocked &&
                     (selectedAnalysis?.installed ||
                       (activeGameId && mfgStatuses[activeGameId]?.installed) ||
-                      (activeGameId && optiStatuses[activeGameId]?.installed)) &&
+                      (activeGameId && optiStatuses[activeGameId]?.installed) ||
+                      (activeGameId &&
+                        (gameModStatuses[activeGameId]?.installedMods.length ??
+                          0) > 0)) &&
                     selectedAnalysis && (
                       <button
                         type="button"
@@ -1710,35 +1810,61 @@ export default function App() {
             ) : (
               <>
                 {/* Primary Feature Tabs ordered smartly by GPU */}
-                <div className="flex items-center gap-8 border-b border-white/[0.08]">
+                <div className="flex items-center gap-8 border-b border-white/[0.08] overflow-x-auto">
                   {(boot.system.gpuFamily === "nvidiaRtx"
                     ? ([
                         ["frameGen", t.tabFrameGen],
                         ["optiscaler", t.tabOptiScaler],
                         ["swapper", t.tabDlssSwapper],
+                        ["mods", t.tabMods],
                       ] as const)
                     : ([
                         ["optiscaler", t.tabOptiScaler],
                         ["swapper", t.tabDlssSwapper],
                         ["frameGen", t.tabFrameGen],
+                        ["mods", t.tabMods],
                       ] as const)
                   ).map(([tabKey, tabLabel]) => (
                     <button
                       key={tabKey}
                       type="button"
                       onClick={() => setActiveTab(tabKey)}
-                      className={`pb-3 text-[15px] border-b-2 transition-colors cursor-pointer ${
+                      className={`pb-3 text-[15px] border-b-2 transition-colors cursor-pointer shrink-0 ${
                         activeTab === tabKey
                           ? "border-[#76b900] text-[#ededed] font-semibold"
                           : "border-transparent text-[#a1a1a6] hover:text-[#ededed]"
                       }`}
                     >
-                      <bdi dir="ltr">{tabLabel}</bdi>
+                      <bdi>{tabLabel}</bdi>
                     </button>
                   ))}
                 </div>
 
-                {activeTab === "optiscaler" ? (
+                {activeTab === "mods" ? (
+                  <GameModsTab
+                    t={t}
+                    lang={lang}
+                    status={gameModStatuses[selectedGame.id] ?? null}
+                    busyOp={busyModOp}
+                    onOpenNexus={(url) => {
+                      api
+                        .openExternalUrl(url)
+                        .catch((e) => pushToast("err", String(e)));
+                    }}
+                    onPickAndInstallMod={() =>
+                      void handlePickAndInstallGameMod()
+                    }
+                    onInstallPrerequisite={(pid) =>
+                      void handleInstallModPrerequisite(pid)
+                    }
+                    onUninstallMod={(modId) =>
+                      void handleUninstallGameModEntry(modId)
+                    }
+                    onOpenFolder={() =>
+                      handleOpenFolderSafe(selectedGame.rootDir)
+                    }
+                  />
+                ) : activeTab === "optiscaler" ? (
                   <OptiScalerTab
                     t={t}
                     gpuFamily={boot.system.gpuFamily}
@@ -2133,9 +2259,15 @@ export default function App() {
       {dragging && (
         <div className="fixed inset-0 z-50 bg-[#141415]/90 border-2 border-dashed border-[#76b900] m-4 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <div className="text-[18px] font-semibold text-[#ededed]">
-            {t.dropOverlayTitle}
+            {activeGameId && activeTab === "mods" && !isBlocked
+              ? t.modsDropOverlayTitle
+              : t.dropOverlayTitle}
           </div>
-          <div className="text-[14px] text-[#a1a1a6]">{t.dropOverlaySub}</div>
+          <div className="text-[14px] text-[#a1a1a6]">
+            {activeGameId && activeTab === "mods" && !isBlocked
+              ? t.modsDropOverlaySub
+              : t.dropOverlaySub}
+          </div>
         </div>
       )}
 

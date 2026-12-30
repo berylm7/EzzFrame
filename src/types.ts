@@ -408,4 +408,52 @@ export interface ResolvedSavePath {
   exists: boolean;
 }
 
+export interface ModPrerequisiteStatus {
+  id: string;
+  name: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  installed: boolean;
+  managedByFrameshift: boolean;
+  autoInstallable: boolean;
+  officialUrl: string;
+  version?: string | null;
+  dropHintAr?: string | null;
+  dropHintEn?: string | null;
+}
+
+export interface InstalledGameMod {
+  modId: string;
+  gameId: string;
+  name: string;
+  sourceFilename: string;
+  routeLabel: string;
+  targetDir: string;
+  installedAt: string;
+  isPrerequisite: boolean;
+  prerequisiteId?: string | null;
+  version?: string | null;
+  installedFiles: string[];
+  backups: {
+    filename: string;
+    backupPath: string;
+    targetPath?: string | null;
+  }[];
+}
+
+export interface GameModStatus {
+  profileId: string;
+  engineLabel: string;
+  nexusUrl: string;
+  nexusDirectMatch: boolean;
+  supportedExtensions: string[];
+  installDestinationHint: string;
+  onlineWarningAr?: string | null;
+  onlineWarningEn?: string | null;
+  guideNoteAr: string;
+  guideNoteEn: string;
+  prerequisites: ModPrerequisiteStatus[];
+  installedMods: InstalledGameMod[];
+}
+
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";
