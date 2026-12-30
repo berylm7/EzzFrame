@@ -1,0 +1,114 @@
+name: Release (Verified Cloud Build)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & publish (e.g. v1.5.6)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-and-release:
+    name: Build Windows Installer & Attest Provenance
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if (-not $tag.StartsWith("v")) {
+            throw "Release tag must start with 'v' (got '$tag')."
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust tests before building installer
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows NSIS installer
+        run: npm run tauri -- build
+
+      - name: Generate SHA-256 checksums
+        id: checksums
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "EzzFrame_*_x64-setup.exe" | Select-Object -First 1
+          if (-not $exe) {
+            throw "NSIS installer not found after build."
+          }
+          $hash = (Get-FileHash -Path $exe.FullName -Algorithm SHA256).Hash
+          $sumFile = Join-Path $exe.DirectoryName "SHA256SUMS.txt"
+          "$hash  $($exe.Name)" | Set-Content -Path $sumFile -Encoding ascii
+          "exe_path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "exe_name=$($exe.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sum_file=$sumFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Generate GitHub Build Provenance Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.checksums.outputs.exe_path }}
+
+      - name: Publish GitHub Release with verified assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $exePath = "${{ steps.checksums.outputs.exe_path }}"
+          $exeName = "${{ steps.checksums.outputs.exe_name }}"
+          $sumFile = "${{ steps.checksums.outputs.sum_file }}"
+          $sha = "${{ steps.checksums.outputs.sha256 }}"
+          $notes = @"
+          ### Verified GitHub Actions Cloud Build
+
+          This installer was compiled directly from public source code on GitHub's \`windows-latest\` runner and signed with a **GitHub Build Provenance Attestation**.
+
+          - **SHA-256 (\`$exeName\`):** \`$sha\`
+          - **Verify provenance:** \`gh attestation verify $exeName --repo ${{ github.repository }}\`
+          - **Security Policy:** See [SECURITY.md](https://github.com/${{ github.repository }}/blob/main/SECURITY.md)
+          - **Support & Bug Reports:** [Join our Discord](https://discord.gg/nyAgMRwxbq)
+          "@
+
+          $exists = $true
+          gh release view $tag --repo "${{ github.repository }}" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) { $exists = $false }
+
+          if ($exists) {
+            gh release upload $tag $exePath $sumFile --clobber --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $exePath $sumFile `
+              --repo "${{ github.repository }}" `
+              --title "EzzFrame $tag" `
+              --notes $notes `
+              --generate-notes
+          }
