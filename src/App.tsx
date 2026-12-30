@@ -39,6 +39,7 @@ import type {
   LogDiagnostics,
   ManifestDllRecord,
   MfgUnlockerGameStatus,
+  ModCatalogGame,
   OptiScalerConfig,
   OptiScalerGameStatus,
   PackageCapabilities,
@@ -101,6 +102,8 @@ export default function App() {
     "library" | "arabic" | "saves" | "mods"
   >("library");
   const [activeModsGameId, setActiveModsGameId] = useState<string | null>(null);
+  const [modsResetTick, setModsResetTick] = useState(0);
+  const [modCatalog, setModCatalog] = useState<ModCatalogGame[]>([]);
   const [arabicCatalog, setArabicCatalog] = useState<ArabicCatalog | null>(
     null
   );
@@ -333,6 +336,10 @@ export default function App() {
 
   useEffect(() => {
     void loadBootstrap();
+    api
+      .getModCatalog()
+      .then((list) => setModCatalog(list))
+      .catch(() => {});
   }, [loadBootstrap]);
 
   // Silent background auto-update for dlssg_for_sm86 (only on RTX 20/30/50 where it's used)
@@ -562,7 +569,7 @@ export default function App() {
   );
 
   const handleAddManualPath = useCallback(
-    async (inputPath: string) => {
+    async (inputPath: string, stayInMods = false) => {
       setBusyAction("addGame");
       try {
         const entry = await api.addManualGame(inputPath);
@@ -573,8 +580,20 @@ export default function App() {
             : [entry, ...prev];
         });
         void loadArtworksForGames([entry]);
-        setActiveSection("library");
-        await handleOpenGame(entry.id);
+        if (stayInMods) {
+          setActiveSection("mods");
+          setActiveModsGameId(entry.id);
+          void refreshAnalysis(entry.id, false);
+          api
+            .getGameModStatus(entry.id)
+            .then((st) =>
+              setGameModStatuses((prev) => ({ ...prev, [entry.id]: st }))
+            )
+            .catch(() => {});
+        } else {
+          setActiveSection("library");
+          await handleOpenGame(entry.id);
+        }
         if (entry.anticheat?.detected) {
           pushToast("err", t.toastGameAddedBlocked);
         } else {
@@ -586,7 +605,14 @@ export default function App() {
         setBusyAction(null);
       }
     },
-    [handleOpenGame, pushToast, t.toastGameAdded, t.toastGameAddedBlocked]
+    [
+      handleOpenGame,
+      loadArtworksForGames,
+      pushToast,
+      refreshAnalysis,
+      t.toastGameAdded,
+      t.toastGameAddedBlocked,
+    ]
   );
 
   const handleInstallGameModFile = useCallback(
@@ -747,7 +773,16 @@ export default function App() {
   const handlePickFolder = async () => {
     try {
       const path = await api.pickFolder(t.addFolder);
-      if (path) await handleAddManualPath(path);
+      if (path) await handleAddManualPath(path, false);
+    } catch (e) {
+      pushToast("err", String(e));
+    }
+  };
+
+  const handlePickFolderForMods = async () => {
+    try {
+      const path = await api.pickFolder(t.addFolder);
+      if (path) await handleAddManualPath(path, true);
     } catch (e) {
       pushToast("err", String(e));
     }
@@ -1596,7 +1631,10 @@ export default function App() {
           setActiveSection(sec);
           if (sec === "library") setActiveGameId(null);
           if (sec === "saves") setSavesResetTick((n) => n + 1);
-          if (sec === "mods") setActiveModsGameId(null);
+          if (sec === "mods") {
+            setActiveModsGameId(null);
+            setModsResetTick((n) => n + 1);
+          }
         }}
         onOpenSupport={() => setShowSupport(true)}
         onToggleLang={handleToggleLang}
@@ -1705,15 +1743,17 @@ export default function App() {
           t={t}
           lang={lang}
           games={games}
+          modCatalog={modCatalog}
           artworks={artworks}
           analyses={analyses}
           modStatuses={gameModStatuses}
           selectedGameId={activeModsGameId}
+          resetSignal={modsResetTick}
           scanning={scanning}
           busyOp={busyModOp}
           onSelectGame={handleSelectModsGame}
           onScanGames={handleScanGames}
-          onAddFolder={handlePickFolder}
+          onAddFolder={handlePickFolderForMods}
           onOpenNexus={(url) => {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
           }}

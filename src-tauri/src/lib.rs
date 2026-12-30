@@ -25,8 +25,8 @@ use crate::dlss_swapper::{
     scan_game_swappable_dlls, swap_game_dll, validate_swappable_target_path,
 };
 use crate::game_mods::{
-    build_game_mod_status, install_local_mod_for_game, install_prerequisite_for_game,
-    uninstall_game_mod_entry,
+    build_game_mod_status, build_mod_catalog_games, install_local_mod_for_game,
+    install_prerequisite_for_game, uninstall_game_mod_entry,
 };
 use crate::ini::{preset_config, PresetKind};
 use crate::installer::{
@@ -44,7 +44,8 @@ use crate::models::{
     ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
     DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
     GameEntry, GameModStatus, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
-    MfgUnlockerGameStatus, MfgUnlockerPackageInfo, OptiScalerConfig, OptiScalerGameStatus,
+    MfgUnlockerGameStatus, MfgUnlockerPackageInfo, ModCatalogGame, OptiScalerConfig,
+    OptiScalerGameStatus,
     OptiScalerPackageInfo, PackageCapabilities, PackageInfo, ResolvedSavePath, RestoreAllSummary,
     SaveFileCatalog, SaveFileManifest, SwappableDllKind, SystemReadiness,
 };
@@ -2368,6 +2369,11 @@ async fn export_save_folder_cmd(
 }
 
 #[tauri::command]
+fn get_mod_catalog_cmd() -> Vec<ModCatalogGame> {
+    build_mod_catalog_games()
+}
+
+#[tauri::command]
 fn get_game_mod_status_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
@@ -2526,6 +2532,7 @@ pub fn run() {
             install_local_save_file_cmd,
             restore_save_file_cmd,
             export_save_folder_cmd,
+            get_mod_catalog_cmd,
             get_game_mod_status_cmd,
             install_game_mod_file_cmd,
             install_mod_prerequisite_cmd,

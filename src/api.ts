@@ -22,6 +22,7 @@ import type {
   LogDiagnostics,
   ManifestDllRecord,
   MfgUnlockerGameStatus,
+  ModCatalogGame,
   OptiScalerConfig,
   OptiScalerGameStatus,
   PackageInfo,
@@ -113,6 +114,7 @@ export const api = {
     invoke<void>("restore_save_file_cmd", { saveKey }),
   exportSaveFolder: (sourceDir: string, destZipPath: string) =>
     invoke<number>("export_save_folder_cmd", { sourceDir, destZipPath }),
+  getModCatalog: () => invoke<ModCatalogGame[]>("get_mod_catalog_cmd"),
   getGameModStatus: (gameId: string) =>
     invoke<GameModStatus>("get_game_mod_status_cmd", { gameId }),
   installGameModFile: (gameId: string, filePath: string) =>

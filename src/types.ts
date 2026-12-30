@@ -456,4 +456,18 @@ export interface GameModStatus {
   installedMods: InstalledGameMod[];
 }
 
+export interface ModCatalogGame {
+  profileId: string;
+  name: string;
+  engineLabel: string;
+  nexusUrl: string;
+  steamAppId?: string | null;
+  installDestinationHint: string;
+  onlineWarningAr?: string | null;
+  onlineWarningEn?: string | null;
+  guideNoteAr: string;
+  guideNoteEn: string;
+  prerequisites: ModPrerequisiteStatus[];
+}
+
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

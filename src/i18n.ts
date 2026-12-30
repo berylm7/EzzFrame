@@ -335,6 +335,19 @@ export interface Dictionary {
   modsPageSubtitle: string;
   modsBackToGames: string;
   modsOpenGameAction: string;
+  modsBrowseGameAction: string;
+  modsFilterAll: string;
+  modsFilterInstalled: string;
+  modsSectionInstalled: string;
+  modsSectionSupported: string;
+  modsOnPcBadge: string;
+  modsNotInstalledBannerTitle: string;
+  modsNotInstalledBannerDesc: string;
+  modsLocateGameFolderAction: string;
+  modsSearchNoResultsTitle: string;
+  modsSearchNoResultsHint: string;
+  modsAutoInstallBadge: string;
+  modsManualDropBadge: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -746,9 +759,24 @@ export const dict: Record<Lang, Dictionary> = {
     toastModRemoved: "تمت إزالة المود واستعادة الملفات الأصلية",
     toastModPrereqInstalled: "تم تحميل وتثبيت الأداة الأساسية بنجاح",
     modsPageSubtitle:
-      "اختر أي لعبة من مكتبتك لفتح صفحتها على Nexus Mods وتركيب المودات والمتطلبات تلقائياً بأمان",
+      "تصفّح جميع الألعاب المدعومة للمودات أو اختر لعبة مثبتة على جهازك لفتح Nexus Mods وتثبيت المودات والمتطلبات تلقائياً بأمان",
     modsBackToGames: "العودة لقائمة الألعاب",
     modsOpenGameAction: "إدارة المودات",
+    modsBrowseGameAction: "عرض التفاصيل",
+    modsFilterAll: "كل الألعاب المدعومة",
+    modsFilterInstalled: "المثبتة على جهازك",
+    modsSectionInstalled: "ألعابك المثبتة على الجهاز",
+    modsSectionSupported: "الألعاب المدعومة للمودات",
+    modsOnPcBadge: "على جهازك",
+    modsNotInstalledBannerTitle: "هذه اللعبة غير مرصودة على جهازك حالياً",
+    modsNotInstalledBannerDesc:
+      "يمكنك تصفح موداتها على Nexus Mods والاطلاع على الأدوات المطلوبة الآن، وإذا كانت اللعبة مثبّتة لديك حدد مجلدها لبدء تثبيت المودات مباشرة.",
+    modsLocateGameFolderAction: "تحديد مجلد اللعبة لتثبيت المودات",
+    modsSearchNoResultsTitle: "لا توجد ألعاب مطابقة للبحث",
+    modsSearchNoResultsHint:
+      "جرّب البحث باسم مختلف، أو اضغط «إضافة لعبة» لإضافة أي لعبة أخرى من جهازك.",
+    modsAutoInstallBadge: "تثبيت تلقائي بضغطة زر",
+    modsManualDropBadge: "تحميل رسمي وسحب للتطبيق",
   },
   en: {
     appName: "FrameShift",
@@ -1153,8 +1181,23 @@ export const dict: Record<Lang, Dictionary> = {
     toastModRemoved: "Mod removed and original files restored",
     toastModPrereqInstalled: "Core framework downloaded and installed",
     modsPageSubtitle:
-      "Pick any game from your library to open its Nexus Mods page and install mods and frameworks safely",
+      "Browse all mod-supported games or open an installed game on your PC to launch Nexus Mods and install mods and frameworks safely",
     modsBackToGames: "Back to games",
     modsOpenGameAction: "Manage mods",
+    modsBrowseGameAction: "View details",
+    modsFilterAll: "All supported",
+    modsFilterInstalled: "Installed on PC",
+    modsSectionInstalled: "Installed on your PC",
+    modsSectionSupported: "Supported games for mods",
+    modsOnPcBadge: "On this PC",
+    modsNotInstalledBannerTitle: "Game not detected on this PC yet",
+    modsNotInstalledBannerDesc:
+      "You can browse its Nexus Mods page and review required frameworks now. If you already own and installed it, locate its folder to start installing mods.",
+    modsLocateGameFolderAction: "Locate game folder to mod",
+    modsSearchNoResultsTitle: "No matching games found",
+    modsSearchNoResultsHint:
+      "Try a different search term, or click Add Game to add any game installed on your PC.",
+    modsAutoInstallBadge: "1-click auto install",
+    modsManualDropBadge: "Official download & drop",
   },
 };

@@ -749,3 +749,22 @@ pub struct GameModStatus {
     pub prerequisites: Vec<ModPrerequisiteStatus>,
     pub installed_mods: Vec<InstalledGameMod>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModCatalogGame {
+    pub profile_id: String,
+    pub name: String,
+    pub engine_label: String,
+    pub nexus_url: String,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
+    pub install_destination_hint: String,
+    #[serde(default)]
+    pub online_warning_ar: Option<String>,
+    #[serde(default)]
+    pub online_warning_en: Option<String>,
+    pub guide_note_ar: String,
+    pub guide_note_en: String,
+    pub prerequisites: Vec<ModPrerequisiteStatus>,
+}
