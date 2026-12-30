@@ -228,6 +228,23 @@ export interface Dictionary {
   toastArabicInstalled: string;
   toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
+  rtx40MfgCardTitle: string;
+  rtx40MfgCardDesc: string;
+  rtx40MfgToggleLabel: string;
+  rtx50MfgCardTitle: string;
+  rtx50MfgCardDesc: string;
+  rtx50MfgProxyHint: string;
+  rtx50MfgDefault: string;
+  toastMfgDriverSaved: string;
+  spoofArchModeLabel: string;
+  spoofArchAuto: string;
+  spoofArchForceOn: string;
+  spoofArchForceOff: string;
+  spoofArchValueLabel: string;
+  spoofArchValueAuto: string;
+  spoofArchValueAda: string;
+  spoofArchValueBlackwell: string;
+  summarySpoofArch: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -512,6 +529,26 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "تم تثبيت التعريب بنجاح",
     toastArabicInstallerLaunched: "تم فتح مثبّت التعريب",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
+    rtx40MfgCardTitle: "فتح Multi-Frame Gen (3X / 4X) لكروت RTX 4000",
+    rtx40MfgCardDesc:
+      "يُعرّف الكرت للعبة كمعمارية Blackwell حتى تفتح قوائم 3X و 4X داخل اللعبة بدلاً من الاقتصار على 2X.",
+    rtx40MfgToggleLabel: "تفعيل وضع Blackwell Spoof تلقائياً (موصى به لـ 3X فأعلى)",
+    rtx50MfgCardTitle: "تفعيل Multi-Frame Gen الرسمي (تعريف NVIDIA — RTX 5000)",
+    rtx50MfgCardDesc:
+      "يفرض 2X أو 3X أو 4X مباشرة من تعريف NVIDIA بالهاردوير وبأداء أصلي 100% بدون حقن أي ملف DLL.",
+    rtx50MfgProxyHint:
+      "محرك dlssg_for_sm86 بالأسفل اختياري على RTX 5000 (يفيد فقط لفتح 5X / 6X أو XeSS-FG).",
+    rtx50MfgDefault: "افتراضي اللعبة",
+    toastMfgDriverSaved: "تم تطبيق مضاعف الإطارات الرسمي في تعريف NVIDIA",
+    spoofArchModeLabel: "تزييف معمارية الكرت للعبة",
+    spoofArchAuto: "تلقائي (Auto)",
+    spoofArchForceOn: "مفعّل دائماً (1)",
+    spoofArchForceOff: "معطّل (0)",
+    spoofArchValueLabel: "المعمارية المبلّغ عنها",
+    spoofArchValueAuto: "تلقائي (Auto)",
+    spoofArchValueAda: "Ada (RTX 4000)",
+    spoofArchValueBlackwell: "Blackwell (RTX 5000)",
+    summarySpoofArch: "معمارية التزييف",
   },
   en: {
     appName: "FrameShift",
@@ -789,5 +826,25 @@ export const dict: Record<Lang, Dictionary> = {
     toastArabicInstalled: "Arabic patch installed",
     toastArabicInstallerLaunched: "Arabic installer opened",
     toastArabicRemoved: "Arabic patch removed and original files restored",
+    rtx40MfgCardTitle: "Unlock 3X / 4X Multi-Frame Gen on RTX 4000",
+    rtx40MfgCardDesc:
+      "Reports Blackwell architecture to the game so in-game 3X and 4X multipliers unlock instead of capping at 2X.",
+    rtx40MfgToggleLabel: "Enable Blackwell Spoof automatically (recommended for 3X+)",
+    rtx50MfgCardTitle: "Native Multi-Frame Gen Override (NVIDIA Driver — RTX 5000)",
+    rtx50MfgCardDesc:
+      "Forces 2X, 3X, or 4X directly in your NVIDIA driver with native hardware performance and zero DLL injection.",
+    rtx50MfgProxyHint:
+      "The dlssg_for_sm86 proxy below is optional on RTX 5000 (only needed for 5X / 6X or XeSS-FG).",
+    rtx50MfgDefault: "Game default",
+    toastMfgDriverSaved: "Native NVIDIA driver Multi-Frame Gen override saved",
+    spoofArchModeLabel: "Spoof GPU architecture to game",
+    spoofArchAuto: "Auto",
+    spoofArchForceOn: "Force enabled (1)",
+    spoofArchForceOff: "Disabled (0)",
+    spoofArchValueLabel: "Reported architecture",
+    spoofArchValueAuto: "Auto",
+    spoofArchValueAda: "Ada (RTX 4000)",
+    spoofArchValueBlackwell: "Blackwell (RTX 5000)",
+    summarySpoofArch: "Spoofed arch",
   },
 };

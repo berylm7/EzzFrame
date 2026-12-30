@@ -9,6 +9,8 @@ import type {
   AutoUpdateResult,
   BootstrapState,
   DlssManifestSummary,
+  DlssMfgDriverOverride,
+  DlssMfgDriverStatus,
   DlssPresetOverride,
   DlssPresetStatus,
   GameAnalysis,
@@ -134,6 +136,13 @@ export const api = {
     invoke<DlssPresetStatus>("get_game_dlss_preset_cmd", { gameId }),
   setGameDlssPreset: (gameId: string, preset: DlssPresetOverride) =>
     invoke<DlssPresetStatus>("set_game_dlss_preset_cmd", { gameId, preset }),
+  getGameDlssMfgOverride: (gameId: string) =>
+    invoke<DlssMfgDriverStatus>("get_game_dlss_mfg_override_cmd", { gameId }),
+  setGameDlssMfgOverride: (gameId: string, mode: DlssMfgDriverOverride) =>
+    invoke<DlssMfgDriverStatus>("set_game_dlss_mfg_override_cmd", {
+      gameId,
+      mode,
+    }),
   restoreAllGames: () => invoke<RestoreAllSummary>("restore_all_games_cmd"),
 
   pickFolder: async (title: string): Promise<string | null> => {

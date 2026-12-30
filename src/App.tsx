@@ -18,6 +18,8 @@ import type {
   ArabicPatchManifest,
   BootstrapState,
   DlssManifestSummary,
+  DlssMfgDriverOverride,
+  DlssMfgDriverStatus,
   DlssPresetOverride,
   DlssPresetStatus,
   GameAnalysis,
@@ -125,6 +127,10 @@ export default function App() {
     Record<string, DlssPresetStatus>
   >({});
   const [savingPreset, setSavingPreset] = useState(false);
+  const [dlssMfgOverrides, setDlssMfgOverrides] = useState<
+    Record<string, DlssMfgDriverStatus>
+  >({});
+  const [savingMfgOverride, setSavingMfgOverride] = useState(false);
 
   // App self-updater & global restore state
   const [appUpdate, setAppUpdate] = useState<AppUpdateInfo | null>(null);
@@ -200,7 +206,16 @@ export default function App() {
             setConfig(res.currentIni);
             setActivePreset("custom");
           } else {
-            setConfig(DEFAULT_CONFIG);
+            const isRtx40Tier = boot?.system?.gpuTier === "rtx40Ada";
+            setConfig(
+              isRtx40Tier
+                ? {
+                    ...DEFAULT_CONFIG,
+                    spoofArchToGame: "1",
+                    spoofArchValue: "Blackwell",
+                  }
+                : DEFAULT_CONFIG
+            );
             setActivePreset("recommended");
           }
         }
@@ -208,7 +223,7 @@ export default function App() {
         pushToast("err", String(e));
       }
     },
-    [pushToast]
+    [boot?.system?.gpuTier, pushToast]
   );
 
   const loadBootstrap = useCallback(async () => {
@@ -317,6 +332,12 @@ export default function App() {
       api
         .getGameDlssPreset(gameId)
         .then((st) => setDlssPresets((prev) => ({ ...prev, [gameId]: st })))
+        .catch(() => {});
+      api
+        .getGameDlssMfgOverride(gameId)
+        .then((st) =>
+          setDlssMfgOverrides((prev) => ({ ...prev, [gameId]: st }))
+        )
         .catch(() => {});
     },
     [boot?.system?.gpuFamily, refreshAnalysis]
@@ -485,6 +506,11 @@ export default function App() {
   const handleApplyPreset = async (preset: PresetKind) => {
     try {
       const next = await api.getPresetConfig(preset);
+      const isRtx40Tier = boot?.system?.gpuTier === "rtx40Ada";
+      if (isRtx40Tier && next.maxGeneratedFrames >= 2) {
+        next.spoofArchToGame = "1";
+        next.spoofArchValue = "Blackwell";
+      }
       setConfig(next);
       setActivePreset(preset);
     } catch (e) {
@@ -722,6 +748,20 @@ export default function App() {
       pushToast("err", String(e));
     } finally {
       setSavingPreset(false);
+    }
+  };
+
+  const handleChangeDlssMfgDriver = async (mode: DlssMfgDriverOverride) => {
+    if (!selectedGame) return;
+    setSavingMfgOverride(true);
+    try {
+      const status = await api.setGameDlssMfgOverride(selectedGame.id, mode);
+      setDlssMfgOverrides((prev) => ({ ...prev, [selectedGame.id]: status }));
+      pushToast("ok", t.toastMfgDriverSaved);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setSavingMfgOverride(false);
     }
   };
 
@@ -1211,6 +1251,92 @@ export default function App() {
                         </p>
                       )}
 
+                      {/* RTX 5000 Native Driver Multi-Frame Gen Override */}
+                      {boot.system.gpuTier === "rtx50Blackwell" && (
+                        <section className="p-4 rounded-xl bg-[#1a1a1c] border border-[#76b900]/35 space-y-3">
+                          <div className="space-y-1">
+                            <div className="text-[14px] font-semibold text-[#ededed]">
+                              {t.rtx50MfgCardTitle}
+                            </div>
+                            <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                              {t.rtx50MfgCardDesc}
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#141415] border border-white/[0.08]">
+                            {(
+                              [
+                                { val: "default", label: t.rtx50MfgDefault },
+                                { val: "x2", label: "2X" },
+                                { val: "x3", label: "3X" },
+                                { val: "x4", label: "4X" },
+                              ] as const
+                            ).map((opt) => {
+                              const currentMode =
+                                dlssMfgOverrides[selectedGame.id]?.mode ??
+                                "default";
+                              const active = currentMode === opt.val;
+                              return (
+                                <button
+                                  key={opt.val}
+                                  type="button"
+                                  disabled={savingMfgOverride}
+                                  onClick={() =>
+                                    void handleChangeDlssMfgDriver(opt.val)
+                                  }
+                                  className={`h-9 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
+                                    active
+                                      ? "bg-[#76b900] text-[#0c1106] font-semibold"
+                                      : "text-[#a1a1a6] hover:text-[#ededed]"
+                                  }`}
+                                >
+                                  <bdi>{opt.label}</bdi>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[12px] text-[#7e7e85]">
+                            {t.rtx50MfgProxyHint}
+                          </p>
+                        </section>
+                      )}
+
+                      {/* RTX 4000 Blackwell Spoof Unlock for 3X / 4X+ */}
+                      {boot.system.gpuTier === "rtx40Ada" && (
+                        <section className="p-4 rounded-xl bg-[#1a1a1c] border border-[#76b900]/35 space-y-2.5">
+                          <div className="space-y-1">
+                            <div className="text-[14px] font-semibold text-[#ededed]">
+                              {t.rtx40MfgCardTitle}
+                            </div>
+                            <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                              {t.rtx40MfgCardDesc}
+                            </p>
+                          </div>
+                          <label className="flex items-center gap-2.5 text-[13px] text-[#ededed] cursor-pointer pt-0.5">
+                            <input
+                              type="checkbox"
+                              checked={
+                                config.spoofArchToGame === "1" &&
+                                config.spoofArchValue.toLowerCase() ===
+                                  "blackwell"
+                              }
+                              onChange={(e) => {
+                                const enabled = e.target.checked;
+                                setConfig({
+                                  ...config,
+                                  spoofArchToGame: enabled ? "1" : "Auto",
+                                  spoofArchValue: enabled
+                                    ? "Blackwell"
+                                    : "Auto",
+                                });
+                                setActivePreset("custom");
+                              }}
+                              className="accent-[#76b900] w-4 h-4"
+                            />
+                            <span>{t.rtx40MfgToggleLabel}</span>
+                          </label>
+                        </section>
+                      )}
+
                       {/* Flat Hairline Radio List for Mode (breaks AI 3-equal-card template) */}
                       <section className="space-y-3">
                         <h2 className="text-[14px] font-medium text-[#a1a1a6]">
@@ -1304,10 +1430,19 @@ export default function App() {
                                 type="button"
                                 disabled={disabled}
                                 onClick={() => {
-                                  setConfig({
+                                  const nextCfg: IniConfig = {
                                     ...config,
                                     maxGeneratedFrames: opt.val,
-                                  });
+                                  };
+                                  if (
+                                    boot.system.gpuTier === "rtx40Ada" &&
+                                    opt.val >= 2 &&
+                                    nextCfg.spoofArchToGame === "Auto"
+                                  ) {
+                                    nextCfg.spoofArchToGame = "1";
+                                    nextCfg.spoofArchValue = "Blackwell";
+                                  }
+                                  setConfig(nextCfg);
                                   setActivePreset("custom");
                                 }}
                                 className={`h-9 rounded-lg text-[14px] font-medium transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
@@ -1420,6 +1555,22 @@ export default function App() {
                                 : "Auto"}
                           </bdi>
                         </div>
+                        {(config.spoofArchToGame !== "Auto" ||
+                          config.spoofArchValue !== "Auto") && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#7e7e85]">
+                              {t.summarySpoofArch}
+                            </span>
+                            <bdi
+                              dir="ltr"
+                              className="font-mono-data text-[#76b900]"
+                            >
+                              {config.spoofArchToGame === "0"
+                                ? "Off"
+                                : config.spoofArchValue}
+                            </bdi>
+                          </div>
+                        )}
                       </div>
                     </aside>
                   </div>

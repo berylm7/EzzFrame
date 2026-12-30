@@ -59,8 +59,9 @@ export function AdvancedPanel({
   const [open, setOpen] = useState(false);
 
   const isXess = config.engine.toUpperCase() === "XESS";
-  const srAllowed = caps.hasSr && gpuTier !== "rtx4050";
-  const rrAllowed = caps.hasRr && gpuTier !== "rtx4050";
+  const isRtx40Or50 = gpuTier === "rtx40Ada" || gpuTier === "rtx50Blackwell";
+  const srAllowed = caps.hasSr && !isRtx40Or50;
+  const rrAllowed = caps.hasRr && !isRtx40Or50;
   const activeCandidate = analysis.recommendation.candidates.find(
     (c) => c.name === selectedProxy
   );
@@ -351,6 +352,36 @@ export function AdvancedPanel({
                 <option value="F9">F9</option>
                 <option value="F10">F10</option>
                 <option value="Insert">Insert</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[13px] text-[#a1a1a6]">
+                {t.spoofArchModeLabel}
+              </label>
+              <select
+                value={config.spoofArchToGame}
+                onChange={(e) => update({ spoofArchToGame: e.target.value })}
+                className="w-full h-9 px-3 rounded-lg bg-[#141415] border border-white/[0.08] text-[13px] text-[#ededed]"
+              >
+                <option value="Auto">{t.spoofArchAuto}</option>
+                <option value="1">{t.spoofArchForceOn}</option>
+                <option value="0">{t.spoofArchForceOff}</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[13px] text-[#a1a1a6]">
+                {t.spoofArchValueLabel}
+              </label>
+              <select
+                value={config.spoofArchValue}
+                onChange={(e) => update({ spoofArchValue: e.target.value })}
+                className="w-full h-9 px-3 rounded-lg bg-[#141415] border border-white/[0.08] text-[13px] text-[#ededed]"
+              >
+                <option value="Auto">{t.spoofArchValueAuto}</option>
+                <option value="Ada">{t.spoofArchValueAda}</option>
+                <option value="Blackwell">{t.spoofArchValueBlackwell}</option>
               </select>
             </div>
           </div>

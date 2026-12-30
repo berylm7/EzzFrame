@@ -1,4 +1,6 @@
-use crate::models::{AppError, DlssPresetOverride, DlssPresetStatus};
+use crate::models::{
+    AppError, DlssMfgDriverOverride, DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus,
+};
 use std::ffi::{c_void, CStr};
 use std::mem::{size_of, transmute, zeroed};
 use std::os::windows::ffi::OsStrExt;
@@ -19,14 +21,20 @@ const ID_DRS_GET_SETTING: u32 = 0x73BF8338;
 const ID_DRS_SET_SETTING: u32 = 0x577DD202;
 const ID_DRS_DELETE_PROFILE_SETTING: u32 = 0xE4A26362;
 
-// Official NVIDIA Driver Restricted Setting (DRS) IDs for DLSS 4 Model Overrides
+// Official NVIDIA Driver Restricted Setting (DRS) IDs for DLSS 4 Model & MFG Overrides
 const SETTING_NGX_DLSS_SR_OVERRIDE: u32 = 0x10E41E01;
 const SETTING_NGX_DLSS_SR_OVERRIDE_PRESET: u32 = 0x10E41DF3;
+const SETTING_NGX_DLSS_FG_OVERRIDE: u32 = 0x10E41E03;
+const SETTING_NGX_DLSSG_MULTI_FRAME_COUNT: u32 = 0x104D6667;
 
 const PRESET_VAL_LATEST: u32 = 0x00FF_FFFF;
 const PRESET_VAL_K: u32 = 0x0000_000B;
 const PRESET_VAL_J: u32 = 0x0000_000A;
 const PRESET_VAL_E: u32 = 0x0000_0005;
+
+const MFG_COUNT_2X: u32 = 0x0000_0001;
+const MFG_COUNT_3X: u32 = 0x0000_0002;
+const MFG_COUNT_4X: u32 = 0x0000_0003;
 
 const NVAPI_OK: i32 = 0;
 const NVDRS_DWORD_TYPE: u32 = 0;
@@ -430,6 +438,174 @@ pub fn set_game_dlss_preset(
     })
 }
 
+pub fn mfg_to_count(mode: DlssMfgDriverOverride) -> Option<u32> {
+    match mode {
+        DlssMfgDriverOverride::Default => None,
+        DlssMfgDriverOverride::X2 => Some(MFG_COUNT_2X),
+        DlssMfgDriverOverride::X3 => Some(MFG_COUNT_3X),
+        DlssMfgDriverOverride::X4 => Some(MFG_COUNT_4X),
+    }
+}
+
+pub fn count_to_mfg(override_enabled: bool, raw_val: u32) -> DlssMfgDriverOverride {
+    if !override_enabled {
+        return DlssMfgDriverOverride::Default;
+    }
+    match raw_val {
+        MFG_COUNT_2X => DlssMfgDriverOverride::X2,
+        MFG_COUNT_3X => DlssMfgDriverOverride::X3,
+        MFG_COUNT_4X => DlssMfgDriverOverride::X4,
+        _ => DlssMfgDriverOverride::Default,
+    }
+}
+
+pub fn read_game_dlss_mfg_override(exe_name: &str) -> DlssMfgDriverStatus {
+    let Some(lib) = NvapiLib::load() else {
+        return DlssMfgDriverStatus {
+            supported: false,
+            mode: DlssMfgDriverOverride::Default,
+            has_driver_profile: false,
+        };
+    };
+    let Ok(session) = DrsSession::open(&lib) else {
+        return DlssMfgDriverStatus {
+            supported: false,
+            mode: DlssMfgDriverOverride::Default,
+            has_driver_profile: false,
+        };
+    };
+
+    let mut name_buf = [0u16; NVAPI_UNICODE_STRING_MAX];
+    write_wide_buf(&mut name_buf, exe_name);
+    let mut profile: *mut c_void = std::ptr::null_mut();
+    let mut app = NvdrsApplicationV1::new_query();
+    let found = unsafe {
+        (lib.find_app_by_name)(session.handle, name_buf.as_mut_ptr(), &mut profile, &mut app)
+    };
+    if found != NVAPI_OK || profile.is_null() {
+        return DlssMfgDriverStatus {
+            supported: true,
+            mode: DlssMfgDriverOverride::Default,
+            has_driver_profile: false,
+        };
+    }
+
+    let mut ov_setting = NvdrsSettingV1::new_query();
+    let ov_ok = unsafe {
+        (lib.get_setting)(
+            session.handle,
+            profile,
+            SETTING_NGX_DLSS_FG_OVERRIDE,
+            &mut ov_setting,
+        )
+    };
+    let ov_enabled = ov_ok == NVAPI_OK && ov_setting.current_u32() != 0;
+
+    let mut count_setting = NvdrsSettingV1::new_query();
+    let cnt_ok = unsafe {
+        (lib.get_setting)(
+            session.handle,
+            profile,
+            SETTING_NGX_DLSSG_MULTI_FRAME_COUNT,
+            &mut count_setting,
+        )
+    };
+    let mode = if cnt_ok == NVAPI_OK {
+        count_to_mfg(ov_enabled, count_setting.current_u32())
+    } else {
+        DlssMfgDriverOverride::Default
+    };
+
+    DlssMfgDriverStatus {
+        supported: true,
+        mode,
+        has_driver_profile: true,
+    }
+}
+
+pub fn set_game_dlss_mfg_override(
+    game_name: &str,
+    exe_name: &str,
+    mode: DlssMfgDriverOverride,
+) -> Result<DlssMfgDriverStatus, AppError> {
+    let lib = NvapiLib::load().ok_or_else(|| {
+        AppError::Validation("NVIDIA driver (nvapi64.dll) not available on this PC".into())
+    })?;
+    let session = DrsSession::open(&lib)
+        .map_err(|code| AppError::Validation(format!("NVAPI DRS session failed ({code})")))?;
+
+    let mut name_buf = [0u16; NVAPI_UNICODE_STRING_MAX];
+    write_wide_buf(&mut name_buf, exe_name);
+    let mut profile: *mut c_void = std::ptr::null_mut();
+    let mut app = NvdrsApplicationV1::new_query();
+    let found = unsafe {
+        (lib.find_app_by_name)(session.handle, name_buf.as_mut_ptr(), &mut profile, &mut app)
+    };
+
+    if found != NVAPI_OK || profile.is_null() {
+        if mode == DlssMfgDriverOverride::Default {
+            return Ok(DlssMfgDriverStatus {
+                supported: true,
+                mode: DlssMfgDriverOverride::Default,
+                has_driver_profile: false,
+            });
+        }
+        let mut prof_info = NvdrsProfileV1::new(&format!("FrameShift: {game_name}"));
+        let st = unsafe { (lib.create_profile)(session.handle, &mut prof_info, &mut profile) };
+        if st != NVAPI_OK || profile.is_null() {
+            return Err(AppError::Validation(format!(
+                "Failed to create NVIDIA driver profile ({st})"
+            )));
+        }
+        let mut new_app = NvdrsApplicationV1::new_create(exe_name, game_name);
+        let st = unsafe { (lib.create_app)(session.handle, profile, &mut new_app) };
+        if st != NVAPI_OK {
+            return Err(AppError::Validation(format!(
+                "Failed to link executable to NVIDIA driver profile ({st})"
+            )));
+        }
+    }
+
+    if let Some(count_val) = mfg_to_count(mode) {
+        let mut ov = NvdrsSettingV1::new_dword(SETTING_NGX_DLSS_FG_OVERRIDE, 1);
+        let st = unsafe { (lib.set_setting)(session.handle, profile, &mut ov) };
+        if st != NVAPI_OK {
+            return Err(AppError::Validation(format!(
+                "Failed to enable DLSS-FG override in NVIDIA driver ({st})"
+            )));
+        }
+        let mut cnt = NvdrsSettingV1::new_dword(SETTING_NGX_DLSSG_MULTI_FRAME_COUNT, count_val);
+        let st = unsafe { (lib.set_setting)(session.handle, profile, &mut cnt) };
+        if st != NVAPI_OK {
+            return Err(AppError::Validation(format!(
+                "Failed to set DLSS Multi-Frame count in NVIDIA driver ({st})"
+            )));
+        }
+    } else {
+        unsafe {
+            let _ = (lib.delete_setting)(session.handle, profile, SETTING_NGX_DLSS_FG_OVERRIDE);
+            let _ = (lib.delete_setting)(
+                session.handle,
+                profile,
+                SETTING_NGX_DLSSG_MULTI_FRAME_COUNT,
+            );
+        }
+    }
+
+    let st = unsafe { (lib.save_settings)(session.handle) };
+    if st != NVAPI_OK {
+        return Err(AppError::Validation(format!(
+            "Failed to save NVIDIA driver settings ({st})"
+        )));
+    }
+
+    Ok(DlssMfgDriverStatus {
+        supported: true,
+        mode,
+        has_driver_profile: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,6 +623,17 @@ mod tests {
         assert_eq!(
             hex_to_preset(false, 0x0000_000B),
             DlssPresetOverride::Default
+        );
+        assert_eq!(mfg_to_count(DlssMfgDriverOverride::Default), None);
+        assert_eq!(mfg_to_count(DlssMfgDriverOverride::X2), Some(0x0000_0001));
+        assert_eq!(mfg_to_count(DlssMfgDriverOverride::X3), Some(0x0000_0002));
+        assert_eq!(mfg_to_count(DlssMfgDriverOverride::X4), Some(0x0000_0003));
+        assert_eq!(count_to_mfg(true, 0x0000_0001), DlssMfgDriverOverride::X2);
+        assert_eq!(count_to_mfg(true, 0x0000_0002), DlssMfgDriverOverride::X3);
+        assert_eq!(count_to_mfg(true, 0x0000_0003), DlssMfgDriverOverride::X4);
+        assert_eq!(
+            count_to_mfg(false, 0x0000_0003),
+            DlssMfgDriverOverride::Default
         );
     }
 

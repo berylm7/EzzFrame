@@ -36,7 +36,8 @@ impl Serialize for AppError {
 pub enum GpuTier {
     Rtx30Sm86,
     Rtx20Sm75,
-    Rtx4050,
+    Rtx40Ada,
+    Rtx50Blackwell,
     Unsupported,
 }
 
@@ -432,6 +433,23 @@ pub enum DlssPresetOverride {
 pub struct DlssPresetStatus {
     pub supported: bool,
     pub preset: DlssPresetOverride,
+    pub has_driver_profile: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DlssMfgDriverOverride {
+    Default,
+    X2,
+    X3,
+    X4,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlssMfgDriverStatus {
+    pub supported: bool,
+    pub mode: DlssMfgDriverOverride,
     pub has_driver_profile: bool,
 }
 

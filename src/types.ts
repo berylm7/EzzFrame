@@ -1,4 +1,9 @@
-export type GpuTier = "rtx30Sm86" | "rtx20Sm75" | "rtx4050" | "unsupported";
+export type GpuTier =
+  | "rtx30Sm86"
+  | "rtx20Sm75"
+  | "rtx40Ada"
+  | "rtx50Blackwell"
+  | "unsupported";
 export type HagsStatus = "enabled" | "disabled" | "unknown";
 
 export type GpuFamily =
@@ -247,6 +252,14 @@ export type DlssPresetOverride =
 export interface DlssPresetStatus {
   supported: boolean;
   preset: DlssPresetOverride;
+  hasDriverProfile: boolean;
+}
+
+export type DlssMfgDriverOverride = "default" | "x2" | "x3" | "x4";
+
+export interface DlssMfgDriverStatus {
+  supported: boolean;
+  mode: DlssMfgDriverOverride;
   hasDriverProfile: boolean;
 }
 

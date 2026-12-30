@@ -29,9 +29,16 @@ pub fn classify_gpu(name: &str) -> GpuTier {
     if !up.contains("RTX") {
         return GpuTier::Unsupported;
     }
-    // Check RTX 50xx / 40xx / 30xx / 20xx
-    if up.contains("RTX 50") || up.contains("RTX 40") || up.contains("RTX 4000") || up.contains("RTX 5000") {
-        return GpuTier::Rtx4050;
+    // Check RTX 50xx (Blackwell) / 40xx (Ada) / 30xx (Ampere) / 20xx (Turing)
+    if up.contains("RTX 50")
+        || up.contains("RTX 5000")
+        || up.contains("RTX PRO 5000")
+        || up.contains("RTX PRO 6000")
+    {
+        return GpuTier::Rtx50Blackwell;
+    }
+    if up.contains("RTX 40") || up.contains("RTX 4000") {
+        return GpuTier::Rtx40Ada;
     }
     if up.contains("RTX 30") || up.contains("RTX A") {
         return GpuTier::Rtx30Sm86;
@@ -112,8 +119,9 @@ pub fn probe_system_readiness() -> SystemReadiness {
                 let family = classify_gpu_family(&desc);
                 let parsed_ver = raw_ver.as_deref().and_then(parse_wddm_nvidia_driver);
                 let priority = |f: &GpuFamily, t: &GpuTier| match (f, t) {
-                    (GpuFamily::NvidiaRtx, GpuTier::Rtx30Sm86) => 10,
-                    (GpuFamily::NvidiaRtx, GpuTier::Rtx4050) => 9,
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx50Blackwell) => 11,
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx40Ada) => 10,
+                    (GpuFamily::NvidiaRtx, GpuTier::Rtx30Sm86) => 9,
                     (GpuFamily::NvidiaRtx, GpuTier::Rtx20Sm75) => 8,
                     (GpuFamily::AmdRdna4, _) => 7,
                     (GpuFamily::AmdRdna3, _) => 6,
@@ -189,8 +197,10 @@ mod tests {
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 3070 Ti"), GpuTier::Rtx30Sm86);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 3060 Laptop GPU"), GpuTier::Rtx30Sm86);
         assert_eq!(classify_gpu("NVIDIA GeForce RTX 2080 Ti"), GpuTier::Rtx20Sm75);
-        assert_eq!(classify_gpu("NVIDIA GeForce RTX 4090"), GpuTier::Rtx4050);
-        assert_eq!(classify_gpu("NVIDIA GeForce RTX 5070"), GpuTier::Rtx4050);
+        assert_eq!(classify_gpu("NVIDIA GeForce RTX 4090"), GpuTier::Rtx40Ada);
+        assert_eq!(classify_gpu("NVIDIA GeForce RTX 4060 Ti"), GpuTier::Rtx40Ada);
+        assert_eq!(classify_gpu("NVIDIA GeForce RTX 5070"), GpuTier::Rtx50Blackwell);
+        assert_eq!(classify_gpu("NVIDIA GeForce RTX 5090"), GpuTier::Rtx50Blackwell);
         assert_eq!(classify_gpu("NVIDIA GeForce GTX 1660 Super"), GpuTier::Unsupported);
         assert_eq!(classify_gpu("AMD Radeon RX 7900 XTX"), GpuTier::Unsupported);
 

@@ -29,13 +29,16 @@ use crate::installer::{
 use crate::logs::inspect_game_log;
 use crate::models::{
     AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
-    ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssPresetOverride,
-    DlssPresetStatus, GameAnalysis, GameArtwork, GameEntry, GameSwappableDll, IniConfig,
-    LogDiagnostics, ManifestDllRecord, OptiScalerConfig, OptiScalerGameStatus,
-    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
-    SystemReadiness,
+    ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
+    DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
+    GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord, OptiScalerConfig,
+    OptiScalerGameStatus, OptiScalerPackageInfo, PackageCapabilities, PackageInfo,
+    RestoreAllSummary, SwappableDllKind, SystemReadiness,
 };
-use crate::nvapi_drs::{read_game_dlss_preset, set_game_dlss_preset};
+use crate::nvapi_drs::{
+    read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
+    set_game_dlss_preset,
+};
 use crate::optiscaler::{
     build_optiscaler_status, download_optiscaler_archive, extract_optiscaler_archive,
     fetch_latest_optiscaler_release, install_optiscaler, uninstall_optiscaler,
@@ -810,6 +813,58 @@ fn set_game_dlss_preset_cmd(
 }
 
 #[tauri::command]
+fn get_game_dlss_mfg_override_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<DlssMfgDriverStatus, AppError> {
+    let game = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.find_game(&game_id)?
+    };
+    let exe_name = Path::new(&game.exe_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if exe_name.is_empty() {
+        return Ok(DlssMfgDriverStatus {
+            supported: false,
+            mode: DlssMfgDriverOverride::Default,
+            has_driver_profile: false,
+        });
+    }
+    Ok(read_game_dlss_mfg_override(exe_name))
+}
+
+#[tauri::command]
+fn set_game_dlss_mfg_override_cmd(
+    game_id: String,
+    mode: DlssMfgDriverOverride,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<DlssMfgDriverStatus, AppError> {
+    let game = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.find_game(&game_id)?
+    };
+    let ac = crate::analyzer::detect_anticheat_for_game(
+        &game.name,
+        Path::new(&game.root_dir),
+        Path::new(&game.exe_path),
+    );
+    if ac.detected {
+        return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+    }
+    let exe_name = Path::new(&game.exe_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| AppError::Validation("Invalid game executable name".into()))?;
+    set_game_dlss_mfg_override(&game.name, exe_name, mode)
+}
+
+#[tauri::command]
 fn restore_all_games_cmd(
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<RestoreAllSummary, AppError> {
@@ -1535,6 +1590,8 @@ pub fn run() {
             install_app_update_cmd,
             get_game_dlss_preset_cmd,
             set_game_dlss_preset_cmd,
+            get_game_dlss_mfg_override_cmd,
+            set_game_dlss_mfg_override_cmd,
             restore_all_games_cmd,
             get_dlss_manifest,
             scan_game_dlss_dlls,
