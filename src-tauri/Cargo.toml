@@ -1,6 +1,6 @@
 [package]
 name = "frameshift"
-version = "1.4.4"
+version = "1.4.5"
 description = "FrameShift — DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, Arabic Patches & Save Files for PC"
 authors = ["FrameShift"]
 edition = "2021"

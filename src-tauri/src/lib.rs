@@ -972,6 +972,7 @@ async fn check_app_update_cmd() -> Result<AppUpdateInfo, AppError> {
 
 #[tauri::command]
 async fn install_app_update_cmd(
+    app: tauri::AppHandle,
     _download_url: Option<String>,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<(), AppError> {
@@ -1017,7 +1018,21 @@ async fn install_app_update_cmd(
     .await
     .map_err(|e| AppError::Validation(format!("Update download task failed: {e}")))??;
 
-    shell_open_target(&dest.to_string_lossy())
+    // Launch NSIS installer in passive update mode with auto-relaunch:
+    //   /P      = passive progress UI only (no wizard clicks or reinstall prompts)
+    //   /UPDATE = clean in-place upgrade preserving settings & shortcuts
+    //   /R      = automatically relaunch the updated FrameShift when finished
+    Command::new(&dest)
+        .args(["/P", "/UPDATE", "/R"])
+        .spawn()?;
+
+    // Exit the current running instance right away so the installer replaces frameshift.exe cleanly
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        app.exit(0);
+    });
+
+    Ok(())
 }
 
 #[tauri::command]
