@@ -107,6 +107,7 @@ export default function App() {
   const [loadingSaves, setLoadingSaves] = useState(false);
   const [installedSaves, setInstalledSaves] = useState<SaveFileManifest[]>([]);
   const [busySaveKey, setBusySaveKey] = useState<string | null>(null);
+  const [savesResetTick, setSavesResetTick] = useState(0);
 
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -1321,6 +1322,7 @@ export default function App() {
         onSelectSection={(sec) => {
           setActiveSection(sec);
           if (sec === "library") setActiveGameId(null);
+          if (sec === "saves") setSavesResetTick((n) => n + 1);
         }}
         onOpenSupport={() => setShowSupport(true)}
         onToggleLang={handleToggleLang}
@@ -1401,6 +1403,7 @@ export default function App() {
           games={games}
           installedManifests={installedSaves}
           busySaveKey={busySaveKey}
+          resetSignal={savesResetTick}
           onRefresh={() => void loadSaveCatalog(true)}
           onInstallEntry={(entry, resolvedDir, matchedGameId) =>
             void handleInstallSaveEntry(entry, resolvedDir, matchedGameId)

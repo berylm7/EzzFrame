@@ -241,6 +241,13 @@ export interface Dictionary {
   savesSteamCloudNote: string;
   savesBackupNote: string;
   savesInstalledLocalTitle: string;
+  savesBackToGames: string;
+  savesCountSingle: string;
+  savesCountMany: string;
+  savesBrowseAction: string;
+  savesFilterChapters: string;
+  savesAvailableTitle: string;
+  savesDetectedPathLabel: string;
   toastSaveInstalled: string;
   toastSaveRestored: string;
   toastSaveExported: string;
@@ -574,6 +581,13 @@ export const dict: Record<Lang, Dictionary> = {
       "قد يعيد Steam Cloud استبدال التخزينة — يُفضّل إيقافه مؤقتاً قبل تشغيل اللعبة.",
     savesBackupNote: "نسخة احتياطية محفوظة",
     savesInstalledLocalTitle: "ملفات حفظ محلية مركّبة",
+    savesBackToGames: "العودة لقائمة الألعاب",
+    savesCountSingle: "ملف حفظ واحد",
+    savesCountMany: "ملفات حفظ",
+    savesBrowseAction: "عرض ملفات الحفظ",
+    savesFilterChapters: "ابحث داخل الفصول أو التخزينات...",
+    savesAvailableTitle: "ملفات الحفظ والفصول المتاحة",
+    savesDetectedPathLabel: "مسار الحفظ",
     toastSaveInstalled: "تم تركيب ملف الحفظ مع أخذ نسخة احتياطية تلقائية",
     toastSaveRestored: "تمت استعادة تخزينتك الأصلية بنجاح",
     toastSaveExported: "تم تصدير النسخة الاحتياطية من ملفات الحفظ بنجاح",
@@ -906,6 +920,13 @@ export const dict: Record<Lang, Dictionary> = {
       "Steam Cloud may overwrite replaced saves — consider pausing it before launching.",
     savesBackupNote: "Backup saved",
     savesInstalledLocalTitle: "Installed local saves",
+    savesBackToGames: "Back to save files",
+    savesCountSingle: "1 save file",
+    savesCountMany: "save files",
+    savesBrowseAction: "Browse save files",
+    savesFilterChapters: "Filter chapters or saves...",
+    savesAvailableTitle: "Available saves & chapters",
+    savesDetectedPathLabel: "Save folder",
     toastSaveInstalled: "Save file installed with automatic backup",
     toastSaveRestored: "Original save restored cleanly",
     toastSaveExported: "Save folder exported to ZIP successfully",
