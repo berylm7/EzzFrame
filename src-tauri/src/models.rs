@@ -471,6 +471,38 @@ pub struct OptiScalerPackageInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MfgUnlockerPackageInfo {
+    pub version: String,
+    pub dll_path: String,
+    pub sha256: String,
+    pub downloaded_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MfgUnlockerManifest {
+    pub game_id: String,
+    pub version: String,
+    pub exe_dir: String,
+    pub proxy_name: String,
+    pub installed_at: String,
+    pub backups: Vec<BackupRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MfgUnlockerGameStatus {
+    pub installed: bool,
+    pub installed_version: Option<String>,
+    pub active_proxy: Option<String>,
+    pub recommended_proxy: String,
+    pub available_proxies: Vec<String>,
+    pub package_version: Option<String>,
+    pub package_ready: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OptiScalerConfig {
     /// "fsr4" | "fsr31" | "xess" | "auto"
     pub upscaler: String,

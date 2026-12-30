@@ -29,6 +29,7 @@ import type {
   IniConfig,
   LogDiagnostics,
   ManifestDllRecord,
+  MfgUnlockerGameStatus,
   OptiScalerConfig,
   OptiScalerGameStatus,
   PackageCapabilities,
@@ -105,6 +106,10 @@ export default function App() {
   >({});
   const [optiConfig, setOptiConfig] =
     useState<OptiScalerConfig>(DEFAULT_OPTI_CONFIG);
+  const [mfgStatuses, setMfgStatuses] = useState<
+    Record<string, MfgUnlockerGameStatus>
+  >({});
+  const [mfgProxy, setMfgProxy] = useState<string>("version.dll");
 
   const [selectedProxy, setSelectedProxy] = useState<string>("");
   const [allowBackupForeign, setAllowBackupForeign] = useState(false);
@@ -206,16 +211,7 @@ export default function App() {
             setConfig(res.currentIni);
             setActivePreset("custom");
           } else {
-            const isRtx40Tier = boot?.system?.gpuTier === "rtx40Ada";
-            setConfig(
-              isRtx40Tier
-                ? {
-                    ...DEFAULT_CONFIG,
-                    spoofArchToGame: "1",
-                    spoofArchValue: "Blackwell",
-                  }
-                : DEFAULT_CONFIG
-            );
+            setConfig(DEFAULT_CONFIG);
             setActivePreset("recommended");
           }
         }
@@ -223,7 +219,7 @@ export default function App() {
         pushToast("err", String(e));
       }
     },
-    [boot?.system?.gpuTier, pushToast]
+    [pushToast]
   );
 
   const loadBootstrap = useCallback(async () => {
@@ -243,6 +239,10 @@ export default function App() {
           api
             .getOptiScalerStatus(g.id)
             .then((st) => setOptiStatuses((prev) => ({ ...prev, [g.id]: st })))
+            .catch(() => {});
+          api
+            .getMfgUnlockerStatus(g.id)
+            .then((st) => setMfgStatuses((prev) => ({ ...prev, [g.id]: st })))
             .catch(() => {});
         }
       }
@@ -323,6 +323,13 @@ export default function App() {
         .then((st) => {
           setOptiStatuses((prev) => ({ ...prev, [gameId]: st }));
           setOptiConfig(st.config);
+        })
+        .catch(() => {});
+      api
+        .getMfgUnlockerStatus(gameId)
+        .then((st) => {
+          setMfgStatuses((prev) => ({ ...prev, [gameId]: st }));
+          setMfgProxy(st.activeProxy || st.recommendedProxy || "version.dll");
         })
         .catch(() => {});
       api
@@ -506,11 +513,6 @@ export default function App() {
   const handleApplyPreset = async (preset: PresetKind) => {
     try {
       const next = await api.getPresetConfig(preset);
-      const isRtx40Tier = boot?.system?.gpuTier === "rtx40Ada";
-      if (isRtx40Tier && next.maxGeneratedFrames >= 2) {
-        next.spoofArchToGame = "1";
-        next.spoofArchValue = "Blackwell";
-      }
       setConfig(next);
       setActivePreset(preset);
     } catch (e) {
@@ -554,6 +556,12 @@ export default function App() {
             selectedAnalysis.dlssgGeneration === "genA" && upgradeGenARuntime,
         });
         setAnalyses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+        api
+          .getMfgUnlockerStatus(selectedGame.id)
+          .then((st) =>
+            setMfgStatuses((prev) => ({ ...prev, [selectedGame.id]: st }))
+          )
+          .catch(() => {});
         pushToast("ok", t.toastInstalled);
       } catch (e) {
         pushToast("err", String(e));
@@ -762,6 +770,45 @@ export default function App() {
       pushToast("err", String(e));
     } finally {
       setSavingMfgOverride(false);
+    }
+  };
+
+  const handleInstallMfgUnlocker = async () => {
+    if (!selectedGame) return;
+    setBusyAction("mfgInstall");
+    try {
+      const updated = await api.installMfgUnlocker(selectedGame.id, mfgProxy);
+      setMfgStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      setMfgProxy(
+        updated.activeProxy || updated.recommendedProxy || "version.dll"
+      );
+      await refreshAnalysis(selectedGame.id, false);
+      api
+        .getOptiScalerStatus(selectedGame.id)
+        .then((st) =>
+          setOptiStatuses((prev) => ({ ...prev, [selectedGame.id]: st }))
+        )
+        .catch(() => {});
+      pushToast("ok", t.toastMfgUnlockerInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUninstallMfgUnlocker = async () => {
+    if (!selectedGame) return;
+    setBusyAction("mfgUninstall");
+    try {
+      const updated = await api.uninstallMfgUnlocker(selectedGame.id);
+      setMfgStatuses((prev) => ({ ...prev, [selectedGame.id]: updated }));
+      await refreshAnalysis(selectedGame.id, false);
+      pushToast("ok", t.toastMfgUnlockerUninstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -1010,11 +1057,13 @@ export default function App() {
           artworks={artworks}
           analyses={analyses}
           optiStatuses={optiStatuses}
+          mfgStatuses={mfgStatuses}
           scanning={scanning}
           restoringAll={restoringAll}
           hasAnyModified={
             Object.values(analyses).some((a) => a.installed) ||
-            Object.values(optiStatuses).some((s) => s.installed)
+            Object.values(optiStatuses).some((s) => s.installed) ||
+            Object.values(mfgStatuses).some((s) => s.installed)
           }
           customScanDirs={boot.customScanDirs}
           onOpenGame={(id) => void handleOpenGame(id)}
@@ -1073,7 +1122,8 @@ export default function App() {
                     {isBlocked ? (
                       <span className="text-[#f29ca0]">{t.blockedBadge}</span>
                     ) : selectedAnalysis?.installed ||
-                      (activeGameId && optiStatuses[activeGameId]?.installed) ? (
+                      (activeGameId && optiStatuses[activeGameId]?.installed) ||
+                      (activeGameId && mfgStatuses[activeGameId]?.installed) ? (
                       <span className="text-[#4cc38a]">
                         {selectedAnalysis?.installedExternal
                           ? t.installedExternalBadge
@@ -1085,16 +1135,20 @@ export default function App() {
                   </div>
                 </div>
 
-                {!isBlocked && selectedAnalysis?.installed && (
-                  <button
-                    type="button"
-                    onClick={() => api.launchGame(selectedAnalysis.exePath)}
-                    className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5" strokeWidth={2} />
-                    <span>{t.launchGame}</span>
-                  </button>
-                )}
+                {!isBlocked &&
+                  (selectedAnalysis?.installed ||
+                    (activeGameId && mfgStatuses[activeGameId]?.installed) ||
+                    (activeGameId && optiStatuses[activeGameId]?.installed)) &&
+                  selectedAnalysis && (
+                    <button
+                      type="button"
+                      onClick={() => api.launchGame(selectedAnalysis.exePath)}
+                      className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" strokeWidth={2} />
+                      <span>{t.launchGame}</span>
+                    </button>
+                  )}
               </div>
             </div>
           </div>
@@ -1300,42 +1354,106 @@ export default function App() {
                         </section>
                       )}
 
-                      {/* RTX 4000 Blackwell Spoof Unlock for 3X / 4X+ */}
-                      {boot.system.gpuTier === "rtx40Ada" && (
-                        <section className="p-4 rounded-xl bg-[#1a1a1c] border border-[#76b900]/35 space-y-2.5">
-                          <div className="space-y-1">
-                            <div className="text-[14px] font-semibold text-[#ededed]">
-                              {t.rtx40MfgCardTitle}
+                      {/* RTX 4000 Dedicated Universal MFG Unlocker (3X / 4X / 6X) */}
+                      {boot.system.gpuTier === "rtx40Ada" && (() => {
+                        const mfgSt = mfgStatuses[selectedGame.id];
+                        const isMfgInstalled = Boolean(mfgSt?.installed);
+                        const proxyOptions = mfgSt?.availableProxies?.length
+                          ? mfgSt.availableProxies
+                          : [
+                              "version.dll",
+                              "winmm.dll",
+                              "dinput8.dll",
+                              "winhttp.dll",
+                              "dxgi.dll",
+                              "d3d12.dll",
+                            ];
+                        const proxyChanged =
+                          isMfgInstalled &&
+                          mfgSt?.activeProxy &&
+                          mfgSt.activeProxy !== mfgProxy;
+                        return (
+                          <section className="p-5 rounded-xl bg-[#1a1a1c] border border-[#76b900]/40 space-y-4">
+                            <div className="flex items-start justify-between gap-3 flex-wrap">
+                              <div className="space-y-1">
+                                <div className="text-[15px] font-semibold text-[#ededed]">
+                                  {t.rtx40MfgCardTitle}
+                                </div>
+                                <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                                  {t.rtx40MfgCardDesc}
+                                </p>
+                              </div>
+                              {isMfgInstalled && (
+                                <span className="px-2.5 py-1 rounded-lg bg-[#4cc38a]/15 border border-[#4cc38a]/35 text-[12px] font-medium text-[#8ce0b7] shrink-0">
+                                  <bdi dir="ltr" className="font-mono-data">
+                                    v{mfgSt?.installedVersion ?? "1.8"} ·{" "}
+                                    {mfgSt?.activeProxy}
+                                  </bdi>
+                                </span>
+                              )}
                             </div>
-                            <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
-                              {t.rtx40MfgCardDesc}
-                            </p>
-                          </div>
-                          <label className="flex items-center gap-2.5 text-[13px] text-[#ededed] cursor-pointer pt-0.5">
-                            <input
-                              type="checkbox"
-                              checked={
-                                config.spoofArchToGame === "1" &&
-                                config.spoofArchValue.toLowerCase() ===
-                                  "blackwell"
-                              }
-                              onChange={(e) => {
-                                const enabled = e.target.checked;
-                                setConfig({
-                                  ...config,
-                                  spoofArchToGame: enabled ? "1" : "Auto",
-                                  spoofArchValue: enabled
-                                    ? "Blackwell"
-                                    : "Auto",
-                                });
-                                setActivePreset("custom");
-                              }}
-                              className="accent-[#76b900] w-4 h-4"
-                            />
-                            <span>{t.rtx40MfgToggleLabel}</span>
-                          </label>
-                        </section>
-                      )}
+
+                            <div className="flex items-end gap-3 flex-wrap">
+                              <div className="space-y-1.5 min-w-[180px]">
+                                <label className="block text-[12px] text-[#a1a1a6]">
+                                  {t.rtx40MfgProxyLabel}
+                                </label>
+                                <select
+                                  value={mfgProxy}
+                                  disabled={busyAction !== null}
+                                  onChange={(e) => setMfgProxy(e.target.value)}
+                                  className="w-full h-10 px-3 rounded-lg bg-[#141415] border border-white/[0.1] font-mono-data text-[13px] text-[#ededed]"
+                                >
+                                  {proxyOptions.map((p) => (
+                                    <option key={p} value={p}>
+                                      {p}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleInstallMfgUnlocker()}
+                                className="h-10 px-4 rounded-xl bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] font-semibold text-[14px] transition-colors cursor-pointer"
+                              >
+                                {busyAction === "mfgInstall"
+                                  ? t.rtx40MfgInstalling
+                                  : proxyChanged
+                                    ? t.rtx40MfgSwitchProxyAction
+                                    : isMfgInstalled
+                                      ? t.applyConfigAction
+                                      : t.rtx40MfgInstallAction}
+                              </button>
+
+                              {isMfgInstalled && (
+                                <button
+                                  type="button"
+                                  disabled={busyAction !== null}
+                                  onClick={() =>
+                                    void handleUninstallMfgUnlocker()
+                                  }
+                                  className="h-10 px-4 rounded-xl bg-transparent hover:bg-[#e5484d]/12 border border-[#e5484d]/35 text-[14px] font-medium text-[#f29ca0] transition-colors cursor-pointer"
+                                >
+                                  {busyAction === "mfgUninstall"
+                                    ? t.uninstalling
+                                    : t.rtx40MfgUninstallAction}
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="pt-2 border-t border-white/[0.06] space-y-1 text-[12px]">
+                              <p className="text-[#ededed]">
+                                {t.rtx40MfgBackspaceHint}
+                              </p>
+                              <p className="text-[#7e7e85]">
+                                {t.rtx40MfgCredit}
+                              </p>
+                            </div>
+                          </section>
+                        );
+                      })()}
 
                       {/* Flat Hairline Radio List for Mode (breaks AI 3-equal-card template) */}
                       <section className="space-y-3">
@@ -1430,19 +1548,10 @@ export default function App() {
                                 type="button"
                                 disabled={disabled}
                                 onClick={() => {
-                                  const nextCfg: IniConfig = {
+                                  setConfig({
                                     ...config,
                                     maxGeneratedFrames: opt.val,
-                                  };
-                                  if (
-                                    boot.system.gpuTier === "rtx40Ada" &&
-                                    opt.val >= 2 &&
-                                    nextCfg.spoofArchToGame === "Auto"
-                                  ) {
-                                    nextCfg.spoofArchToGame = "1";
-                                    nextCfg.spoofArchValue = "Blackwell";
-                                  }
-                                  setConfig(nextCfg);
+                                  });
                                   setActivePreset("custom");
                                 }}
                                 className={`h-9 rounded-lg text-[14px] font-medium transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${

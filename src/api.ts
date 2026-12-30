@@ -20,6 +20,8 @@ import type {
   IniConfig,
   LogDiagnostics,
   ManifestDllRecord,
+  MfgUnlockerGameStatus,
+  MfgUnlockerPackageInfo,
   OptiScalerConfig,
   OptiScalerGameStatus,
   OptiScalerPackageInfo,
@@ -49,6 +51,17 @@ export const api = {
     invoke<OptiScalerGameStatus>("install_optiscaler_cmd", { gameId, config }),
   uninstallOptiScaler: (gameId: string) =>
     invoke<OptiScalerGameStatus>("uninstall_optiscaler_cmd", { gameId }),
+  autoSyncMfgUnlocker: (force: boolean) =>
+    invoke<MfgUnlockerPackageInfo | null>("auto_sync_mfg_unlocker_cmd", { force }),
+  getMfgUnlockerStatus: (gameId: string) =>
+    invoke<MfgUnlockerGameStatus>("get_mfg_unlocker_status_cmd", { gameId }),
+  installMfgUnlocker: (gameId: string, proxyName: string) =>
+    invoke<MfgUnlockerGameStatus>("install_mfg_unlocker_cmd", {
+      gameId,
+      proxyName,
+    }),
+  uninstallMfgUnlocker: (gameId: string) =>
+    invoke<MfgUnlockerGameStatus>("uninstall_mfg_unlocker_cmd", { gameId }),
   getArabicCatalog: (forceRefresh: boolean) =>
     invoke<ArabicCatalog>("get_arabic_catalog_cmd", { forceRefresh }),
   getInstalledArabicPatches: () =>

@@ -275,6 +275,23 @@ export interface OptiScalerPackageInfo {
   downloadedAt: string;
 }
 
+export interface MfgUnlockerPackageInfo {
+  version: string;
+  dllPath: string;
+  sha256: string;
+  downloadedAt: string;
+}
+
+export interface MfgUnlockerGameStatus {
+  installed: boolean;
+  installedVersion: string | null;
+  activeProxy: string | null;
+  recommendedProxy: string;
+  availableProxies: string[];
+  packageVersion: string | null;
+  packageReady: boolean;
+}
+
 export interface OptiScalerConfig {
   upscaler: "fsr4" | "fsr31" | "xess" | "auto";
   fsr4Int8Mode: "auto" | "forceLite" | "forceFull" | "off";

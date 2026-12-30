@@ -5,6 +5,7 @@ import type {
   GameAnalysis,
   GameArtwork,
   GameEntry,
+  MfgUnlockerGameStatus,
   OptiScalerGameStatus,
 } from "../types";
 
@@ -14,6 +15,7 @@ interface GameLibraryViewProps {
   artworks: Record<string, GameArtwork>;
   analyses: Record<string, GameAnalysis>;
   optiStatuses: Record<string, OptiScalerGameStatus>;
+  mfgStatuses: Record<string, MfgUnlockerGameStatus>;
   scanning: boolean;
   restoringAll: boolean;
   hasAnyModified: boolean;
@@ -32,6 +34,7 @@ export function GameLibraryView({
   artworks,
   analyses,
   optiStatuses,
+  mfgStatuses,
   scanning,
   restoringAll,
   hasAnyModified,
@@ -57,7 +60,9 @@ export function GameLibraryView({
       if (q && !g.name.toLowerCase().includes(q)) return false;
       const blocked = isBlocked(g);
       const installed = Boolean(
-        analyses[g.id]?.installed || optiStatuses[g.id]?.installed
+        analyses[g.id]?.installed ||
+          optiStatuses[g.id]?.installed ||
+          mfgStatuses[g.id]?.installed
       );
       if (filter === "safe") return !blocked;
       if (filter === "installed") return installed;
@@ -243,7 +248,9 @@ export function GameLibraryView({
               const analysis = analyses[game.id];
               const blocked = isBlocked(game);
               const installed = Boolean(
-                analysis?.installed || optiStatuses[game.id]?.installed
+                analysis?.installed ||
+                  optiStatuses[game.id]?.installed ||
+                  mfgStatuses[game.id]?.installed
               );
 
               return (

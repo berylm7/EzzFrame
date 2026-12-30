@@ -4,6 +4,7 @@ pub mod dlss_swapper;
 pub mod ini;
 pub mod installer;
 pub mod logs;
+pub mod mfg_unlocker;
 pub mod models;
 pub mod nvapi_drs;
 pub mod optiscaler;
@@ -27,13 +28,19 @@ use crate::installer::{
     upgrade_mod, ElevatedOperation, InstallRequest,
 };
 use crate::logs::inspect_game_log;
+use crate::mfg_unlocker::{
+    build_mfg_unlocker_status, download_mfg_unlocker_archive, extract_mfg_unlocker_archive,
+    fetch_latest_mfg_unlocker_release, fetch_sha256sums, install_mfg_unlocker,
+    uninstall_mfg_unlocker,
+};
 use crate::models::{
     AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
     ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
     DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
-    GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord, OptiScalerConfig,
-    OptiScalerGameStatus, OptiScalerPackageInfo, PackageCapabilities, PackageInfo,
-    RestoreAllSummary, SwappableDllKind, SystemReadiness,
+    GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
+    MfgUnlockerGameStatus, MfgUnlockerPackageInfo, OptiScalerConfig, OptiScalerGameStatus,
+    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
+    SystemReadiness,
 };
 use crate::nvapi_drs::{
     read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
@@ -409,10 +416,14 @@ fn install_game_mod(
         None
     };
 
-    // Prevent conflict: cleanly remove OptiScaler first if installed on this game
+    // Prevent conflict: cleanly remove OptiScaler & MFG Unlocker first if installed on this game
     if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
         let _ = uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path));
         guard.state.optiscaler_manifests.remove(&game_id);
+    }
+    if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
+        let _ = uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path));
+        guard.state.mfg_unlocker_manifests.remove(&game_id);
     }
 
     let req = InstallRequest {
@@ -940,6 +951,19 @@ fn restore_all_games_cmd(
             }
         }
 
+        // 2b. Restore any MFG Unlocker install for this game
+        if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game.id).cloned() {
+            match uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path)) {
+                Ok(()) => {
+                    restored_frame_gen += 1;
+                    guard.state.mfg_unlocker_manifests.remove(&game.id);
+                }
+                Err(_) => {
+                    skipped += 1;
+                }
+            }
+        }
+
         // 3. Restore any DLSS Swapper backups for this game
         let dlls = scan_game_swappable_dlls(Path::new(&game.root_dir), &backups_dir, &game.id);
         for dll in dlls {
@@ -1358,6 +1382,10 @@ async fn install_optiscaler_cmd(
         let _ = uninstall_mod(&exe_dir, &proxies, &backups);
         guard.state.manifests.remove(&game_id);
     }
+    if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
+        let _ = uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path));
+        guard.state.mfg_unlocker_manifests.remove(&game_id);
+    }
 
     let backups_dir = guard.data_dir.join("backups");
     let prev = guard.state.optiscaler_manifests.get(&game_id).cloned();
@@ -1400,6 +1428,209 @@ fn uninstall_optiscaler_cmd(
         sys.gpu_family,
         guard.state.optiscaler_package.as_ref(),
         guard.state.optiscaler_manifests.get(&game_id),
+    ))
+}
+
+#[tauri::command]
+async fn auto_sync_mfg_unlocker_cmd(
+    force: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Option<MfgUnlockerPackageInfo>, AppError> {
+    const CHECK_COOLDOWN_SECS: u64 = 12 * 3600;
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let (data_dir, current_pkg, last_check) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.data_dir.clone(),
+            guard.state.mfg_unlocker_package.clone(),
+            guard.state.last_mfg_unlocker_check_ts,
+        )
+    };
+
+    let has_valid = current_pkg
+        .as_ref()
+        .map(|p| Path::new(&p.dll_path).is_file())
+        .unwrap_or(false);
+
+    if !force && has_valid && now_ts.saturating_sub(last_check) < CHECK_COOLDOWN_SECS {
+        return Ok(current_pkg);
+    }
+
+    let current_ver = current_pkg.as_ref().map(|p| p.version.clone());
+    let mfg_root = data_dir.join("mfg_unlocker");
+    let cache_dir = data_dir.join("cache").join("mfg_unlocker");
+
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        let release = fetch_latest_mfg_unlocker_release()?;
+        if has_valid
+            && current_ver
+                .as_deref()
+                .map(|v| v.eq_ignore_ascii_case(&release.tag))
+                .unwrap_or(false)
+        {
+            return Ok(None);
+        }
+        let hashes = release
+            .sha256sums_url
+            .as_deref()
+            .and_then(|u| fetch_sha256sums(u).ok());
+        let archive_path = cache_dir.join(&release.asset_name);
+        download_mfg_unlocker_archive(&release.download_url, &archive_path)?;
+        let extracted = extract_mfg_unlocker_archive(
+            &archive_path,
+            &mfg_root,
+            &release.tag,
+            hashes.as_ref(),
+        );
+        let _ = std::fs::remove_file(&archive_path);
+        extracted.map(Some)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("MFG Unlocker sync task failed: {e}")))?;
+
+    match fetched {
+        Ok(Some(info)) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard.state.mfg_unlocker_package = Some(info.clone());
+            guard.state.last_mfg_unlocker_check_ts = now_ts;
+            guard.save()?;
+            Ok(Some(info))
+        }
+        Ok(None) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard.state.last_mfg_unlocker_check_ts = now_ts;
+            let _ = guard.save();
+            Ok(current_pkg)
+        }
+        Err(e) => {
+            if has_valid {
+                Ok(current_pkg)
+            } else if force {
+                Err(e)
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn get_mfg_unlocker_status_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<MfgUnlockerGameStatus, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    Ok(build_mfg_unlocker_status(
+        &game,
+        analysis.graphics_api,
+        guard.state.mfg_unlocker_package.as_ref(),
+        guard.state.mfg_unlocker_manifests.get(&game_id),
+    ))
+}
+
+#[tauri::command]
+async fn install_mfg_unlocker_cmd(
+    game_id: String,
+    proxy_name: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<MfgUnlockerGameStatus, AppError> {
+    let pkg = match auto_sync_mfg_unlocker_cmd(false, ctx.clone()).await? {
+        Some(p) if Path::new(&p.dll_path).is_file() => p,
+        _ => auto_sync_mfg_unlocker_cmd(true, ctx.clone())
+            .await?
+            .ok_or_else(|| {
+                AppError::Validation(
+                    "Could not download MFG Unlocker — please check your internet connection."
+                        .into(),
+                )
+            })?,
+    };
+
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+
+    // Prevent conflict: cleanly remove dlssg_for_sm86 and OptiScaler first if installed
+    if analysis.installed {
+        let exe_dir = PathBuf::from(&analysis.exe_dir);
+        let mut proxies: Vec<String> = Vec::new();
+        if let Some(ref p) = analysis.installed_proxy {
+            proxies.push(p.clone());
+        }
+        for lp in &analysis.legacy_proxies {
+            if !proxies.contains(lp) {
+                proxies.push(lp.clone());
+            }
+        }
+        proxies.retain(|p| PROXY_ORDER.iter().any(|k| k.eq_ignore_ascii_case(p)));
+        let backups = guard
+            .state
+            .manifests
+            .get(&game_id)
+            .map(|m| m.backups.clone())
+            .unwrap_or_default();
+        let _ = uninstall_mod(&exe_dir, &proxies, &backups);
+        guard.state.manifests.remove(&game_id);
+    }
+    if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
+        let _ = uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path));
+        guard.state.optiscaler_manifests.remove(&game_id);
+    }
+
+    let backups_dir = guard.data_dir.join("backups");
+    let prev = guard.state.mfg_unlocker_manifests.get(&game_id).cloned();
+    let manifest = install_mfg_unlocker(&game, &pkg, &proxy_name, &backups_dir, prev.as_ref())?;
+    guard
+        .state
+        .mfg_unlocker_manifests
+        .insert(game_id.clone(), manifest);
+    guard.save()?;
+
+    Ok(build_mfg_unlocker_status(
+        &game,
+        analysis.graphics_api,
+        guard.state.mfg_unlocker_package.as_ref(),
+        guard.state.mfg_unlocker_manifests.get(&game_id),
+    ))
+}
+
+#[tauri::command]
+fn uninstall_mfg_unlocker_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<MfgUnlockerGameStatus, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    if let Some(manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
+        uninstall_mfg_unlocker(&manifest, Path::new(&game.exe_path))?;
+        guard.state.mfg_unlocker_manifests.remove(&game_id);
+        guard.save()?;
+    }
+
+    Ok(build_mfg_unlocker_status(
+        &game,
+        analysis.graphics_api,
+        guard.state.mfg_unlocker_package.as_ref(),
+        guard.state.mfg_unlocker_manifests.get(&game_id),
     ))
 }
 
@@ -1562,6 +1793,10 @@ pub fn run() {
             get_optiscaler_status_cmd,
             install_optiscaler_cmd,
             uninstall_optiscaler_cmd,
+            auto_sync_mfg_unlocker_cmd,
+            get_mfg_unlocker_status_cmd,
+            install_mfg_unlocker_cmd,
+            uninstall_mfg_unlocker_cmd,
             get_arabic_catalog_cmd,
             get_installed_arabic_patches_cmd,
             install_arabic_patch_cmd,
