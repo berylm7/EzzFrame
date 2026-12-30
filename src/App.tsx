@@ -3,7 +3,11 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ArrowLeft, Play, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { AdvancedPanel } from "./components/AdvancedPanel";
-import { ArabicPatchesView } from "./components/ArabicPatchesView";
+import {
+  ArabicPatchesView,
+  type ArabicDefenderNotice,
+  type ArabicInstallNoteNotice,
+} from "./components/ArabicPatchesView";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
@@ -101,6 +105,10 @@ export default function App() {
     []
   );
   const [busyArabicKey, setBusyArabicKey] = useState<string | null>(null);
+  const [arabicDefenderNotice, setArabicDefenderNotice] =
+    useState<ArabicDefenderNotice | null>(null);
+  const [arabicInstallNote, setArabicInstallNote] =
+    useState<ArabicInstallNoteNotice | null>(null);
 
   // Save Files catalog & installed saves state
   const [saveCatalog, setSaveCatalog] = useState<SaveFileCatalog | null>(null);
@@ -1092,17 +1100,52 @@ export default function App() {
     entry: ArabicPatchEntry,
     detectedGameRoot: string | null
   ) => {
+    let targetRoot = detectedGameRoot;
+    if (!targetRoot) {
+      try {
+        targetRoot = await api.pickFolder(t.arabicLocalSelectGame);
+      } catch (e) {
+        pushToast("err", String(e));
+        return;
+      }
+      if (!targetRoot) return;
+    }
+    setArabicDefenderNotice(null);
+    setArabicInstallNote(null);
     setBusyArabicKey(entry.id);
     try {
-      const res = await api.runArabicInstaller(entry, detectedGameRoot);
+      const res = await api.runArabicInstaller(entry, targetRoot);
       const installed = await api.getInstalledArabicPatches();
       setInstalledArabic(installed);
+      if (res.doneMessage) {
+        setArabicInstallNote({
+          gameName: entry.name,
+          message: res.doneMessage,
+        });
+      }
       pushToast(
         "ok",
         res.manifest ? t.toastArabicInstalled : t.toastArabicInstallerLaunched
       );
     } catch (e) {
-      pushToast("err", String(e));
+      const msg = String(e);
+      if (msg.includes("DEFENDER_THREAT")) {
+        setArabicDefenderNotice({
+          kind: "threat",
+          gameName: entry.name,
+          sourceUrl: entry.sourceUrl ?? null,
+        });
+        pushToast("err", t.arabicDefenderThreatTitle);
+      } else if (msg.includes("DEFENDER_UNAVAILABLE")) {
+        setArabicDefenderNotice({
+          kind: "unavailable",
+          gameName: entry.name,
+          sourceUrl: entry.sourceUrl ?? null,
+        });
+        pushToast("err", t.arabicDefenderUnavailableTitle);
+      } else {
+        pushToast("err", msg);
+      }
     } finally {
       setBusyArabicKey(null);
     }
@@ -1253,6 +1296,91 @@ export default function App() {
     }
   };
 
+  const handleInstallLocalSaveForGame = async (
+    gameName: string,
+    detectedDir: string | null
+  ) => {
+    let targetDir = detectedDir;
+    let savePath: string | null = null;
+    try {
+      if (!targetDir) {
+        targetDir = await api.pickFolder(t.savesLocalSelectTarget);
+        if (!targetDir) return;
+      }
+      savePath = await api.pickSaveFile(t.savesLocalPickFile);
+      if (!savePath) return;
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
+    const fileName = savePath.split(/[\\/]/).filter(Boolean).pop() ?? "Local Save";
+    const slug = gameName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const normPath = targetDir.replace(/\\/g, "/").toLowerCase();
+    let h = 2166136261;
+    for (let i = 0; i < normPath.length; i++) {
+      h ^= normPath.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
+    const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
+    setBusySaveKey(`local-${saveId}`);
+    try {
+      await api.installLocalSaveFile({
+        savePath,
+        targetDir,
+        gameName,
+        saveTitle: fileName,
+        saveId,
+      });
+      const installed = await api.getInstalledSaves();
+      setInstalledSaves(installed);
+      pushToast("ok", t.toastSaveInstalled);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
+  const handleExportGameSave = async (
+    gameName: string,
+    detectedDir: string | null
+  ) => {
+    let sourceDir = detectedDir;
+    let destZipPath: string | null = null;
+    try {
+      if (!sourceDir) {
+        sourceDir = await api.pickFolder(t.savesExportSelectSource);
+        if (!sourceDir) return;
+      }
+      const cleanName =
+        gameName
+          .replace(/[<>:"/\\|?*]+/g, "")
+          .trim()
+          .replace(/\s+/g, "-") || "save";
+      destZipPath = await api.pickSaveExportZip(
+        t.savesExportSaveDialog,
+        `${cleanName}-save-backup.zip`
+      );
+      if (!destZipPath) return;
+    } catch (e) {
+      pushToast("err", String(e));
+      return;
+    }
+    setBusySaveKey("export");
+    try {
+      await api.exportSaveFolder(sourceDir, destZipPath);
+      pushToast("ok", t.toastSaveExported);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusySaveKey(null);
+    }
+  };
+
   const handleExportLocalSave = async () => {
     let sourceDir: string | null = null;
     let destZipPath: string | null = null;
@@ -1382,6 +1510,10 @@ export default function App() {
           games={games}
           installedManifests={installedArabic}
           busyPatchKey={busyArabicKey}
+          defenderNotice={arabicDefenderNotice}
+          onDismissDefenderNotice={() => setArabicDefenderNotice(null)}
+          installNote={arabicInstallNote}
+          onDismissInstallNote={() => setArabicInstallNote(null)}
           onRefresh={() => void loadArabicCatalog(true)}
           onInstallEntry={(entry, root) =>
             void handleInstallArabicEntry(entry, root)
@@ -1411,6 +1543,12 @@ export default function App() {
           onRestoreSave={(key) => void handleRestoreSave(key)}
           onInstallLocalSave={() => void handleInstallLocalSave()}
           onExportLocalSave={() => void handleExportLocalSave()}
+          onExportGameSave={(gameName, detectedDir) =>
+            void handleExportGameSave(gameName, detectedDir)
+          }
+          onInstallLocalSaveForGame={(gameName, detectedDir) =>
+            void handleInstallLocalSaveForGame(gameName, detectedDir)
+          }
           onOpenFolder={handleOpenFolderSafe}
           onOpenExternal={(url) => {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));

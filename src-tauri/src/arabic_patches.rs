@@ -6,11 +6,13 @@ use crate::models::{
 use crate::packages::sha256_file;
 use std::collections::HashMap;
 use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
+use sysinfo::{ProcessesToUpdate, System};
 use walkdir::WalkDir;
 
 #[cfg(windows)]
@@ -273,16 +275,37 @@ fn extract_patch_file_to_dir(
             for i in 0..archive.len() {
                 let mut entry = archive.by_index(i)?;
                 let rel = safe_rel_path(entry.name())?;
+                if rel.as_os_str().is_empty() {
+                    continue;
+                }
                 let target = install_dir.join(&rel);
                 if entry.is_dir() {
-                    std::fs::create_dir_all(&target)?;
+                    std::fs::create_dir_all(&target).map_err(|e| {
+                        if e.kind() == std::io::ErrorKind::PermissionDenied {
+                            AppError::AccessDenied(target.to_string_lossy().to_string())
+                        } else {
+                            AppError::Io(e)
+                        }
+                    })?;
                 } else {
                     if let Some(parent) = target.parent() {
-                        std::fs::create_dir_all(parent)?;
+                        std::fs::create_dir_all(parent).map_err(|e| {
+                            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                                AppError::AccessDenied(parent.to_string_lossy().to_string())
+                            } else {
+                                AppError::Io(e)
+                            }
+                        })?;
                     }
                     let rel_str = rel.to_string_lossy().to_string();
                     record_backup(&target, &rel_str)?;
-                    let mut out = File::create(&target)?;
+                    let mut out = File::create(&target).map_err(|e| {
+                        if e.kind() == std::io::ErrorKind::PermissionDenied {
+                            AppError::AccessDenied(target.to_string_lossy().to_string())
+                        } else {
+                            AppError::Io(e)
+                        }
+                    })?;
                     std::io::copy(&mut entry, &mut out)?;
                     installed_files.push(target.to_string_lossy().to_string());
                 }
@@ -434,7 +457,7 @@ fn find_defender_cli() -> Option<PathBuf> {
 pub fn scan_path_with_defender(target: &Path) -> Result<String, AppError> {
     let mp = find_defender_cli().ok_or_else(|| {
         AppError::Validation(
-            "Windows Defender CLI (MpCmdRun.exe) was not found — refusing to launch unverified installer."
+            "DEFENDER_UNAVAILABLE: Windows Defender CLI (MpCmdRun.exe) was not found — refusing to launch unverified installer."
                 .into(),
         )
     })?;
@@ -461,7 +484,7 @@ pub fn scan_path_with_defender(target: &Path) -> Result<String, AppError> {
     match code {
         0 => Ok("clean".into()),
         2 => Err(AppError::Validation(
-            "Windows Defender detected a security threat in this installer — blocked and deleted."
+            "DEFENDER_THREAT: Windows Defender flagged this installer — blocked and deleted for your safety."
                 .into(),
         )),
         _ => {
@@ -473,7 +496,7 @@ pub fn scan_path_with_defender(target: &Path) -> Result<String, AppError> {
                 stdout.trim().to_string()
             };
             Err(AppError::Validation(format!(
-                "Windows Defender scan did not pass (exit code {code}) — installer blocked. {detail}"
+                "DEFENDER_UNAVAILABLE: Windows Defender scan did not pass (exit code {code}) — installer blocked. {detail}"
             )))
         }
     }
@@ -560,9 +583,384 @@ fn extract_zip_to_staging(src_zip: &Path, staging_dir: &Path) -> Result<(), AppE
     Ok(())
 }
 
+#[derive(Debug, Default, Clone)]
+pub struct TaribConfig {
+    pub install_subdir: String,
+    pub process_names: Vec<String>,
+    pub done_message: Option<String>,
+    pub note: Option<String>,
+    pub has_unsupported_hooks: bool,
+}
+
+fn unescape_tarib_text(raw: &str) -> String {
+    raw.replace("\\r\\n", "\n")
+        .replace("\\n", "\n")
+        .replace("\\t", "\t")
+        .trim()
+        .to_string()
+}
+
+pub fn parse_tarib_config(raw: &str) -> TaribConfig {
+    let mut cfg = TaribConfig::default();
+    let clean = raw.trim_start_matches('\u{FEFF}');
+    for line in clean.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        let Some((k_raw, v_raw)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = k_raw.trim().to_ascii_lowercase();
+        let val = v_raw.trim();
+        match key.as_str() {
+            "installsubdir" => cfg.install_subdir = val.to_string(),
+            "processnames" => {
+                cfg.process_names = val
+                    .split(';')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .collect();
+            }
+            "donemessage" => {
+                let text = unescape_tarib_text(val);
+                if !text.is_empty() {
+                    cfg.done_message = Some(text);
+                }
+            }
+            "note" => {
+                let text = unescape_tarib_text(val);
+                if !text.is_empty() {
+                    cfg.note = Some(text);
+                }
+            }
+            "removedirs" | "iniedits" | "inifile" | "iniset" | "kleimodenable" | "emlcleanup" => {
+                if !val.is_empty() {
+                    cfg.has_unsupported_hooks = true;
+                }
+            }
+            other => {
+                if !val.is_empty()
+                    && (other.contains("patch")
+                        || other.contains("xdelta")
+                        || other.contains("script")
+                        || other.contains("cleanup")
+                        || other.contains("remove")
+                        || other.contains("delete")
+                        || other.contains("ue3")
+                        || other.contains("ini"))
+                {
+                    cfg.has_unsupported_hooks = true;
+                }
+            }
+        }
+    }
+    cfg
+}
+
+fn read_u32_le<R: Read>(r: &mut R) -> Result<u32, AppError> {
+    let mut buf = [0u8; 4];
+    r.read_exact(&mut buf)?;
+    Ok(u32::from_le_bytes(buf))
+}
+
+fn read_u64_le<R: Read>(r: &mut R) -> Result<u64, AppError> {
+    let mut buf = [0u8; 8];
+    r.read_exact(&mut buf)?;
+    Ok(u64::from_le_bytes(buf))
+}
+
+/// Extracts the single `.tarib` data file from an installer ZIP archive WITHOUT ever touching
+/// or extracting any `.exe` files.
+fn extract_tarib_from_installer_zip(
+    zip_path: &Path,
+    tarib_out_path: &Path,
+) -> Result<bool, AppError> {
+    let f = File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(f)?;
+    let mut tarib_indices: Vec<usize> = Vec::new();
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        if entry.is_dir() {
+            continue;
+        }
+        if entry.name().to_ascii_lowercase().ends_with(".tarib") {
+            tarib_indices.push(i);
+        }
+    }
+    if tarib_indices.len() != 1 {
+        return Ok(false);
+    }
+    let mut tarib_entry = archive.by_index(tarib_indices[0])?;
+    if let Some(parent) = tarib_out_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut out = File::create(tarib_out_path)?;
+    std::io::copy(&mut tarib_entry, &mut out)?;
+    Ok(true)
+}
+
+/// Parses an unencrypted `TARIBDAT` v1 container (`config.ini` + `payload.zip`).
+/// Returns `Ok(None)` if the container is not `TARIBDAT` v1 or requires special installer hooks.
+pub fn parse_tarib_container(
+    tarib_path: &Path,
+    payload_zip_out: &Path,
+) -> Result<Option<(TaribConfig, PathBuf)>, AppError> {
+    const MAX_TARIB_ENTRIES: u32 = 64;
+    const MAX_NAME_LEN: usize = 512;
+    const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+
+    let mut f = File::open(tarib_path)?;
+    let file_len = f.metadata()?.len();
+    if file_len < 16 {
+        return Ok(None);
+    }
+
+    let mut magic = [0u8; 8];
+    f.read_exact(&mut magic)?;
+    if &magic != b"TARIBDAT" {
+        return Ok(None);
+    }
+    let version = read_u32_le(&mut f)?;
+    if version != 1 {
+        return Ok(None);
+    }
+    let count = read_u32_le(&mut f)?;
+    if count == 0 || count > MAX_TARIB_ENTRIES {
+        return Ok(None);
+    }
+
+    let mut config_span: Option<(u64, u64)> = None;
+    let mut payload_span: Option<(u64, u64)> = None;
+
+    for _ in 0..count {
+        let name_len = read_u32_le(&mut f)? as usize;
+        if name_len == 0 || name_len > MAX_NAME_LEN {
+            return Ok(None);
+        }
+        let mut name_buf = vec![0u8; name_len];
+        f.read_exact(&mut name_buf)?;
+        let name = match String::from_utf8(name_buf) {
+            Ok(s) => s,
+            Err(_) => return Ok(None),
+        };
+        let offset = read_u64_le(&mut f)?;
+        let size = read_u64_le(&mut f)?;
+        let Some(end) = offset.checked_add(size) else {
+            return Ok(None);
+        };
+        if end > file_len {
+            return Ok(None);
+        }
+        let low = name.trim().to_ascii_lowercase();
+        if low == "config.ini" {
+            config_span = Some((offset, size));
+        } else if low == "payload.zip" {
+            payload_span = Some((offset, size));
+        }
+    }
+
+    let (Some((cfg_ofs, cfg_sz)), Some((pay_ofs, pay_sz))) = (config_span, payload_span) else {
+        return Ok(None);
+    };
+    if cfg_sz > MAX_CONFIG_BYTES || pay_sz == 0 {
+        return Ok(None);
+    }
+
+    f.seek(SeekFrom::Start(cfg_ofs))?;
+    let mut cfg_bytes = vec![0u8; cfg_sz as usize];
+    f.read_exact(&mut cfg_bytes)?;
+    let cfg_str = String::from_utf8_lossy(&cfg_bytes);
+    let config = parse_tarib_config(&cfg_str);
+    if config.has_unsupported_hooks {
+        return Ok(None);
+    }
+
+    f.seek(SeekFrom::Start(pay_ofs))?;
+    if let Some(parent) = payload_zip_out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut out = File::create(payload_zip_out)?;
+    let mut limited = f.take(pay_sz);
+    std::io::copy(&mut limited, &mut out)?;
+    Ok(Some((config, payload_zip_out.to_path_buf())))
+}
+
+/// Returns `true` when `payload.zip` contains only direct game files (no special binary-patcher
+/// folders like `tarib_ue3/` or delta patches like `.xdelta`).
+pub fn is_payload_zip_native_eligible(payload_zip_path: &Path) -> Result<bool, AppError> {
+    let f = File::open(payload_zip_path)?;
+    let mut archive = match zip::ZipArchive::new(f) {
+        Ok(a) => a,
+        Err(_) => return Ok(false),
+    };
+    let mut file_count = 0usize;
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let rel = safe_rel_path(entry.name())?;
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        let norm = rel.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+        if norm.starts_with("tarib_")
+            || norm.ends_with(".xdelta")
+            || norm.ends_with(".vcdiff")
+            || norm.ends_with(".bps")
+            || norm.ends_with(".ips")
+        {
+            return Ok(false);
+        }
+        if !entry.is_dir() {
+            file_count += 1;
+        }
+    }
+    Ok(file_count > 0)
+}
+
+fn check_tarib_processes_running(process_names: &[String]) -> Option<String> {
+    if process_names.is_empty() {
+        return None;
+    }
+    let wanted: Vec<String> = process_names
+        .iter()
+        .map(|s| {
+            s.trim()
+                .trim_end_matches(".exe")
+                .trim_end_matches(".EXE")
+                .to_ascii_lowercase()
+        })
+        .filter(|s| !s.is_empty())
+        .collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    for proc in sys.processes().values() {
+        let pname = proc.name().to_string_lossy().to_ascii_lowercase();
+        let stem = pname.strip_suffix(".exe").unwrap_or(&pname);
+        if wanted.iter().any(|w| w == stem) {
+            return Some(proc.name().to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+/// Attempts to install a verified installer ZIP natively from its `.tarib` (`TARIBDAT`) payload
+/// without ever extracting or executing `Tarib_Installer.exe`.
+/// Returns `Ok(None)` if the package is not a direct-extractable `.tarib` so the caller can
+/// fall back to the verified external installer path.
+#[allow(clippy::too_many_arguments)]
+pub fn try_install_tarib_from_verified_zip(
+    dl_path: &Path,
+    entry: &ArabicPatchEntry,
+    game_root: &Path,
+    backups_dir: &Path,
+    work_dir: &Path,
+    actual_archive_sha: &str,
+) -> Result<Option<ArabicInstallerLaunchResult>, AppError> {
+    if !game_root.is_dir() {
+        return Ok(None);
+    }
+
+    let tarib_tmp = work_dir.join("native_payload.tarib");
+    let payload_zip_tmp = work_dir.join("native_payload.zip");
+    let _ = std::fs::remove_file(&tarib_tmp);
+    let _ = std::fs::remove_file(&payload_zip_tmp);
+
+    let cleanup = || {
+        let _ = std::fs::remove_file(&tarib_tmp);
+        let _ = std::fs::remove_file(&payload_zip_tmp);
+    };
+
+    let has_tarib = match extract_tarib_from_installer_zip(dl_path, &tarib_tmp) {
+        Ok(b) => b,
+        Err(_) => {
+            cleanup();
+            return Ok(None);
+        }
+    };
+    if !has_tarib {
+        cleanup();
+        return Ok(None);
+    }
+
+    let parsed = match parse_tarib_container(&tarib_tmp, &payload_zip_tmp) {
+        Ok(Some(p)) => p,
+        Ok(None) | Err(_) => {
+            cleanup();
+            return Ok(None);
+        }
+    };
+    let (config, payload_zip) = parsed;
+
+    let eligible = match is_payload_zip_native_eligible(&payload_zip) {
+        Ok(b) => b,
+        Err(e) => {
+            cleanup();
+            return Err(e);
+        }
+    };
+    if !eligible {
+        cleanup();
+        return Ok(None);
+    }
+
+    if let Some(running) = check_tarib_processes_running(&config.process_names) {
+        cleanup();
+        return Err(AppError::GameRunning(running));
+    }
+
+    let install_dir = resolve_arabic_install_dir(game_root, &config.install_subdir, false)
+        .inspect_err(|_| cleanup())?;
+
+    let safe_key: String = entry
+        .id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let backup_root = backups_dir.join("arabic").join(&safe_key);
+
+    let extract_res = extract_patch_file_to_dir(&payload_zip, "zip", &install_dir, &backup_root);
+    cleanup();
+    let (installed_files, backups) = extract_res?;
+
+    let manifest = ArabicPatchManifest {
+        patch_key: entry.id.clone(),
+        game_name: entry.name.clone(),
+        game_root: game_root.to_string_lossy().to_string(),
+        install_dir: install_dir.to_string_lossy().to_string(),
+        version: entry.version.clone(),
+        translator: entry.translator.clone(),
+        installed_files,
+        backups,
+        modified_files: Vec::new(),
+        steam_app_id: entry.steam_app_id.clone(),
+    };
+
+    Ok(Some(ArabicInstallerLaunchResult {
+        patch_key: entry.id.clone(),
+        launched_exe: String::new(),
+        archive_sha256: actual_archive_sha.to_string(),
+        exe_sha256: String::new(),
+        defender_status: "not_needed_native".into(),
+        install_mode: "native_tarib".into(),
+        done_message: config.done_message.or(config.note),
+        manifest: Some(manifest),
+    }))
+}
+
 pub fn run_arabic_installer_from_catalog(
     entry: &ArabicPatchEntry,
     game_root: Option<&Path>,
+    backups_dir: &Path,
     cache_dir: &Path,
 ) -> Result<ArabicInstallerLaunchResult, AppError> {
     if !is_installer_archive_type(&entry.archive_type) {
@@ -640,6 +1038,35 @@ pub fn run_arabic_installer_from_catalog(
 
     // Stage into isolated temp directory (never into game folder)
     let dl_lower = dl_name.to_ascii_lowercase();
+
+    // Fast, Defender-free path: if this installer ZIP contains a direct-extractable `.tarib`
+    // (`TARIBDAT`) payload and we have the game folder, extract the localization files natively
+    // in Rust WITHOUT ever extracting or executing `Tarib_Installer.exe`.
+    if dl_lower.ends_with(".zip") {
+        if let Some(root) = game_root.filter(|r| r.is_dir()) {
+            match try_install_tarib_from_verified_zip(
+                &dl_path,
+                entry,
+                root,
+                backups_dir,
+                &work_dir,
+                &actual_archive_sha,
+            ) {
+                Ok(Some(native_result)) => {
+                    let _ = std::fs::remove_file(&dl_path);
+                    return Ok(native_result);
+                }
+                Ok(None) => {
+                    // Requires custom patcher logic inside the external installer — fall through
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&dl_path);
+                    return Err(e);
+                }
+            }
+        }
+    }
+
     let stage_res = if dl_lower.ends_with(".exe") {
         std::fs::create_dir_all(&staged_dir)
             .map_err(AppError::Io)
@@ -673,6 +1100,13 @@ pub fn run_arabic_installer_from_catalog(
     // Security gate 3: optional pinned SHA-256 of the inner .exe itself
     let actual_exe_sha = match sha256_file(&exe_path) {
         Ok(h) => h,
+        Err(AppError::Io(e)) if e.raw_os_error() == Some(225) => {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return Err(AppError::Validation(
+                "DEFENDER_THREAT: Windows Defender real-time protection blocked reading this installer."
+                    .into(),
+            ));
+        }
         Err(e) => {
             let _ = std::fs::remove_dir_all(&staged_dir);
             return Err(e);
@@ -709,6 +1143,13 @@ pub fn run_arabic_installer_from_catalog(
         cmd.current_dir(parent);
     }
     let mut child = cmd.spawn().map_err(|e| {
+        if e.raw_os_error() == Some(225) {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return AppError::Validation(
+                "DEFENDER_THREAT: Windows Defender real-time protection blocked launching this installer."
+                    .into(),
+            );
+        }
         AppError::Validation(format!(
             "Failed launching verified Arabic installer: {e}"
         ))
@@ -746,6 +1187,8 @@ pub fn run_arabic_installer_from_catalog(
         archive_sha256: actual_archive_sha,
         exe_sha256: actual_exe_sha,
         defender_status,
+        install_mode: "external_exe".into(),
+        done_message: None,
         manifest,
     })
 }
@@ -832,20 +1275,33 @@ pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppE
             AppError::Io(e)
         }
     };
+    let install_root = Path::new(&manifest.install_dir);
+    let game_root = Path::new(&manifest.game_root);
     for f in &manifest.installed_files {
         let p = Path::new(f);
         if p.is_file() {
             std::fs::remove_file(p).map_err(|e| map_perm(e, f))?;
-            // Clean up empty ~mods directory if it became empty after removing the localization
-            if let Some(parent) = p.parent() {
-                if parent
+            // Clean up empty intermediate directories created by the patch (and empty ~mods)
+            let mut cur_parent = p.parent();
+            while let Some(par) = cur_parent {
+                let is_mods = par
                     .file_name()
                     .and_then(|s| s.to_str())
                     .map(|s| s.eq_ignore_ascii_case("~mods"))
-                    .unwrap_or(false)
-                {
-                    let _ = std::fs::remove_dir(parent);
+                    .unwrap_or(false);
+                if par == game_root || (!is_mods && par == install_root) {
+                    break;
                 }
+                if !par.starts_with(install_root) && !is_mods {
+                    break;
+                }
+                if std::fs::remove_dir(par).is_err() {
+                    break;
+                }
+                if is_mods {
+                    break;
+                }
+                cur_parent = par.parent();
             }
         }
     }
@@ -990,7 +1446,12 @@ mod tests {
         assert!(matches!(direct, Err(AppError::Validation(_))));
 
         // Must refuse to download/run without a valid 64-char SHA-256 hash
-        let run_res = run_arabic_installer_from_catalog(&entry, None, &tmp.path().join("cache"));
+        let run_res = run_arabic_installer_from_catalog(
+            &entry,
+            None,
+            &tmp.path().join("backups"),
+            &tmp.path().join("cache"),
+        );
         assert!(matches!(run_res, Err(AppError::Validation(_))));
     }
 
@@ -1053,5 +1514,178 @@ mod tests {
         assert!(!added_pak.exists());
         assert!(!mods.exists());
         assert!(orig.exists());
+    }
+
+    fn build_synthetic_tarib(config_ini: &str, payload_files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut payload_buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut payload_buf);
+            let opts = SimpleFileOptions::default();
+            for (name, data) in payload_files {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(data).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        let payload_bytes = payload_buf.into_inner();
+        let cfg_bytes = config_ini.as_bytes();
+
+        let entries: Vec<(&str, &[u8])> = vec![
+            ("config.ini", cfg_bytes),
+            ("payload.zip", &payload_bytes),
+        ];
+        // Header: 8 (magic) + 4 (ver) + 4 (count) + per entry (4 + name_len + 8 + 8)
+        let mut header_len: usize = 16;
+        for (name, _) in &entries {
+            header_len += 4 + name.len() + 16;
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(b"TARIBDAT");
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        let mut cur_ofs = header_len as u64;
+        for (name, data) in &entries {
+            out.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(&cur_ofs.to_le_bytes());
+            out.extend_from_slice(&(data.len() as u64).to_le_bytes());
+            cur_ofs += data.len() as u64;
+        }
+        for (_, data) in &entries {
+            out.extend_from_slice(data);
+        }
+        out
+    }
+
+    #[test]
+    fn installs_tarib_natively_without_extracting_exe_backs_up_and_uninstalls() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("SplitFiction");
+        let paks_dir = game_root.join("Split").join("Content").join("Paks");
+        std::fs::create_dir_all(&paks_dir).unwrap();
+        // Existing file to verify automatic backup & restore
+        std::fs::create_dir_all(paks_dir.join("~mods")).unwrap();
+        std::fs::write(paks_dir.join("~mods").join("existing.pak"), b"OLD_FILE").unwrap();
+
+        let tarib_bytes = build_synthetic_tarib(
+            "Brand = تعريبات\nInstallSubdir = Split\\Content\\Paks\nDoneMessage = تم التثبيت!\\nاترك اللغة على English\n",
+            &[
+                ("~mods/Tarib_Arabic_P.pak", b"ARABIC_PAK_DATA"),
+                ("~mods/existing.pak", b"NEW_OVERWRITE_DATA"),
+            ],
+        );
+
+        let outer_zip = tmp.path().join("Tarib_SplitFiction_Installer.zip");
+        {
+            let f = File::create(&outer_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("Tarib_Installer.exe", opts).unwrap();
+            w.write_all(b"MZ_FAKE_UNSIGNED_EXE_NEVER_EXTRACTED").unwrap();
+            w.start_file("Tarib_SplitFiction_Installer.tarib", opts)
+                .unwrap();
+            w.write_all(&tarib_bytes).unwrap();
+            w.finish().unwrap();
+        }
+
+        let entry = ArabicPatchEntry {
+            id: "split-fiction".into(),
+            name: "Split Fiction".into(),
+            steam_app_id: Some("2001120".into()),
+            cover_url: None,
+            translator: "IBRAHIM ALOBAIDI".into(),
+            source_url: Some("https://ta3reebat.com/translations/split-fiction/".into()),
+            version: "1.0".into(),
+            notes: "".into(),
+            download_url: "https://ta3reebat.net/Tarib_SplitFiction_Installer.zip".into(),
+            sha256: Some("0".repeat(64)),
+            install_subdir: "".into(),
+            archive_type: "installer".into(),
+            installer_exe: Some("Tarib_Installer.exe".into()),
+            installer_exe_sha256: None,
+        };
+
+        let work_dir = tmp.path().join("work");
+        let backups_dir = tmp.path().join("backups");
+        std::fs::create_dir_all(&work_dir).unwrap();
+
+        let res = try_install_tarib_from_verified_zip(
+            &outer_zip,
+            &entry,
+            &game_root,
+            &backups_dir,
+            &work_dir,
+            &"a".repeat(64),
+        )
+        .unwrap()
+        .expect("should install natively from TARIBDAT");
+
+        assert_eq!(res.install_mode, "native_tarib");
+        assert_eq!(res.defender_status, "not_needed_native");
+        assert!(res.launched_exe.is_empty());
+        assert_eq!(
+            res.done_message.as_deref(),
+            Some("تم التثبيت!\nاترك اللغة على English")
+        );
+        // Verify Tarib_Installer.exe was NEVER extracted anywhere in work_dir or game_root
+        assert!(!work_dir.join("Tarib_Installer.exe").exists());
+        assert!(!game_root.join("Tarib_Installer.exe").exists());
+        // Verify files installed cleanly
+        assert_eq!(
+            std::fs::read(paks_dir.join("~mods").join("Tarib_Arabic_P.pak")).unwrap(),
+            b"ARABIC_PAK_DATA"
+        );
+        assert_eq!(
+            std::fs::read(paks_dir.join("~mods").join("existing.pak")).unwrap(),
+            b"NEW_OVERWRITE_DATA"
+        );
+
+        // Verify clean uninstall removes added files and restores original backed-up file
+        let manifest = res.manifest.unwrap();
+        uninstall_arabic_patch(&manifest).unwrap();
+        assert!(!paks_dir.join("~mods").join("Tarib_Arabic_P.pak").exists());
+        assert_eq!(
+            std::fs::read(paks_dir.join("~mods").join("existing.pak")).unwrap(),
+            b"OLD_FILE"
+        );
+    }
+
+    #[test]
+    fn tarib_with_ue3_binary_patcher_or_ini_edits_falls_back_safely() {
+        let tmp = tempdir().unwrap();
+
+        // Case 1: tarib_ue3 binary patch payload -> must NOT install natively
+        let tarib_ue3 = build_synthetic_tarib(
+            "InstallSubdir = \n",
+            &[("tarib_ue3/pkg/BmGame/CookedPC/BmGame.u.bin", b"PATCH")],
+        );
+        let ue3_path = tmp.path().join("ue3.tarib");
+        let pay_out = tmp.path().join("pay_ue3.zip");
+        std::fs::write(&ue3_path, &tarib_ue3).unwrap();
+        let (_, zip_path) = parse_tarib_container(&ue3_path, &pay_out).unwrap().unwrap();
+        assert!(!is_payload_zip_native_eligible(&zip_path).unwrap());
+
+        // Case 2: non-empty IniEdits -> parse_tarib_container returns None (fallback)
+        let tarib_ini = build_synthetic_tarib(
+            "InstallSubdir = \nIniEdits = Engine.ini:Section:Key=Val\n",
+            &[("arabic.pak", b"DATA")],
+        );
+        let ini_path = tmp.path().join("ini.tarib");
+        let pay_ini = tmp.path().join("pay_ini.zip");
+        std::fs::write(&ini_path, &tarib_ini).unwrap();
+        assert!(parse_tarib_container(&ini_path, &pay_ini).unwrap().is_none());
+
+        // Case 3: corrupted/out-of-bounds TARIBDAT header -> returns Ok(None) or Err safely (no panic)
+        let bad_path = tmp.path().join("corrupt.tarib");
+        let mut oob = Vec::new();
+        oob.extend_from_slice(b"TARIBDAT");
+        oob.extend_from_slice(&1u32.to_le_bytes());
+        oob.extend_from_slice(&1u32.to_le_bytes());
+        oob.extend_from_slice(&10u32.to_le_bytes());
+        oob.extend_from_slice(b"config.ini");
+        oob.extend_from_slice(&999_999u64.to_le_bytes());
+        oob.extend_from_slice(&128u64.to_le_bytes());
+        std::fs::write(&bad_path, &oob).unwrap();
+        assert!(parse_tarib_container(&bad_path, &pay_ini).unwrap().is_none());
     }
 }

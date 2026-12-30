@@ -10,6 +10,8 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
+  Upload,
 } from "lucide-react";
 import { api } from "../api";
 import type { Dictionary } from "../i18n";
@@ -38,8 +40,18 @@ interface SaveFilesViewProps {
   onRestoreSave: (saveKey: string) => void;
   onInstallLocalSave: () => void;
   onExportLocalSave: () => void;
+  onExportGameSave: (gameName: string, detectedDir: string | null) => void;
+  onInstallLocalSaveForGame: (
+    gameName: string,
+    detectedDir: string | null
+  ) => void;
   onOpenFolder: (path: string) => void;
   onOpenExternal: (url: string) => void;
+}
+
+function normalizeDirPath(p: string | null | undefined): string {
+  if (!p) return "";
+  return p.trim().replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 }
 
 interface SaveGameGroup {
@@ -90,6 +102,8 @@ export function SaveFilesView({
   onRestoreSave,
   onInstallLocalSave,
   onExportLocalSave,
+  onExportGameSave,
+  onInstallLocalSaveForGame,
   onOpenFolder,
   onOpenExternal,
 }: SaveFilesViewProps) {
@@ -277,21 +291,30 @@ export function SaveFilesView({
     );
     const coverSrc = failedCovers[activeGroup.groupKey] ? null : rawCover;
 
-    const installedCount = activeGroup.entries.filter((e) =>
-      manifestMap.has(e.id)
-    ).length;
-
     const firstResolved =
       activeGroup.entries
         .map((e) => resolvedPaths[e.id])
         .find((r) => r?.resolvedDir) ?? null;
-    const firstInstalledDir =
+
+    const resolvedDirKey = normalizeDirPath(firstResolved?.resolvedDir);
+    const activeInstalledManifest =
       activeGroup.entries
-        .map((e) => manifestMap.get(e.id)?.targetDir)
-        .find(Boolean) ?? null;
+        .map((e) => manifestMap.get(e.id))
+        .find((m): m is SaveFileManifest => Boolean(m)) ??
+      (resolvedDirKey
+        ? installedManifests.find(
+            (m) => normalizeDirPath(m.targetDir) === resolvedDirKey
+          ) ?? null
+        : null);
+
+    const installedCount = activeInstalledManifest ? 1 : 0;
+
+    const firstInstalledDir = activeInstalledManifest?.targetDir ?? null;
     const primaryFolder =
       firstInstalledDir ??
       (firstResolved?.exists ? firstResolved.resolvedDir : null);
+    const effectiveTargetDir =
+      firstInstalledDir ?? firstResolved?.resolvedDir ?? null;
 
     const hasSteamCloudWarning = activeGroup.entries.some(
       (e) => e.steamCloudWarning
@@ -396,22 +419,108 @@ export function SaveFilesView({
                   </div>
                 </div>
 
-                {primaryFolder && (
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => onOpenFolder(primaryFolder)}
-                    className="h-9 px-3.5 rounded-lg bg-[#141415]/85 hover:bg-[#1a1a1c] border border-white/[0.12] text-[13px] font-medium text-[#ededed] flex items-center gap-2 transition-colors cursor-pointer"
+                    disabled={busySaveKey !== null}
+                    onClick={() =>
+                      onExportGameSave(activeGroup.name, primaryFolder)
+                    }
+                    className="h-9 px-3.5 rounded-lg bg-[#76b900]/15 hover:bg-[#76b900]/25 border border-[#76b900]/40 text-[13px] font-medium text-[#c8ef83] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45"
                   >
-                    <FolderOpen className="w-4 h-4 text-[#a1a1a6]" strokeWidth={1.6} />
-                    <span>{t.savesOpenFolder}</span>
+                    <Archive className="w-4 h-4" strokeWidth={1.7} />
+                    <span>
+                      {busySaveKey === "export"
+                        ? t.savesExporting
+                        : t.savesExportMySave}
+                    </span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    disabled={busySaveKey !== null}
+                    onClick={() =>
+                      onInstallLocalSaveForGame(
+                        activeGroup.name,
+                        effectiveTargetDir
+                      )
+                    }
+                    className="h-9 px-3.5 rounded-lg bg-[#141415]/85 hover:bg-[#1a1a1c] border border-white/[0.12] text-[13px] font-medium text-[#ededed] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#a1a1a6]" strokeWidth={1.6} />
+                    <span>{t.savesInstallFromPc}</span>
+                  </button>
+
+                  {primaryFolder && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFolder(primaryFolder)}
+                      title={t.savesOpenFolder}
+                      aria-label={t.savesOpenFolder}
+                      className="h-9 px-3 rounded-lg bg-[#141415]/85 hover:bg-[#1a1a1c] border border-white/[0.12] text-[13px] font-medium text-[#ededed] flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <FolderOpen className="w-4 h-4 text-[#a1a1a6]" strokeWidth={1.6} />
+                      <span className="hidden sm:inline">{t.savesOpenFolder}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
           {/* Detail Body */}
           <div className="flex-1 w-full max-w-[1040px] mx-auto px-8 py-7 space-y-5">
+            {/* Active Backup & One-Click Restore Banner */}
+            {activeInstalledManifest ? (
+              <div className="p-4 rounded-xl bg-[#4cc38a]/[0.08] border border-[#4cc38a]/30 flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <ShieldCheck
+                    className="w-5 h-5 text-[#7ee0b0] shrink-0 mt-0.5"
+                    strokeWidth={1.8}
+                  />
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#ededed]">
+                      {activeInstalledManifest.backupZipPath
+                        ? t.savesBackupReadyTitle
+                        : t.savesInstalledNoBackupTitle}
+                    </div>
+                    <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
+                      {(activeInstalledManifest.backupZipPath
+                        ? t.savesBackupReadyDesc
+                        : t.savesInstalledNoBackupDesc
+                      ).replace(
+                        "{title}",
+                        activeInstalledManifest.saveTitle ||
+                          activeInstalledManifest.gameName
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busySaveKey !== null}
+                  onClick={() => onRestoreSave(activeInstalledManifest.saveKey)}
+                  className="h-9 px-4 rounded-lg bg-[#e5484d]/15 hover:bg-[#e5484d]/25 border border-[#e5484d]/40 text-[13px] font-medium text-[#f29ca0] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45 shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} />
+                  <span>
+                    {busySaveKey === activeInstalledManifest.saveKey
+                      ? t.savesRestoring
+                      : t.savesRestoreAction}
+                  </span>
+                </button>
+              </div>
+            ) : firstResolved?.exists ? (
+              <div className="px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/[0.08] flex items-center gap-2.5 text-[13px] text-[#a1a1a6]">
+                <ShieldCheck
+                  className="w-4 h-4 text-[#76b900] shrink-0"
+                  strokeWidth={1.7}
+                />
+                <span>{t.savesAutoBackupHint}</span>
+              </div>
+            ) : null}
+
             {/* Detected path + Steam Cloud notice */}
             {(firstResolved?.resolvedDir || hasSteamCloudWarning) && (
               <div className="space-y-2.5">
@@ -727,9 +836,16 @@ export function SaveFilesView({
                   group.name,
                   group.steamAppId
                 );
-                const hasInstalled = group.entries.some((e) =>
-                  manifestMap.has(e.id)
+                const groupDirKeys = new Set(
+                  group.entries
+                    .map((e) => normalizeDirPath(resolvedPaths[e.id]?.resolvedDir))
+                    .filter(Boolean)
                 );
+                const hasInstalled =
+                  group.entries.some((e) => manifestMap.has(e.id)) ||
+                  installedManifests.some((m) =>
+                    groupDirKeys.has(normalizeDirPath(m.targetDir))
+                  );
                 const hasDetectedPath = group.entries.some(
                   (e) => resolvedPaths[e.id]?.exists
                 );

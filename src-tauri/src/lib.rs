@@ -44,8 +44,9 @@ use crate::models::{
     SaveFileCatalog, SaveFileManifest, SwappableDllKind, SystemReadiness,
 };
 use crate::save_files::{
-    export_save_folder_to_zip, fetch_or_load_save_catalog, install_save_from_catalog,
-    install_save_from_file, resolve_save_target_dir, restore_save_backup,
+    download_and_verify_catalog_save, export_save_folder_to_zip, fetch_or_load_save_catalog,
+    install_save_from_file, normalize_dir_key, resolve_save_target_dir, restore_save_backup,
+    validate_save_target_dir,
 };
 use crate::nvapi_drs::{
     read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
@@ -1944,11 +1945,12 @@ async fn install_arabic_patch_cmd(
             "Game folder does not exist: {game_root}"
         )));
     }
-    let (backups_dir, cache_dir, existing_manifest) = {
+    let (data_dir, backups_dir, cache_dir, existing_manifest) = {
         let guard = ctx
             .lock()
             .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
         (
+            guard.data_dir.clone(),
             guard.data_dir.join("backups"),
             guard.data_dir.join("cache"),
             guard.state.arabic_manifests.get(&entry.id).cloned(),
@@ -1958,7 +1960,7 @@ async fn install_arabic_patch_cmd(
     let entry_id = entry.id.clone();
     let manifest = tauri::async_runtime::spawn_blocking(move || -> Result<ArabicPatchManifest, AppError> {
         // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
-        let catalog = fetch_or_load_arabic_catalog(&cache_dir, false)?;
+        let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
         let verified_entry = catalog
             .games
             .into_iter()
@@ -1991,18 +1993,23 @@ async fn run_arabic_installer_cmd(
     game_root: Option<String>,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<ArabicInstallerLaunchResult, AppError> {
-    let cache_dir = {
+    let (data_dir, backups_dir, cache_dir, existing_manifest) = {
         let guard = ctx
             .lock()
             .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-        guard.data_dir.join("cache")
+        (
+            guard.data_dir.clone(),
+            guard.data_dir.join("backups"),
+            guard.data_dir.join("cache"),
+            guard.state.arabic_manifests.get(&entry.id).cloned(),
+        )
     };
 
     let entry_id = entry.id.clone();
     let root_bg = game_root.map(PathBuf::from);
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<ArabicInstallerLaunchResult, AppError> {
         // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
-        let catalog = fetch_or_load_arabic_catalog(&cache_dir, false)?;
+        let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
         let verified_entry = catalog
             .games
             .into_iter()
@@ -2010,7 +2017,15 @@ async fn run_arabic_installer_cmd(
             .ok_or_else(|| {
                 AppError::NotFound(format!("Arabic installer '{entry_id}' not found in catalog"))
             })?;
-        run_arabic_installer_from_catalog(&verified_entry, root_bg.as_deref(), &cache_dir)
+        if let Some(prev) = existing_manifest {
+            uninstall_arabic_patch(&prev)?;
+        }
+        run_arabic_installer_from_catalog(
+            &verified_entry,
+            root_bg.as_deref(),
+            &backups_dir,
+            &cache_dir,
+        )
     })
     .await
     .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))??;
@@ -2123,7 +2138,9 @@ async fn install_save_file_cmd(
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<SaveFileManifest, AppError> {
     let target_pb = PathBuf::from(&target_dir);
-    let (data_dir, backups_dir, cache_dir, existing_manifest, matched_game) = {
+    validate_save_target_dir(&target_pb)?;
+
+    let (data_dir, backups_dir, cache_dir, matched_game) = {
         let guard = ctx
             .lock()
             .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
@@ -2134,41 +2151,79 @@ async fn install_save_file_cmd(
             guard.data_dir.clone(),
             guard.data_dir.join("backups"),
             guard.data_dir.join("cache"),
-            guard.state.save_manifests.get(&entry_id).cloned(),
             matched,
         )
     };
 
-    let manifest = tauri::async_runtime::spawn_blocking(move || -> Result<SaveFileManifest, AppError> {
-        let catalog = fetch_or_load_save_catalog(&data_dir, false)?;
-        let verified_entry = catalog
-            .saves
-            .into_iter()
-            .find(|e| e.id == entry_id)
-            .ok_or_else(|| {
-                AppError::NotFound(format!("Save file '{entry_id}' not found in catalog"))
-            })?;
-        let matched_root = matched_game.as_ref().map(|g| PathBuf::from(&g.root_dir));
-        let matched_exe = matched_game.as_ref().map(|g| PathBuf::from(&g.exe_path));
+    let matched_root = matched_game.as_ref().map(|g| PathBuf::from(&g.root_dir));
+    let matched_exe = matched_game.as_ref().map(|g| PathBuf::from(&g.exe_path));
 
-        if let Some(prev) = existing_manifest {
-            restore_save_backup(&prev, matched_exe.as_deref())?;
+    if let Some(ref exe) = matched_exe {
+        if installer::is_game_exe_running(exe) {
+            return Err(AppError::GameRunning(exe.to_string_lossy().to_string()));
         }
-        install_save_from_catalog(
-            &verified_entry,
-            &target_pb,
-            matched_root.as_deref(),
-            matched_exe.as_deref(),
-            &backups_dir,
-            &cache_dir,
-        )
-    })
-    .await
-    .map_err(|e| AppError::Validation(format!("Save file install task failed: {e}")))??;
+    }
 
+    // 1. Download & verify the new save archive BEFORE modifying or restoring any existing saves
+    let (verified_entry, tmp_file, ext) =
+        tauri::async_runtime::spawn_blocking(move || {
+            let catalog = fetch_or_load_save_catalog(&data_dir, false)?;
+            let verified_entry = catalog
+                .saves
+                .into_iter()
+                .find(|e| e.id == entry_id)
+                .ok_or_else(|| {
+                    AppError::NotFound(format!("Save file '{entry_id}' not found in catalog"))
+                })?;
+            let (tmp_file, ext) = download_and_verify_catalog_save(&verified_entry, &cache_dir)?;
+            Ok::<_, AppError>((verified_entry, tmp_file, ext))
+        })
+        .await
+        .map_err(|e| AppError::Validation(format!("Save file download task failed: {e}")))??;
+
+    // 2. Restore any previously installed save targeting this same folder so the player's
+    //    true original save is always preserved as the backup (even when switching chapters).
     let mut guard = ctx
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+
+    let target_key = normalize_dir_key(&target_pb);
+    let conflicting: Vec<(String, SaveFileManifest)> = guard
+        .state
+        .save_manifests
+        .iter()
+        .filter(|(k, m)| {
+            *k == &verified_entry.id || normalize_dir_key(Path::new(&m.target_dir)) == target_key
+        })
+        .map(|(k, m)| (k.clone(), m.clone()))
+        .collect();
+
+    for (prev_key, prev_manifest) in conflicting {
+        if let Err(e) = restore_save_backup(&prev_manifest, matched_exe.as_deref()) {
+            let _ = std::fs::remove_file(&tmp_file);
+            return Err(e);
+        }
+        guard.state.save_manifests.remove(&prev_key);
+        let _ = guard.save();
+    }
+
+    let install_res = install_save_from_file(
+        &verified_entry.id,
+        &verified_entry.name,
+        &verified_entry.title,
+        &target_pb,
+        &tmp_file,
+        &ext,
+        &verified_entry.version,
+        &verified_entry.author,
+        verified_entry.steam_app_id.clone(),
+        matched_root.as_deref(),
+        matched_exe.as_deref(),
+        &backups_dir,
+    );
+    let _ = std::fs::remove_file(&tmp_file);
+    let manifest = install_res?;
+
     guard
         .state
         .save_manifests
@@ -2186,19 +2241,37 @@ fn install_local_save_file_cmd(
     save_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<SaveFileManifest, AppError> {
+    let target_pb = PathBuf::from(&target_dir);
+    validate_save_target_dir(&target_pb)?;
+
     let mut guard = ctx
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
     let backups_dir = guard.data_dir.join("backups");
     let save_key = format!("local-{save_id}");
-    if let Some(prev) = guard.state.save_manifests.get(&save_key).cloned() {
-        restore_save_backup(&prev, None)?;
+    let target_key = normalize_dir_key(&target_pb);
+
+    let conflicting: Vec<(String, SaveFileManifest)> = guard
+        .state
+        .save_manifests
+        .iter()
+        .filter(|(k, m)| {
+            *k == &save_key || normalize_dir_key(Path::new(&m.target_dir)) == target_key
+        })
+        .map(|(k, m)| (k.clone(), m.clone()))
+        .collect();
+
+    for (prev_key, prev_manifest) in conflicting {
+        restore_save_backup(&prev_manifest, None)?;
+        guard.state.save_manifests.remove(&prev_key);
+        let _ = guard.save();
     }
+
     let manifest = install_save_from_file(
         &save_key,
         &game_name,
         &save_title,
-        Path::new(&target_dir),
+        &target_pb,
         Path::new(&save_path),
         "",
         "Local",

@@ -213,6 +213,13 @@ export interface Dictionary {
   arabicInstalledLocalTitle: string;
   arabicRunInstallerAction: string;
   arabicRunningInstaller: string;
+  arabicDefenderThreatTitle: string;
+  arabicDefenderThreatDesc: string;
+  arabicDefenderUnavailableTitle: string;
+  arabicDefenderUnavailableDesc: string;
+  arabicDefenderHint: string;
+  arabicOpenOfficialSource: string;
+  arabicInstallNotesTitle: string;
   toastArabicInstalled: string;
   toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
@@ -222,6 +229,14 @@ export interface Dictionary {
   savesRefresh: string;
   savesInstallLocal: string;
   savesExportLocal: string;
+  savesExportMySave: string;
+  savesExporting: string;
+  savesInstallFromPc: string;
+  savesBackupReadyTitle: string;
+  savesBackupReadyDesc: string;
+  savesInstalledNoBackupTitle: string;
+  savesInstalledNoBackupDesc: string;
+  savesAutoBackupHint: string;
   savesLocalSelectTarget: string;
   savesLocalPickFile: string;
   savesExportSelectSource: string;
@@ -549,6 +564,16 @@ export const dict: Record<Lang, Dictionary> = {
     arabicInstalledLocalTitle: "تعريبات محلية",
     arabicRunInstallerAction: "تثبيت التعريب",
     arabicRunningInstaller: "جاري التجهيز...",
+    arabicDefenderThreatTitle: "أوقف Windows Defender مثبّت هذا التعريب",
+    arabicDefenderThreatDesc:
+      "مثبّت التعريب الخارجي (.exe) غير موقّع رقمياً، لذلك قد يصنّفه Windows Defender أو SmartScreen كإنذار خاطئ (False Positive). يحترم FrameShift قرار الحماية ولا يتجاوزه تلقائياً.",
+    arabicDefenderUnavailableTitle: "تعذّر فحص المثبّت عبر Windows Defender",
+    arabicDefenderUnavailableDesc:
+      "يبدو أن خدمة Windows Defender غير نشطة على هذا الجهاز (غالباً بسبب وجود مضاد فيروسات آخر). لحمايتك، يرفض FrameShift تشغيل أي مثبّت خارجي دون اجتياز الفحص.",
+    arabicDefenderHint:
+      "إذا كنت تثق بالمترجم، يمكنك فتح المصدر الرسمي للتحقق أو التحميل مباشرة، أو مراجعة التنبيه بنفسك من: أمن Windows ← الحماية من الفيروسات والتهديدات ← محفوظات الحماية.",
+    arabicOpenOfficialSource: "فتح المصدر الرسمي",
+    arabicInstallNotesTitle: "تم تثبيت التعريب بنجاح — ملاحظات التشغيل",
     toastArabicInstalled: "تم تثبيت التعريب بنجاح",
     toastArabicInstallerLaunched: "تم فتح مثبّت التعريب",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
@@ -559,6 +584,17 @@ export const dict: Record<Lang, Dictionary> = {
     savesRefresh: "تحديث القائمة",
     savesInstallLocal: "تركيب ملف حفظ محلي",
     savesExportLocal: "تصدير / نسخ احتياطي",
+    savesExportMySave: "حفظ ملف الحفظ تبعي",
+    savesExporting: "جاري الحفظ...",
+    savesInstallFromPc: "تركيب من جهازي",
+    savesBackupReadyTitle: "تخزينتك الأصلية محفوظة بأمان",
+    savesBackupReadyDesc:
+      "قبل تركيب «{title}» تم حفظ نسخة احتياطية تلقائية من تخزينتك القديمة. يمكنك إرجاعها لمكانها في أي وقت بضغطة زر.",
+    savesInstalledNoBackupTitle: "يوجد ملف حفظ مركّب حالياً",
+    savesInstalledNoBackupDesc:
+      "لم تكن توجد تخزينة سابقة قبل تركيب «{title}». يمكنك إزالة ملفات الحفظ المركّبة بضغطة زر.",
+    savesAutoBackupHint:
+      "قبل تركيب أي ملف حفظ، يقوم التطبيق تلقائياً بأخذ نسخة احتياطية من تخزينتك الحالية لتتمكن من إرجاعها لمكانها في أي وقت.",
     savesLocalSelectTarget: "اختر مجلد الحفظ (Save Folder) الخاص باللعبة",
     savesLocalPickFile: "اختر ملف الحفظ أو الأرشيف (.zip / .7z / .sav)",
     savesExportSelectSource: "اختر مجلد الحفظ الذي تريد نسخه كـ ZIP",
@@ -888,6 +924,16 @@ export const dict: Record<Lang, Dictionary> = {
     arabicInstalledLocalTitle: "Local patches",
     arabicRunInstallerAction: "Install Arabic Patch",
     arabicRunningInstaller: "Preparing...",
+    arabicDefenderThreatTitle: "Windows Defender blocked this installer",
+    arabicDefenderThreatDesc:
+      "External community translation installers (.exe) are unsigned and can trigger Windows Defender or SmartScreen false positives. FrameShift respects Defender and never bypasses it.",
+    arabicDefenderUnavailableTitle: "Windows Defender scan could not run",
+    arabicDefenderUnavailableDesc:
+      "Windows Defender appears inactive on this PC (often because a third-party antivirus is installed). For your safety, FrameShift will not launch external installers without a passing scan.",
+    arabicDefenderHint:
+      "If you trust the translator, open the official source page to verify or download directly, or review the alert in Windows Security → Virus & threat protection → Protection history.",
+    arabicOpenOfficialSource: "Open official source",
+    arabicInstallNotesTitle: "Arabic patch installed — setup notes",
     toastArabicInstalled: "Arabic patch installed",
     toastArabicInstallerLaunched: "Arabic installer opened",
     toastArabicRemoved: "Arabic patch removed and original files restored",
@@ -898,6 +944,17 @@ export const dict: Record<Lang, Dictionary> = {
     savesRefresh: "Refresh",
     savesInstallLocal: "Install local save",
     savesExportLocal: "Backup / Export",
+    savesExportMySave: "Export my save",
+    savesExporting: "Exporting...",
+    savesInstallFromPc: "Install local file",
+    savesBackupReadyTitle: "Your original save is safely backed up",
+    savesBackupReadyDesc:
+      "Before installing \"{title}\", your previous save was backed up automatically. Restore it back to its folder anytime with one click.",
+    savesInstalledNoBackupTitle: "A save file is currently installed",
+    savesInstalledNoBackupDesc:
+      "No previous save files existed before installing \"{title}\". You can remove the installed save files anytime.",
+    savesAutoBackupHint:
+      "Before installing any save file, FrameShift automatically backs up your current save so you can restore it anytime.",
     savesLocalSelectTarget: "Choose the game's save folder",
     savesLocalPickFile: "Select save file or archive (.zip / .7z / .sav)",
     savesExportSelectSource: "Choose the save folder to export as ZIP",

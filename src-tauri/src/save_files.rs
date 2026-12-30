@@ -43,6 +43,13 @@ fn safe_rel_path(raw: &str) -> Result<PathBuf, AppError> {
     Ok(out)
 }
 
+/// Normalizes a directory path string for case-insensitive comparison on Windows.
+pub fn normalize_dir_key(path: &Path) -> String {
+    let s = path.to_string_lossy().trim().replace('/', "\\");
+    let trimmed = s.trim_end_matches('\\');
+    trimmed.to_ascii_lowercase()
+}
+
 pub fn validate_save_target_dir(target: &Path) -> Result<(), AppError> {
     let raw = target.to_string_lossy();
     let trimmed = raw.trim();
@@ -617,29 +624,12 @@ pub fn install_save_from_file(
     })
 }
 
-pub fn install_save_from_catalog(
+/// Downloads a catalog save entry to a temporary cache file and verifies its optional SHA-256
+/// before any local save files are modified or restored.
+pub fn download_and_verify_catalog_save(
     entry: &SaveFileEntry,
-    target_dir: &Path,
-    matched_game_root: Option<&Path>,
-    matched_game_exe: Option<&Path>,
-    backups_dir: &Path,
     cache_dir: &Path,
-) -> Result<SaveFileManifest, AppError> {
-    validate_save_target_dir(target_dir)?;
-
-    if let Some(exe) = matched_game_exe {
-        if is_game_exe_running(exe) {
-            return Err(AppError::GameRunning(exe.to_string_lossy().to_string()));
-        }
-    }
-    if let Some(root) = matched_game_root {
-        let exe_ref = matched_game_exe.unwrap_or(root);
-        let ac = detect_anticheat_for_game(&entry.name, root, exe_ref);
-        if ac.detected {
-            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
-        }
-    }
-
+) -> Result<(PathBuf, String), AppError> {
     let ext = if !entry.archive_type.trim().is_empty() {
         entry.archive_type.trim().to_ascii_lowercase()
     } else if entry.download_url.to_ascii_lowercase().ends_with(".7z") {
@@ -668,11 +658,24 @@ pub fn install_save_from_catalog(
             .next()
             .filter(|s| !s.is_empty() && !s.contains('?'))
             .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("{}.sav", if clean_id.is_empty() { "save" } else { &clean_id }))
+            .unwrap_or_else(|| {
+                format!(
+                    "{}.sav",
+                    if clean_id.is_empty() {
+                        "save"
+                    } else {
+                        &clean_id
+                    }
+                )
+            })
     } else {
         format!(
             "{}.{ext}",
-            if clean_id.is_empty() { "save" } else { &clean_id }
+            if clean_id.is_empty() {
+                "save"
+            } else {
+                &clean_id
+            }
         )
     };
     let safe_dl_name = safe_rel_path(&dl_name)?;
@@ -692,6 +695,34 @@ pub fn install_save_from_catalog(
             }
         }
     }
+
+    Ok((tmp_file, ext))
+}
+
+pub fn install_save_from_catalog(
+    entry: &SaveFileEntry,
+    target_dir: &Path,
+    matched_game_root: Option<&Path>,
+    matched_game_exe: Option<&Path>,
+    backups_dir: &Path,
+    cache_dir: &Path,
+) -> Result<SaveFileManifest, AppError> {
+    validate_save_target_dir(target_dir)?;
+
+    if let Some(exe) = matched_game_exe {
+        if is_game_exe_running(exe) {
+            return Err(AppError::GameRunning(exe.to_string_lossy().to_string()));
+        }
+    }
+    if let Some(root) = matched_game_root {
+        let exe_ref = matched_game_exe.unwrap_or(root);
+        let ac = detect_anticheat_for_game(&entry.name, root, exe_ref);
+        if ac.detected {
+            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+        }
+    }
+
+    let (tmp_file, ext) = download_and_verify_catalog_save(entry, cache_dir)?;
 
     let res = install_save_from_file(
         &entry.id,
@@ -917,5 +948,80 @@ mod tests {
         );
         assert!(!save_dir.join("bonus").join("extra.sav").exists());
         assert!(!Path::new(manifest.backup_zip_path.as_ref().unwrap()).exists());
+    }
+
+    #[test]
+    fn switching_between_chapters_preserves_original_player_save() {
+        let tmp = tempdir().unwrap();
+        let save_dir = tmp.path().join("User").join("MultiChapterGame");
+        std::fs::create_dir_all(&save_dir).unwrap();
+        std::fs::write(save_dir.join("slot0.sav"), b"TRUE_ORIGINAL_SAVE").unwrap();
+
+        let make_zip = |name: &str, content: &[u8], extra: &str| {
+            let p = tmp.path().join(name);
+            let f = File::create(&p).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("slot0.sav", opts).unwrap();
+            w.write_all(content).unwrap();
+            w.start_file(extra, opts).unwrap();
+            w.write_all(b"CHAPTER_EXTRA").unwrap();
+            w.finish().unwrap();
+            p
+        };
+
+        let ch1_zip = make_zip("ch1.zip", b"CHAPTER_1_SAVE", "ch1_marker.sav");
+        let ch2_zip = make_zip("ch2.zip", b"CHAPTER_2_SAVE", "ch2_marker.sav");
+        let backups_dir = tmp.path().join("backups");
+
+        // 1. Install Chapter 1 (backs up TRUE_ORIGINAL_SAVE)
+        let m1 = install_save_from_file(
+            "game-ch1",
+            "Multi Game",
+            "Chapter 1",
+            &save_dir,
+            &ch1_zip,
+            "zip",
+            "1.0",
+            "Author",
+            None,
+            None,
+            None,
+            &backups_dir,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(save_dir.join("slot0.sav")).unwrap(), b"CHAPTER_1_SAVE");
+
+        // 2. Switch to Chapter 2 on the same normalized target_dir
+        assert_eq!(
+            normalize_dir_key(&save_dir),
+            normalize_dir_key(Path::new(&format!("{}\\", m1.target_dir.to_uppercase())))
+        );
+        restore_save_backup(&m1, None).unwrap();
+        let m2 = install_save_from_file(
+            "game-ch2",
+            "Multi Game",
+            "Chapter 2",
+            &save_dir,
+            &ch2_zip,
+            "zip",
+            "1.0",
+            "Author",
+            None,
+            None,
+            None,
+            &backups_dir,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(save_dir.join("slot0.sav")).unwrap(), b"CHAPTER_2_SAVE");
+        assert!(!save_dir.join("ch1_marker.sav").exists());
+
+        // 3. Restore original save -> must recover TRUE_ORIGINAL_SAVE (not Chapter 1!)
+        restore_save_backup(&m2, None).unwrap();
+        assert_eq!(
+            std::fs::read(save_dir.join("slot0.sav")).unwrap(),
+            b"TRUE_ORIGINAL_SAVE"
+        );
+        assert!(!save_dir.join("ch2_marker.sav").exists());
     }
 }

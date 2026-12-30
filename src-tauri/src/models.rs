@@ -583,6 +583,10 @@ pub struct ArabicInstallerLaunchResult {
     pub exe_sha256: String,
     pub defender_status: String,
     #[serde(default)]
+    pub install_mode: String,
+    #[serde(default)]
+    pub done_message: Option<String>,
+    #[serde(default)]
     pub manifest: Option<ArabicPatchManifest>,
 }
 

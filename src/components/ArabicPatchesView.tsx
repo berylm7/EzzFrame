@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   ArabicCatalog,
@@ -8,6 +15,17 @@ import type {
   GameEntry,
 } from "../types";
 
+export interface ArabicDefenderNotice {
+  kind: "threat" | "unavailable";
+  gameName: string;
+  sourceUrl: string | null;
+}
+
+export interface ArabicInstallNoteNotice {
+  gameName: string;
+  message: string;
+}
+
 interface ArabicPatchesViewProps {
   t: Dictionary;
   catalog: ArabicCatalog | null;
@@ -15,6 +33,10 @@ interface ArabicPatchesViewProps {
   games: GameEntry[];
   installedManifests: ArabicPatchManifest[];
   busyPatchKey: string | null;
+  defenderNotice: ArabicDefenderNotice | null;
+  onDismissDefenderNotice: () => void;
+  installNote: ArabicInstallNoteNotice | null;
+  onDismissInstallNote: () => void;
   onRefresh: () => void;
   onInstallEntry: (entry: ArabicPatchEntry, detectedGameRoot: string | null) => void;
   onRunInstaller: (entry: ArabicPatchEntry, detectedGameRoot: string | null) => void;
@@ -39,6 +61,10 @@ export function ArabicPatchesView({
   games,
   installedManifests,
   busyPatchKey,
+  defenderNotice,
+  onDismissDefenderNotice,
+  installNote,
+  onDismissInstallNote,
   onRefresh,
   onInstallEntry,
   onRunInstaller,
@@ -132,6 +158,84 @@ export function ArabicPatchesView({
             </button>
           </div>
         </div>
+
+        {/* Post-install translator instructions (shown after native .tarib direct install) */}
+        {installNote && (
+          <div className="p-4 rounded-xl bg-[#4cc38a]/[0.08] border border-[#4cc38a]/30 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <CheckCircle2
+                className="w-5 h-5 text-[#7ee0b0] shrink-0 mt-0.5"
+                strokeWidth={1.8}
+              />
+              <div className="space-y-1 min-w-0">
+                <div className="text-[14px] font-semibold text-[#7ee0b0]">
+                  {t.arabicInstallNotesTitle} — <bdi>{installNote.gameName}</bdi>
+                </div>
+                <p className="text-[13px] text-[#ededed]/90 leading-[1.7] whitespace-pre-line">
+                  {installNote.message}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissInstallNote}
+              aria-label={t.close}
+              className="text-[#a1a1a6] hover:text-[#ededed] p-1 rounded-md cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Windows Defender Guidance Callout (shown when Defender blocks an external .exe installer) */}
+        {defenderNotice && (
+          <div className="p-4 rounded-xl bg-[#e0a346]/10 border border-[#e0a346]/30 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle
+                  className="w-5 h-5 text-[#f3ca82] shrink-0 mt-0.5"
+                  strokeWidth={1.8}
+                />
+                <div className="space-y-1 min-w-0">
+                  <div className="text-[14px] font-semibold text-[#f3ca82]">
+                    {defenderNotice.kind === "threat"
+                      ? t.arabicDefenderThreatTitle
+                      : t.arabicDefenderUnavailableTitle}{" "}
+                    — <bdi>{defenderNotice.gameName}</bdi>
+                  </div>
+                  <p className="text-[13px] text-[#ededed]/85 leading-[1.65]">
+                    {defenderNotice.kind === "threat"
+                      ? t.arabicDefenderThreatDesc
+                      : t.arabicDefenderUnavailableDesc}
+                  </p>
+                  <p className="text-[13px] text-[#a1a1a6] leading-[1.65]">
+                    {t.arabicDefenderHint}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onDismissDefenderNotice}
+                aria-label={t.close}
+                className="text-[#a1a1a6] hover:text-[#ededed] p-1 rounded-md cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {defenderNotice.sourceUrl && (
+              <div className="ps-7">
+                <button
+                  type="button"
+                  onClick={() => onOpenExternal(defenderNotice.sourceUrl!)}
+                  className="h-8 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-[#e0a346]/40 text-[12px] font-medium text-[#f3ca82] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.7} />
+                  <span>{t.arabicOpenOfficialSource}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Main Content */}
         <div className="flex-1 space-y-8">
@@ -279,7 +383,9 @@ export function ArabicPatchesView({
                           >
                             {isBusy
                               ? t.arabicRunningInstaller
-                              : t.arabicRunInstallerAction}
+                              : matchedGame
+                                ? t.arabicRunInstallerAction
+                                : t.arabicPickFolderAndInstall}
                           </button>
                         ) : (
                           <button
