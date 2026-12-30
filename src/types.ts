@@ -217,4 +217,31 @@ export interface AutoUpdateResult {
   package: PackageInfo | null;
 }
 
+export interface AppUpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string | null;
+  downloadUrl: string | null;
+  releaseUrl: string | null;
+}
+
+export type DlssPresetOverride =
+  | "default"
+  | "latest"
+  | "presetK"
+  | "presetJ"
+  | "presetE";
+
+export interface DlssPresetStatus {
+  supported: boolean;
+  preset: DlssPresetOverride;
+  hasDriverProfile: boolean;
+}
+
+export interface RestoreAllSummary {
+  restoredFrameGen: number;
+  restoredDlls: number;
+  skipped: number;
+}
+
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

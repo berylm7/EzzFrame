@@ -10,11 +10,11 @@
 
 Download and run the single-file installer from the Releases page:
 
-**[Download FrameShift_1.0.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.0.0_x64-setup.exe)**
+**[Download FrameShift_1.1.0_x64-setup.exe](https://github.com/berylm7/FrameShift/releases/latest/download/FrameShift_1.1.0_x64-setup.exe)**
 
 - Installs cleanly with Desktop & Start Menu shortcuts and an uninstaller.
 - Automatically handles Microsoft WebView2 Runtime if missing.
-- Automatically fetches and updates the latest `dlssg_for_sm86` engine in the background.
+- Automatically checks for newer `FrameShift` releases and keeps the `dlssg_for_sm86` engine updated in the background.
 
 > **Note on Windows SmartScreen:** Because FrameShift is an independent free open-source release without a paid EV code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first run. Click **More info → Run anyway**, or verify the SHA-256 hash listed on the Release page.
 
@@ -22,15 +22,18 @@ Download and run the single-file installer from the Releases page:
 
 ## Features
 
-- **Cover-Art Game Library:** Automatically scans installed games from **Steam, Epic Games, GOG, Xbox, and custom folders** (or drag & drop any game folder) and displays their cover artwork.
+- **Universal Cover-Art Game Library:** Automatically scans installed games from **Steam, Epic Games, GOG, Xbox, and custom folders** (or drag & drop any game folder) and fetches official HD cover artwork & hero banners automatically.
 - **DLSS Frame Gen (`dlssg_for_sm86`):**
   - Automatic detection of the real rendering executable (including deep Unreal Engine `Binaries\Win64` layouts).
   - PE import & folder conflict analysis to automatically choose the safest proxy DLL (`version.dll`, `winmm.dll`, `dbghelp.dll`, `dinput8.dll`, `dxgi.dll`, `d3d12.dll`).
   - Automatic upgrade of legacy Gen-A `nvngx_dlssg.dll` files with full backup and 1-click restore.
+  - One-click Windows HAGS settings shortcut when GPU scheduling is turned off.
   - Silent background auto-updates from official `dlssg_for_sm86` releases.
-- **DLSS Swapper:**
+- **DLSS Swapper + DLSS 4 Model Presets (`Preset K` / `Preset J` / `Latest`):**
   - Detects `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `nvngx_dlssd.dll`, `libxess.dll`, and `amd_fidelityfx_dx12.dll` inside each game.
   - Downloads only official digitally signed versions from the community DLSS Swapper manifest with **MD5 verification**, automatic backup, and 1-click restore.
+  - Built-in **NVIDIA Driver DLSS 4 Preset Override** (NVAPI DRS) to force **Preset K / J / Latest** per game with 1 click — no NVIDIA Profile Inspector needed.
+  - Global **Restore All Games** button to revert every modified game back to stock safely.
 - **Built-in Anti-Cheat Protection:**
   - Online / anti-cheat titles (Easy Anti-Cheat, BattlEye, Vanguard, VAC, Ricochet, etc.) are strictly locked in both the UI and Rust backend to protect your gaming accounts.
 - **Bilingual UI:** Full **Arabic (RTL)** and **English (LTR)** support with bundled crisp fonts.

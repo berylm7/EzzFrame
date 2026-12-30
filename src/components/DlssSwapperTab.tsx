@@ -3,6 +3,8 @@ import { RefreshCw } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   DlssManifestSummary,
+  DlssPresetOverride,
+  DlssPresetStatus,
   GameSwappableDll,
   ManifestDllRecord,
   SwappableDllKind,
@@ -14,9 +16,12 @@ interface DlssSwapperTabProps {
   manifest: DlssManifestSummary | null;
   loadingManifest: boolean;
   swappingKind: SwappableDllKind | null;
+  dlssPreset: DlssPresetStatus | null;
+  savingPreset: boolean;
   onRefreshManifest: () => void;
   onSwap: (targetPath: string, record: ManifestDllRecord) => void;
   onRestore: (kind: SwappableDllKind, targetPath: string) => void;
+  onChangeDlssPreset: (preset: DlssPresetOverride) => void;
 }
 
 function recordsForKind(
@@ -44,9 +49,12 @@ export function DlssSwapperTab({
   manifest,
   loadingManifest,
   swappingKind,
+  dlssPreset,
+  savingPreset,
   onRefreshManifest,
   onSwap,
   onRestore,
+  onChangeDlssPreset,
 }: DlssSwapperTabProps) {
   const [selectedByKind, setSelectedByKind] = useState<Record<string, string>>(
     {}
@@ -97,6 +105,48 @@ export function DlssSwapperTab({
           <span>{t.swapperRefreshList}</span>
         </button>
       </div>
+
+      {/* DLSS 4 NVIDIA Driver Model Preset Override (shown on NVIDIA GPUs) */}
+      {dlssPreset?.supported && (
+        <section className="rounded-xl bg-[#1a1a1c] border border-white/[0.08] p-4 space-y-3">
+          <div className="space-y-0.5">
+            <div className="text-[14px] font-medium text-[#ededed]">
+              {t.dlss4PresetTitle}
+            </div>
+            <p className="text-[13px] text-[#a1a1a6]">
+              {t.dlss4PresetSubtitle}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {(
+              [
+                ["default", t.dlss4PresetDefault],
+                ["latest", t.dlss4PresetLatest],
+                ["presetK", t.dlss4PresetK],
+                ["presetJ", t.dlss4PresetJ],
+                ["presetE", t.dlss4PresetE],
+              ] as const
+            ).map(([value, label]) => {
+              const active = dlssPreset.preset === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={savingPreset}
+                  onClick={() => onChangeDlssPreset(value)}
+                  className={`h-8 px-3 rounded-lg border text-[13px] transition-colors cursor-pointer disabled:opacity-50 ${
+                    active
+                      ? "bg-[#76b900] border-[#76b900] text-[#0c1106] font-semibold"
+                      : "bg-[#141415] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] hover:border-white/[0.18]"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {loadingManifest && !manifest ? (
         <div className="py-12 text-[14px] text-[#a1a1a6]">

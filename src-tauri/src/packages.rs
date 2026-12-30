@@ -1,4 +1,4 @@
-use crate::models::{AppError, PackageCapabilities, PackageInfo};
+use crate::models::{AppError, AppUpdateInfo, PackageCapabilities, PackageInfo};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -10,6 +10,9 @@ use zip::ZipArchive;
 
 pub const GITHUB_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/sdli1995/dlssg_for_sm86/releases/latest";
+
+pub const APP_LATEST_RELEASE_URL: &str =
+    "https://api.github.com/repos/berylm7/FrameShift/releases/latest";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubReleaseInfo {
@@ -104,7 +107,7 @@ pub fn download_release_zip(url: &str, dest_path: &Path) -> Result<(), AppError>
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "FrameShift/1.0")
+        .set("User-Agent", "FrameShift/1.1")
         .call()
         .map_err(|e| AppError::Validation(format!("Engine download failed: {e}")))?;
     let mut reader = resp.into_reader();
@@ -120,6 +123,77 @@ pub fn download_release_zip(url: &str, dest_path: &Path) -> Result<(), AppError>
     }
     std::fs::rename(&tmp_path, dest_path)?;
     Ok(())
+}
+
+pub fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
+    let clean = normalize_release_tag(raw);
+    let main_part = clean.split('-').next().unwrap_or("");
+    let mut nums = main_part.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        nums.next().unwrap_or(0),
+        nums.next().unwrap_or(0),
+        nums.next().unwrap_or(0),
+    )
+}
+
+pub fn is_newer_semver(current: &str, latest: &str) -> bool {
+    parse_semver_tuple(latest) > parse_semver_tuple(current)
+}
+
+pub fn parse_app_update_json(raw: &str, current_version: &str) -> Result<AppUpdateInfo, AppError> {
+    #[derive(Deserialize)]
+    struct RawAppRelease {
+        tag_name: String,
+        #[serde(default)]
+        html_url: String,
+        #[serde(default)]
+        assets: Vec<RawGithubAsset>,
+    }
+    let parsed: RawAppRelease = serde_json::from_str(raw)?;
+    let latest = normalize_release_tag(&parsed.tag_name);
+    let available = !latest.is_empty() && is_newer_semver(current_version, &latest);
+    let download_url = parsed
+        .assets
+        .iter()
+        .find(|a| {
+            let low = a.name.to_ascii_lowercase();
+            low.ends_with("-setup.exe") || low.ends_with(".exe")
+        })
+        .map(|a| a.browser_download_url.clone());
+
+    Ok(AppUpdateInfo {
+        available: available && download_url.is_some(),
+        current_version: current_version.to_string(),
+        latest_version: if latest.is_empty() { None } else { Some(latest) },
+        download_url,
+        release_url: if parsed.html_url.is_empty() {
+            None
+        } else {
+            Some(parsed.html_url)
+        },
+    })
+}
+
+pub fn check_app_update(current_version: &str) -> AppUpdateInfo {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(10))
+        .build();
+    let res = agent
+        .get(APP_LATEST_RELEASE_URL)
+        .set("User-Agent", "FrameShift/1.1")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .ok()
+        .and_then(|r| r.into_string().ok())
+        .and_then(|body| parse_app_update_json(&body, current_version).ok());
+
+    res.unwrap_or_else(|| AppUpdateInfo {
+        available: false,
+        current_version: current_version.to_string(),
+        latest_version: None,
+        download_url: None,
+        release_url: None,
+    })
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, AppError> {
@@ -466,5 +540,25 @@ mod tests {
         assert!(should_update_engine(Some("0.4.3-bugfix2"), &info.tag));
         assert!(!should_update_engine(Some("0.4.4"), &info.tag));
         assert!(should_update_engine(None, &info.tag));
+    }
+
+    #[test]
+    fn compares_app_semver_and_parses_setup_asset() {
+        assert!(is_newer_semver("1.0.0", "1.1.0"));
+        assert!(is_newer_semver("1.2.0", "1.10.0"));
+        assert!(!is_newer_semver("1.1.0", "1.1.0"));
+        assert!(!is_newer_semver("1.2.0", "1.1.9"));
+
+        let raw = r#"{
+            "tag_name": "v1.2.0",
+            "html_url": "https://github.com/berylm7/FrameShift/releases/tag/v1.2.0",
+            "assets": [
+                { "name": "FrameShift_1.2.0_x64-setup.exe", "browser_download_url": "https://github.com/berylm7/FrameShift/releases/download/v1.2.0/FrameShift_1.2.0_x64-setup.exe" }
+            ]
+        }"#;
+        let info = parse_app_update_json(raw, "1.1.0").unwrap();
+        assert!(info.available);
+        assert_eq!(info.latest_version.as_deref(), Some("1.2.0"));
+        assert!(info.download_url.unwrap().ends_with("-setup.exe"));
     }
 }

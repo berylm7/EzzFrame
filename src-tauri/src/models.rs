@@ -384,3 +384,39 @@ pub struct AutoUpdateResult {
     pub version: Option<String>,
     pub package: Option<PackageInfo>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInfo {
+    pub available: bool,
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub download_url: Option<String>,
+    pub release_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DlssPresetOverride {
+    Default,
+    Latest,
+    PresetK,
+    PresetJ,
+    PresetE,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlssPresetStatus {
+    pub supported: bool,
+    pub preset: DlssPresetOverride,
+    pub has_driver_profile: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreAllSummary {
+    pub restored_frame_gen: usize,
+    pub restored_dlls: usize,
+    pub skipped: usize,
+}

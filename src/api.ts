@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  AppUpdateInfo,
   AutoUpdateResult,
   BootstrapState,
   DlssManifestSummary,
+  DlssPresetOverride,
+  DlssPresetStatus,
   GameAnalysis,
   GameArtwork,
   GameEntry,
@@ -13,6 +16,7 @@ import type {
   ManifestDllRecord,
   PackageInfo,
   PresetKind,
+  RestoreAllSummary,
   SwappableDllKind,
 } from "./types";
 
@@ -85,6 +89,15 @@ export const api = {
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   launchGame: (exePath: string) => invoke<void>("launch_game", { exePath }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
+  openHagsSettings: () => invoke<void>("open_hags_settings"),
+  checkAppUpdate: () => invoke<AppUpdateInfo>("check_app_update_cmd"),
+  installAppUpdate: (downloadUrl: string) =>
+    invoke<void>("install_app_update_cmd", { downloadUrl }),
+  getGameDlssPreset: (gameId: string) =>
+    invoke<DlssPresetStatus>("get_game_dlss_preset_cmd", { gameId }),
+  setGameDlssPreset: (gameId: string, preset: DlssPresetOverride) =>
+    invoke<DlssPresetStatus>("set_game_dlss_preset_cmd", { gameId, preset }),
+  restoreAllGames: () => invoke<RestoreAllSummary>("restore_all_games_cmd"),
 
   pickFolder: async (title: string): Promise<string | null> => {
     const selected = await open({ directory: true, multiple: false, title });

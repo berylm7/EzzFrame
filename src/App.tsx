@@ -10,8 +10,11 @@ import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
 import { dict, type Lang } from "./i18n";
 import type {
+  AppUpdateInfo,
   BootstrapState,
   DlssManifestSummary,
+  DlssPresetOverride,
+  DlssPresetStatus,
   GameAnalysis,
   GameArtwork,
   GameEntry,
@@ -82,6 +85,15 @@ export default function App() {
   const [swappingKind, setSwappingKind] = useState<SwappableDllKind | null>(
     null
   );
+  const [dlssPresets, setDlssPresets] = useState<
+    Record<string, DlssPresetStatus>
+  >({});
+  const [savingPreset, setSavingPreset] = useState(false);
+
+  // App self-updater & global restore state
+  const [appUpdate, setAppUpdate] = useState<AppUpdateInfo | null>(null);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const [restoringAll, setRestoringAll] = useState(false);
 
   const [scanning, setScanning] = useState(false);
   const [syncingEngine, setSyncingEngine] = useState(false);
@@ -126,7 +138,6 @@ export default function App() {
 
   const loadArtworksForGames = useCallback(async (list: GameEntry[]) => {
     for (const g of list) {
-      if (!g.steamAppId) continue;
       api
         .getGameArtwork(g.id)
         .then((art) => {
@@ -215,6 +226,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Silent startup check for newer FrameShift releases on GitHub
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .checkAppUpdate()
+      .then((info) => {
+        if (!cancelled && info.available) {
+          setAppUpdate(info);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadManifest = useCallback(
     async (forceRefresh = false) => {
       setLoadingManifest(true);
@@ -238,6 +265,10 @@ export default function App() {
       api
         .scanGameDlssDlls(gameId)
         .then((dlls) => setGameDlls((prev) => ({ ...prev, [gameId]: dlls })))
+        .catch(() => {});
+      api
+        .getGameDlssPreset(gameId)
+        .then((st) => setDlssPresets((prev) => ({ ...prev, [gameId]: st })))
         .catch(() => {});
     },
     [refreshAnalysis]
@@ -607,6 +638,45 @@ export default function App() {
     }
   };
 
+  const handleChangeDlssPreset = async (preset: DlssPresetOverride) => {
+    if (!selectedGame) return;
+    setSavingPreset(true);
+    try {
+      const status = await api.setGameDlssPreset(selectedGame.id, preset);
+      setDlssPresets((prev) => ({ ...prev, [selectedGame.id]: status }));
+      pushToast("ok", t.toastDlssPresetSaved);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const handleInstallAppUpdate = async () => {
+    if (!appUpdate?.downloadUrl) return;
+    setUpdatingApp(true);
+    try {
+      await api.installAppUpdate(appUpdate.downloadUrl);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setUpdatingApp(false);
+    }
+  };
+
+  const handleRestoreAllGames = async () => {
+    setRestoringAll(true);
+    try {
+      await api.restoreAllGames();
+      await loadBootstrap();
+      pushToast("ok", t.toastRestoredAll);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setRestoringAll(false);
+    }
+  };
+
   if (!boot) {
     return (
       <div className="h-full flex items-center justify-center bg-[#141415] text-[15px] text-[#a1a1a6]">
@@ -637,6 +707,43 @@ export default function App() {
         onToggleLang={handleToggleLang}
       />
 
+      {/* App self-update bar (shown ONLY when a newer GitHub release exists) */}
+      {appUpdate?.available && appUpdate.latestVersion && (
+        <div className="px-6 py-2 bg-[#1a1a1c] border-b border-white/[0.08] flex items-center justify-between gap-4 flex-wrap">
+          <span className="text-[13px] text-[#ededed]">
+            {t.appUpdateAvailable} (
+            <bdi dir="ltr" className="font-mono-data text-[#76b900]">
+              v{appUpdate.latestVersion}
+            </bdi>
+            )
+          </span>
+          <button
+            type="button"
+            disabled={updatingApp}
+            onClick={() => void handleInstallAppUpdate()}
+            className="h-7 px-3 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-50 text-[#0c1106] text-[12px] font-semibold cursor-pointer shrink-0"
+          >
+            {updatingApp ? t.appUpdating : t.appUpdateNow}
+          </button>
+        </div>
+      )}
+
+      {/* One-click Windows HAGS fix bar (shown ONLY when HAGS is off) */}
+      {boot.system.hags === "disabled" && (
+        <div className="px-6 py-2 bg-[#e0a346]/10 border-b border-[#e0a346]/25 flex items-center justify-between gap-4 flex-wrap">
+          <span className="text-[13px] text-[#f3ca82]">{t.hagsFixBanner}</span>
+          <button
+            type="button"
+            onClick={() => {
+              api.openHagsSettings().catch((e) => pushToast("err", String(e)));
+            }}
+            className="h-7 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-[#e0a346]/40 text-[#f3ca82] text-[12px] font-medium cursor-pointer shrink-0"
+          >
+            {t.hagsFixButton}
+          </button>
+        </div>
+      )}
+
       {/* Shown ONLY on first-ever launch while silently fetching engine in background */}
       {!activePackage && syncingEngine && (
         <div className="px-6 py-2 bg-[#1a1a1c] border-b border-white/[0.08] text-[13px] text-[#a1a1a6]">
@@ -652,12 +759,15 @@ export default function App() {
           artworks={artworks}
           analyses={analyses}
           scanning={scanning}
+          restoringAll={restoringAll}
+          hasAnyModified={Object.values(analyses).some((a) => a.installed)}
           customScanDirs={boot.customScanDirs}
           onOpenGame={(id) => void handleOpenGame(id)}
           onScanGames={handleScanGames}
           onAddFolder={handlePickFolder}
           onAddCustomScanDir={handleAddCustomScanDir}
           onRemoveCustomScanDir={handleRemoveCustomScanDir}
+          onRestoreAll={() => void handleRestoreAllGames()}
         />
       ) : (
         /* VIEW 2: Game Detail Workspace (Hero Banner + 2 Clean Mode Tabs) */
@@ -801,9 +911,14 @@ export default function App() {
                     manifest={manifest}
                     loadingManifest={loadingManifest}
                     swappingKind={swappingKind}
+                    dlssPreset={dlssPresets[selectedGame.id] ?? null}
+                    savingPreset={savingPreset}
                     onRefreshManifest={() => void loadManifest(true)}
                     onSwap={handleSwapDll}
                     onRestore={handleRestoreDll}
+                    onChangeDlssPreset={(preset) =>
+                      void handleChangeDlssPreset(preset)
+                    }
                   />
                 ) : (
                   /* Asymmetric 2-Column Frame Gen Workspace */

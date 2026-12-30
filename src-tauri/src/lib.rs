@@ -4,6 +4,7 @@ pub mod ini;
 pub mod installer;
 pub mod logs;
 pub mod models;
+pub mod nvapi_drs;
 pub mod packages;
 pub mod scanner;
 pub mod state;
@@ -21,15 +22,17 @@ use crate::installer::{
 };
 use crate::logs::inspect_game_log;
 use crate::models::{
-    AppError, AutoUpdateResult, DlssManifestSummary, GameAnalysis, GameArtwork, GameEntry,
-    GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord, PackageCapabilities,
-    PackageInfo, SwappableDllKind, SystemReadiness,
+    AppError, AppUpdateInfo, AutoUpdateResult, DlssManifestSummary, DlssPresetOverride,
+    DlssPresetStatus, GameAnalysis, GameArtwork, GameEntry, GameSwappableDll, IniConfig,
+    LogDiagnostics, ManifestDllRecord, PackageCapabilities, PackageInfo, RestoreAllSummary,
+    SwappableDllKind, SystemReadiness,
 };
+use crate::nvapi_drs::{read_game_dlss_preset, set_game_dlss_preset};
 use crate::packages::{
-    detect_download_zips, download_release_zip, fetch_latest_github_release, import_package_zip,
-    should_update_engine,
+    check_app_update, detect_download_zips, download_release_zip, fetch_latest_github_release,
+    import_package_zip, should_update_engine,
 };
-use crate::scanner::{create_manual_game_entry, load_steam_artwork, scan_all_games};
+use crate::scanner::{create_manual_game_entry, load_game_artwork, scan_all_games};
 use crate::state::AppState;
 use crate::system::probe_system_readiness;
 use serde::Serialize;
@@ -629,14 +632,7 @@ fn launch_game(exe_path: String) -> Result<(), AppError> {
     Ok(())
 }
 
-#[tauri::command]
-fn open_external_url(url: String) -> Result<(), AppError> {
-    let trimmed = url.trim();
-    if !trimmed.starts_with("https://")
-        || trimmed.chars().any(|c| c.is_control() || c == '"' || c == '\'')
-    {
-        return Err(AppError::Validation("Only valid https:// URLs are allowed".into()));
-    }
+fn shell_open_target(target_str: &str) -> Result<(), AppError> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -645,7 +641,7 @@ fn open_external_url(url: String) -> Result<(), AppError> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let target: Vec<u16> = std::ffi::OsStr::new(trimmed)
+    let target: Vec<u16> = std::ffi::OsStr::new(target_str)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -661,24 +657,253 @@ fn open_external_url(url: String) -> Result<(), AppError> {
         )
     };
     if (res as isize) <= 32 {
-        return Err(AppError::Validation("Failed to open link in browser".into()));
+        return Err(AppError::Validation("Failed to open target in Windows".into()));
     }
     Ok(())
 }
 
 #[tauri::command]
-fn get_game_artwork(
+fn open_external_url(url: String) -> Result<(), AppError> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://")
+        || trimmed.chars().any(|c| c.is_control() || c == '"' || c == '\'')
+    {
+        return Err(AppError::Validation(
+            "Only valid https:// URLs are allowed".into(),
+        ));
+    }
+    shell_open_target(trimmed)
+}
+
+#[tauri::command]
+fn open_hags_settings() -> Result<(), AppError> {
+    shell_open_target("ms-settings:display-advancedgraphics")
+}
+
+#[tauri::command]
+async fn get_game_artwork(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<GameArtwork, AppError> {
-    let guard = ctx
+    let (game, cache_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.find_game(&game_id)?,
+            guard.data_dir.join("cache").join("artwork"),
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || load_game_artwork(&game, &cache_dir))
+        .await
+        .map_err(|e| AppError::Validation(format!("Artwork task failed: {e}")))
+}
+
+#[tauri::command]
+async fn check_app_update_cmd() -> Result<AppUpdateInfo, AppError> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    tauri::async_runtime::spawn_blocking(move || check_app_update(&current))
+        .await
+        .map_err(|e| AppError::Validation(format!("Update check task failed: {e}")))
+}
+
+#[tauri::command]
+async fn install_app_update_cmd(
+    download_url: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let trimmed = download_url.trim().to_string();
+    if !trimmed.starts_with("https://github.com/berylm7/FrameShift/releases/")
+        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+    {
+        return Err(AppError::Validation(
+            "Invalid FrameShift update URL".into(),
+        ));
+    }
+    let updates_dir = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.data_dir.join("cache").join("updates")
+    };
+    let filename = trimmed
+        .rsplit('/')
+        .next()
+        .filter(|s| s.to_ascii_lowercase().ends_with(".exe"))
+        .unwrap_or("FrameShift-setup.exe")
+        .to_string();
+    let dest = updates_dir.join(filename);
+    let dest_for_bg = dest.clone();
+
+    tauri::async_runtime::spawn_blocking(move || download_release_zip(&trimmed, &dest_for_bg))
+        .await
+        .map_err(|e| AppError::Validation(format!("Update download task failed: {e}")))??;
+
+    shell_open_target(&dest.to_string_lossy())
+}
+
+#[tauri::command]
+fn get_game_dlss_preset_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<DlssPresetStatus, AppError> {
+    let game = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.find_game(&game_id)?
+    };
+    let exe_name = Path::new(&game.exe_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if exe_name.is_empty() {
+        return Ok(DlssPresetStatus {
+            supported: false,
+            preset: DlssPresetOverride::Default,
+            has_driver_profile: false,
+        });
+    }
+    Ok(read_game_dlss_preset(exe_name))
+}
+
+#[tauri::command]
+fn set_game_dlss_preset_cmd(
+    game_id: String,
+    preset: DlssPresetOverride,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<DlssPresetStatus, AppError> {
+    let game = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.find_game(&game_id)?
+    };
+    let ac = crate::analyzer::detect_anticheat_for_game(
+        &game.name,
+        Path::new(&game.root_dir),
+        Path::new(&game.exe_path),
+    );
+    if ac.detected {
+        return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+    }
+    let exe_name = Path::new(&game.exe_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| AppError::Validation("Invalid game executable name".into()))?;
+    set_game_dlss_preset(&game.name, exe_name, preset)
+}
+
+#[tauri::command]
+fn restore_all_games_cmd(
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<RestoreAllSummary, AppError> {
+    let mut guard = ctx
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    if let Some(ref app_id) = game.steam_app_id {
-        return Ok(load_steam_artwork(app_id));
+    let games = guard.games_cache.clone();
+    let backups_dir = guard.data_dir.join("backups");
+
+    let mut restored_frame_gen = 0usize;
+    let mut restored_dlls = 0usize;
+    let mut skipped = 0usize;
+    let mut cleared_manifests = Vec::new();
+
+    for game in &games {
+        // 1. Restore Frame Gen install if present
+        if let Ok(analysis) = guard.analyze_by_id(&game.id) {
+            if analysis.installed {
+                let exe_dir = PathBuf::from(&analysis.exe_dir);
+                let mut proxies: Vec<String> = Vec::new();
+                if let Some(ref p) = analysis.installed_proxy {
+                    proxies.push(p.clone());
+                }
+                for lp in &analysis.legacy_proxies {
+                    if !proxies.contains(lp) {
+                        proxies.push(lp.clone());
+                    }
+                }
+                proxies.retain(|p| PROXY_ORDER.iter().any(|k| k.eq_ignore_ascii_case(p)));
+                let backups = guard
+                    .state
+                    .manifests
+                    .get(&game.id)
+                    .map(|m| m.backups.clone())
+                    .unwrap_or_default();
+
+                match uninstall_mod(&exe_dir, &proxies, &backups) {
+                    Ok(()) => {
+                        restored_frame_gen += 1;
+                        cleared_manifests.push(game.id.clone());
+                    }
+                    Err(AppError::AccessDenied(_)) => {
+                        if dispatch_elevated_operation(ElevatedOperation::Uninstall {
+                            exe_dir,
+                            installed_proxies: proxies,
+                            backups,
+                        })
+                        .is_ok()
+                        {
+                            restored_frame_gen += 1;
+                            cleared_manifests.push(game.id.clone());
+                        } else {
+                            skipped += 1;
+                        }
+                    }
+                    Err(_) => {
+                        skipped += 1;
+                    }
+                }
+            }
+        }
+
+        // 2. Restore any DLSS Swapper backups for this game
+        let dlls = scan_game_swappable_dlls(Path::new(&game.root_dir), &backups_dir, &game.id);
+        for dll in dlls {
+            if !dll.has_backup {
+                continue;
+            }
+            let dst = PathBuf::from(&dll.path);
+            match restore_game_dll(
+                Path::new(&game.exe_path),
+                &game.id,
+                dll.kind,
+                &dst,
+                &backups_dir,
+            ) {
+                Ok(()) => restored_dlls += 1,
+                Err(AppError::AccessDenied(_)) => {
+                    let bak = backups_dir
+                        .join(&game.id)
+                        .join("swapper")
+                        .join(format!("{}_orig.dll", dll.kind.cache_key()));
+                    if dispatch_elevated_operation(ElevatedOperation::SwapDll {
+                        src_path: bak.clone(),
+                        dst_path: dst,
+                    })
+                    .is_ok()
+                    {
+                        let _ = std::fs::remove_file(&bak);
+                        restored_dlls += 1;
+                    } else {
+                        skipped += 1;
+                    }
+                }
+                Err(_) => skipped += 1,
+            }
+        }
     }
-    Ok(GameArtwork::default())
+
+    for id in cleared_manifests {
+        guard.state.manifests.remove(&id);
+    }
+    let _ = guard.save();
+
+    Ok(RestoreAllSummary {
+        restored_frame_gen,
+        restored_dlls,
+        skipped,
+    })
 }
 
 #[tauri::command]
@@ -928,7 +1153,13 @@ pub fn run() {
             open_folder,
             launch_game,
             open_external_url,
+            open_hags_settings,
             get_game_artwork,
+            check_app_update_cmd,
+            install_app_update_cmd,
+            get_game_dlss_preset_cmd,
+            set_game_dlss_preset_cmd,
+            restore_all_games_cmd,
             get_dlss_manifest,
             scan_game_dlss_dlls,
             swap_game_dlss_cmd,

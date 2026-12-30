@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FolderCog, Plus, RefreshCw, Search, X } from "lucide-react";
+import { FolderCog, Plus, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { GameAnalysis, GameArtwork, GameEntry } from "../types";
 
@@ -9,12 +9,15 @@ interface GameLibraryViewProps {
   artworks: Record<string, GameArtwork>;
   analyses: Record<string, GameAnalysis>;
   scanning: boolean;
+  restoringAll: boolean;
+  hasAnyModified: boolean;
   customScanDirs: string[];
   onOpenGame: (id: string) => void;
   onScanGames: () => void;
   onAddFolder: () => void;
   onAddCustomScanDir: () => void;
   onRemoveCustomScanDir: (dir: string) => void;
+  onRestoreAll: () => void;
 }
 
 export function GameLibraryView({
@@ -23,16 +26,20 @@ export function GameLibraryView({
   artworks,
   analyses,
   scanning,
+  restoringAll,
+  hasAnyModified,
   customScanDirs,
   onOpenGame,
   onScanGames,
   onAddFolder,
   onAddCustomScanDir,
   onRemoveCustomScanDir,
+  onRestoreAll,
 }: GameLibraryViewProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "safe" | "installed">("all");
   const [showCustomDirs, setShowCustomDirs] = useState(false);
+  const [confirmRestoreAll, setConfirmRestoreAll] = useState(false);
 
   const isBlocked = (g: GameEntry) =>
     Boolean(analyses[g.id]?.anticheat?.detected || g.anticheat?.detected);
@@ -138,6 +145,36 @@ export function GameLibraryView({
             >
               <FolderCog className="w-4 h-4" strokeWidth={1.6} />
             </button>
+
+            {hasAnyModified && (
+              <button
+                type="button"
+                disabled={restoringAll}
+                onClick={() => {
+                  if (!confirmRestoreAll) {
+                    setConfirmRestoreAll(true);
+                    window.setTimeout(() => setConfirmRestoreAll(false), 4500);
+                    return;
+                  }
+                  setConfirmRestoreAll(false);
+                  onRestoreAll();
+                }}
+                className={`h-9 px-3 rounded-lg border text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                  confirmRestoreAll
+                    ? "bg-[#e5484d]/15 border-[#e5484d]/50 text-[#f29ca0]"
+                    : "bg-[#1a1a1c] hover:bg-[#222225] border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed]"
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.7} />
+                <span>
+                  {restoringAll
+                    ? t.restoringAll
+                    : confirmRestoreAll
+                      ? t.restoreAllConfirm
+                      : t.restoreAllAction}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 

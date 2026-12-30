@@ -157,6 +157,23 @@ export interface Dictionary {
   supportCopied: string;
   supportRedotNote: string;
   supportBinanceNote: string;
+  appUpdateAvailable: string;
+  appUpdateNow: string;
+  appUpdating: string;
+  hagsFixBanner: string;
+  hagsFixButton: string;
+  dlss4PresetTitle: string;
+  dlss4PresetSubtitle: string;
+  dlss4PresetDefault: string;
+  dlss4PresetLatest: string;
+  dlss4PresetK: string;
+  dlss4PresetJ: string;
+  dlss4PresetE: string;
+  toastDlssPresetSaved: string;
+  restoreAllAction: string;
+  restoreAllConfirm: string;
+  restoringAll: string;
+  toastRestoredAll: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -366,6 +383,25 @@ export const dict: Record<Lang, Dictionary> = {
     supportCopied: "تم النسخ",
     supportRedotNote: "تحويل داخلي فوري عبر RedotPay UID",
     supportBinanceNote: "تحويل داخلي عبر Binance UID",
+    appUpdateAvailable: "يتوفر تحديث جديد لتطبيق FrameShift",
+    appUpdateNow: "تحديث الآن",
+    appUpdating: "جاري تحميل التحديث...",
+    hagsFixBanner:
+      "ميزة تسريع الجدولة (HAGS) معطّلة في ويندوز — فعّلها لتعمل ميزة Frame Generation.",
+    hagsFixButton: "فتح إعدادات الرسوميات",
+    dlss4PresetTitle: "نموذج DLSS 4 (تعريف NVIDIA)",
+    dlss4PresetSubtitle:
+      "إجبار اللعبة على استخدام نموذج Transformer الجديد (Preset K) لأوضح صورة بدون برامج إضافية.",
+    dlss4PresetDefault: "افتراضي اللعبة",
+    dlss4PresetLatest: "الأحدث (موصى به)",
+    dlss4PresetK: "Preset K (DLSS 4)",
+    dlss4PresetJ: "Preset J",
+    dlss4PresetE: "Preset E",
+    toastDlssPresetSaved: "تم تطبيق إعداد نموذج DLSS 4 على ملف تعريف اللعبة",
+    restoreAllAction: "استعادة كل الألعاب",
+    restoreAllConfirm: "تأكيد استعادة الكل؟",
+    restoringAll: "جاري الاستعادة...",
+    toastRestoredAll: "تمت استعادة ملفات الألعاب الأصلية بنجاح",
   },
   en: {
     appName: "FrameShift",
@@ -569,5 +605,24 @@ export const dict: Record<Lang, Dictionary> = {
     supportCopied: "Copied",
     supportRedotNote: "Instant internal transfer via RedotPay UID",
     supportBinanceNote: "Internal transfer via Binance UID",
+    appUpdateAvailable: "A new FrameShift update is available",
+    appUpdateNow: "Update now",
+    appUpdating: "Downloading update...",
+    hagsFixBanner:
+      "Hardware-Accelerated GPU Scheduling (HAGS) is turned off in Windows — required for Frame Generation.",
+    hagsFixButton: "Open Graphics Settings",
+    dlss4PresetTitle: "DLSS 4 Model Preset (NVIDIA Driver)",
+    dlss4PresetSubtitle:
+      "Force NVIDIA's latest Transformer model (Preset K) for sharper motion clarity — no external tools needed.",
+    dlss4PresetDefault: "Game Default",
+    dlss4PresetLatest: "Latest (Recommended)",
+    dlss4PresetK: "Preset K (DLSS 4)",
+    dlss4PresetJ: "Preset J",
+    dlss4PresetE: "Preset E",
+    toastDlssPresetSaved: "NVIDIA DLSS 4 model preset saved for this game",
+    restoreAllAction: "Restore all games",
+    restoreAllConfirm: "Confirm restore all?",
+    restoringAll: "Restoring...",
+    toastRestoredAll: "Original game files restored cleanly",
   },
 };

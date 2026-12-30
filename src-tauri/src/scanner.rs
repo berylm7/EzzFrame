@@ -223,6 +223,140 @@ pub fn load_steam_artwork(steam_app_id: &str) -> crate::models::GameArtwork {
     }
 }
 
+fn simple_url_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+                out.push(*b as char);
+            }
+            b' ' => out.push_str("%20"),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+fn download_small_image(url: &str, dest: &Path) -> bool {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(8))
+        .build();
+    let Ok(resp) = agent.get(url).set("User-Agent", "FrameShift/1.1").call() else {
+        return false;
+    };
+    let mut buf = Vec::new();
+    let Ok(n) = resp.into_reader().take(2_500_000).read_to_end(&mut buf) else {
+        return false;
+    };
+    if n < 1024 {
+        return false;
+    }
+    if let Some(p) = dest.parent() {
+        let _ = std::fs::create_dir_all(p);
+    }
+    std::fs::write(dest, &buf).is_ok()
+}
+
+fn lookup_steam_app_id_by_name(game_name: &str) -> Option<String> {
+    let cleaned: String = game_name
+        .replace(['™', '®', '©'], "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if cleaned.len() < 2 {
+        return None;
+    }
+    let url = format!(
+        "https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=US",
+        simple_url_encode(&cleaned)
+    );
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(6))
+        .build();
+    let body = agent
+        .get(&url)
+        .set("User-Agent", "FrameShift/1.1")
+        .call()
+        .ok()?
+        .into_string()
+        .ok()?;
+    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let first = json.get("items")?.as_array()?.first()?;
+    let id = first.get("id")?.as_u64()?;
+    Some(id.to_string())
+}
+
+pub fn load_game_artwork(
+    game: &GameEntry,
+    artwork_cache_dir: &Path,
+) -> crate::models::GameArtwork {
+    // 1. Instant local Steam cache first
+    if let Some(ref app_id) = game.steam_app_id {
+        let local = load_steam_artwork(app_id);
+        if local.cover_data_uri.is_some() {
+            return local;
+        }
+    }
+
+    // 2. Local FrameShift disk cache
+    let cover_file = artwork_cache_dir.join(format!("{}_cover.jpg", game.id));
+    let hero_file = artwork_cache_dir.join(format!("{}_hero.jpg", game.id));
+    let miss_file = artwork_cache_dir.join(format!("{}.miss", game.id));
+
+    if cover_file.is_file() {
+        return crate::models::GameArtwork {
+            cover_data_uri: encode_image_data_uri(&cover_file),
+            hero_data_uri: if hero_file.is_file() {
+                encode_image_data_uri(&hero_file)
+            } else {
+                None
+            },
+        };
+    }
+    if miss_file.is_file() {
+        return crate::models::GameArtwork::default();
+    }
+
+    // 3. Fetch official Steam CDN cover & hero banner for Epic / GOG / Xbox / Manual games
+    let resolved_id = game
+        .steam_app_id
+        .clone()
+        .or_else(|| lookup_steam_app_id_by_name(&game.name));
+    let Some(app_id) = resolved_id else {
+        let _ = std::fs::create_dir_all(artwork_cache_dir);
+        let _ = std::fs::write(&miss_file, b"");
+        return crate::models::GameArtwork::default();
+    };
+
+    let cover_url = format!(
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/header.jpg"
+    );
+    let hero_url = format!(
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/library_hero.jpg"
+    );
+
+    let got_cover = download_small_image(&cover_url, &cover_file);
+    let got_hero = download_small_image(&hero_url, &hero_file);
+
+    if !got_cover {
+        let _ = std::fs::create_dir_all(artwork_cache_dir);
+        let _ = std::fs::write(&miss_file, b"");
+    }
+
+    crate::models::GameArtwork {
+        cover_data_uri: if got_cover {
+            encode_image_data_uri(&cover_file)
+        } else {
+            None
+        },
+        hero_data_uri: if got_hero {
+            encode_image_data_uri(&hero_file)
+        } else {
+            None
+        },
+    }
+}
+
 fn is_valid_x64_pe(path: &Path) -> bool {
     let Ok(mut f) = File::open(path) else {
         return false;
