@@ -236,7 +236,16 @@ export function ArabicPatchesView({
                       </div>
 
                       <div>
-                        {isInstaller ? (
+                        {installed ? (
+                          <button
+                            type="button"
+                            disabled={busyPatchKey !== null}
+                            onClick={() => onUninstallPatch(entry.id)}
+                            className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
+                          >
+                            {isBusy ? t.arabicRemoving : t.arabicRemoveAction}
+                          </button>
+                        ) : isInstaller ? (
                           <button
                             type="button"
                             disabled={busyPatchKey !== null}
@@ -255,15 +264,6 @@ export function ArabicPatchesView({
                             {isBusy
                               ? t.arabicRunningInstaller
                               : t.arabicRunInstallerAction}
-                          </button>
-                        ) : installed ? (
-                          <button
-                            type="button"
-                            disabled={busyPatchKey !== null}
-                            onClick={() => onUninstallPatch(entry.id)}
-                            className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
-                          >
-                            {isBusy ? t.arabicRemoving : t.arabicRemoveAction}
                           </button>
                         ) : (
                           <button

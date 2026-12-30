@@ -810,8 +810,13 @@ export default function App() {
   ) => {
     setBusyArabicKey(entry.id);
     try {
-      await api.runArabicInstaller(entry, detectedGameRoot);
-      pushToast("ok", t.toastArabicInstallerLaunched);
+      const res = await api.runArabicInstaller(entry, detectedGameRoot);
+      const installed = await api.getInstalledArabicPatches();
+      setInstalledArabic(installed);
+      pushToast(
+        "ok",
+        res.manifest ? t.toastArabicInstalled : t.toastArabicInstallerLaunched
+      );
     } catch (e) {
       pushToast("err", String(e));
     } finally {

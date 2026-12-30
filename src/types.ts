@@ -305,6 +305,7 @@ export interface ArabicInstallerLaunchResult {
   archiveSha256: string;
   exeSha256: string;
   defenderStatus: string;
+  manifest?: ArabicPatchManifest | null;
 }
 
 export interface ArabicCatalog {

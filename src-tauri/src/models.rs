@@ -532,6 +532,8 @@ pub struct ArabicInstallerLaunchResult {
     pub archive_sha256: String,
     pub exe_sha256: String,
     pub defender_status: String,
+    #[serde(default)]
+    pub manifest: Option<ArabicPatchManifest>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -556,4 +558,8 @@ pub struct ArabicPatchManifest {
     pub translator: String,
     pub installed_files: Vec<String>,
     pub backups: Vec<BackupRecord>,
+    #[serde(default)]
+    pub modified_files: Vec<String>,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
 }

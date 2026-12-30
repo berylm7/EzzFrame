@@ -11,9 +11,25 @@ use walkdir::WalkDir;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
+pub fn normalize_path_key(path: &Path) -> String {
+    let s = path.to_string_lossy().replace('/', "\\");
+    let stripped = s.strip_prefix(r"\\?\").unwrap_or(&s);
+    stripped.trim_end_matches('\\').to_ascii_lowercase()
+}
+
+fn normalize_windows_path(raw: &str) -> PathBuf {
+    let replaced = raw.trim().replace('/', "\\");
+    let trimmed = replaced.trim_end_matches('\\');
+    if trimmed.len() == 2 && trimmed.ends_with(':') {
+        PathBuf::from(format!("{trimmed}\\"))
+    } else {
+        PathBuf::from(trimmed)
+    }
+}
+
 pub fn stable_game_id(root_or_exe: &Path) -> String {
     let mut h = Sha256::new();
-    let norm = root_or_exe.to_string_lossy().to_lowercase();
+    let norm = normalize_path_key(root_or_exe);
     h.update(norm.as_bytes());
     hex::encode(h.finalize())[..16].to_string()
 }
@@ -54,11 +70,12 @@ fn extract_vdf_kv(line: &str) -> Option<(String, String)> {
 pub fn parse_steam_library_folders(vdf: &str) -> Vec<PathBuf> {
     let clean = vdf.trim_start_matches('\u{FEFF}');
     let mut libs = Vec::new();
+    let mut seen = HashSet::new();
     for line in clean.lines() {
         if let Some((k, v)) = extract_vdf_kv(line) {
             if k.eq_ignore_ascii_case("path") && !v.is_empty() {
-                let pb = PathBuf::from(v);
-                if !libs.contains(&pb) {
+                let pb = normalize_windows_path(&v);
+                if seen.insert(normalize_path_key(&pb)) {
                     libs.push(pb);
                 }
             }
@@ -97,19 +114,26 @@ pub fn parse_steam_appmanifest_full(acf: &str) -> Option<(String, String, String
 
 fn find_steam_install_roots() -> Vec<PathBuf> {
     let mut steam_roots: Vec<PathBuf> = Vec::new();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    if let Ok(k) = hkcu.open_subkey(r"Software\Valve\Steam") {
-        if let Ok(p) = k.get_value::<String, _>("SteamPath") {
-            steam_roots.push(PathBuf::from(p));
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut push_unique = |raw: &str| {
+        if raw.trim().is_empty() {
+            return;
         }
-    }
+        let pb = normalize_windows_path(raw);
+        if seen.insert(normalize_path_key(&pb)) {
+            steam_roots.push(pb);
+        }
+    };
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     if let Ok(k) = hklm.open_subkey(r"SOFTWARE\WOW6432Node\Valve\Steam") {
         if let Ok(p) = k.get_value::<String, _>("InstallPath") {
-            let pb = PathBuf::from(p);
-            if !steam_roots.contains(&pb) {
-                steam_roots.push(pb);
-            }
+            push_unique(&p);
+        }
+    }
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(k) = hkcu.open_subkey(r"Software\Valve\Steam") {
+        if let Ok(p) = k.get_value::<String, _>("SteamPath") {
+            push_unique(&p);
         }
     }
     steam_roots
@@ -579,20 +603,24 @@ fn scan_steam_games() -> Vec<GameEntry> {
     let steam_roots = find_steam_install_roots();
 
     let mut lib_roots: Vec<PathBuf> = Vec::new();
-    for root in steam_roots {
-        if !lib_roots.contains(&root) {
-            lib_roots.push(root.clone());
+    let mut seen_libs: HashSet<String> = HashSet::new();
+    let mut push_lib = |pb: PathBuf| {
+        if seen_libs.insert(normalize_path_key(&pb)) {
+            lib_roots.push(pb);
         }
+    };
+
+    for root in steam_roots {
         let vdf_path = root.join("steamapps").join("libraryfolders.vdf");
+        push_lib(root);
         if let Ok(raw) = std::fs::read_to_string(&vdf_path) {
             for lib in parse_steam_library_folders(&raw) {
-                if !lib_roots.contains(&lib) {
-                    lib_roots.push(lib);
-                }
+                push_lib(lib);
             }
         }
     }
 
+    let mut seen_appids: HashSet<String> = HashSet::new();
     let mut games = Vec::new();
     for lib in lib_roots {
         let steamapps = lib.join("steamapps");
@@ -610,6 +638,9 @@ fn scan_steam_games() -> Vec<GameEntry> {
             let Some((appid, name, installdir)) = parse_steam_appmanifest_full(&raw) else {
                 continue;
             };
+            if !seen_appids.insert(appid.clone()) {
+                continue;
+            }
             if name.to_ascii_lowercase().contains("steamworks common redistributables") {
                 continue;
             }
@@ -794,6 +825,29 @@ fn scan_custom_folders(custom_dirs: &[PathBuf]) -> Vec<GameEntry> {
     games
 }
 
+pub fn deduplicate_games(entries: Vec<GameEntry>) -> Vec<GameEntry> {
+    let mut seen_exes: HashSet<String> = HashSet::new();
+    let mut seen_roots: HashSet<String> = HashSet::new();
+    let mut seen_appids: HashSet<String> = HashSet::new();
+    let mut deduped = Vec::new();
+    for g in entries {
+        let exe_key = normalize_path_key(Path::new(&g.exe_path));
+        let root_key = normalize_path_key(Path::new(&g.root_dir));
+        let appid_dup = g
+            .steam_app_id
+            .as_deref()
+            .map(|id| !id.is_empty() && !seen_appids.insert(id.to_string()))
+            .unwrap_or(false);
+        let exe_dup = !seen_exes.insert(exe_key);
+        let root_dup = !seen_roots.insert(root_key);
+        if !appid_dup && !exe_dup && !root_dup {
+            deduped.push(g);
+        }
+    }
+    deduped.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    deduped
+}
+
 pub fn scan_all_games(custom_dirs: &[PathBuf]) -> Vec<GameEntry> {
     let mut all = Vec::new();
     all.extend(scan_steam_games());
@@ -802,16 +856,7 @@ pub fn scan_all_games(custom_dirs: &[PathBuf]) -> Vec<GameEntry> {
     all.extend(scan_xbox_games());
     all.extend(scan_custom_folders(custom_dirs));
 
-    let mut seen_exes: HashSet<String> = HashSet::new();
-    let mut deduped = Vec::new();
-    for g in all {
-        let key = g.exe_path.to_ascii_lowercase();
-        if seen_exes.insert(key) {
-            deduped.push(g);
-        }
-    }
-    deduped.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    deduped
+    deduplicate_games(all)
 }
 
 pub fn create_manual_game_entry(input_path: &Path) -> Result<GameEntry, AppError> {
@@ -946,5 +991,32 @@ mod tests {
         let entry = create_manual_game_entry(&root).unwrap();
         assert_eq!(entry.name, "Cyber Game");
         assert_eq!(PathBuf::from(&entry.exe_path), exe);
+    }
+
+    #[test]
+    fn deduplicates_steam_paths_with_mixed_slashes_and_casing() {
+        let g1 = GameEntry {
+            id: stable_game_id(Path::new("c:/program files (x86)/steam/steamapps/common/RDR2")),
+            name: "Red Dead Redemption 2".into(),
+            source: GameSource::Steam,
+            root_dir: r"c:/program files (x86)/steam\steamapps\common\RDR2".into(),
+            exe_path: r"c:/program files (x86)/steam\steamapps\common\RDR2\RDR2.exe".into(),
+            candidate_exes: vec![],
+            steam_app_id: Some("1174180".into()),
+            anticheat: crate::models::AntiCheatStatus::default(),
+        };
+        let g2 = GameEntry {
+            id: stable_game_id(Path::new(r"C:\Program Files (x86)\Steam\steamapps\common\RDR2")),
+            name: "Red Dead Redemption 2".into(),
+            source: GameSource::Steam,
+            root_dir: r"C:\Program Files (x86)\Steam\steamapps\common\RDR2".into(),
+            exe_path: r"C:\Program Files (x86)\Steam\steamapps\common\RDR2\RDR2.exe".into(),
+            candidate_exes: vec![],
+            steam_app_id: Some("1174180".into()),
+            anticheat: crate::models::AntiCheatStatus::default(),
+        };
+        assert_eq!(g1.id, g2.id);
+        let deduped = deduplicate_games(vec![g1, g2]);
+        assert_eq!(deduped.len(), 1);
     }
 }

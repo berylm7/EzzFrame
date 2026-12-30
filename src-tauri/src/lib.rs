@@ -44,11 +44,12 @@ use crate::packages::{
     check_app_update, detect_download_zips, download_release_zip, fetch_latest_github_release,
     import_package_zip, should_update_engine,
 };
-use crate::scanner::{create_manual_game_entry, load_game_artwork, scan_all_games};
+use crate::scanner::{
+    create_manual_game_entry, deduplicate_games, load_game_artwork, scan_all_games,
+};
 use crate::state::AppState;
 use crate::system::probe_system_readiness;
 use serde::Serialize;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -108,17 +109,13 @@ impl ManagerContext {
             .iter()
             .map(PathBuf::from)
             .collect();
-        let mut scanned = scan_all_games(&custom_dirs);
-        let mut seen: HashSet<String> = scanned
-            .iter()
-            .map(|g| g.id.clone())
-            .collect();
-
+        let mut combined = scan_all_games(&custom_dirs);
         for mg in &self.state.manual_games {
-            if Path::new(&mg.root_dir).exists() && seen.insert(mg.id.clone()) {
-                scanned.push(mg.clone());
+            if Path::new(&mg.root_dir).exists() {
+                combined.push(mg.clone());
             }
         }
+        let mut scanned = deduplicate_games(combined);
 
         // Apply persisted EXE overrides
         for g in &mut scanned {
@@ -1426,11 +1423,24 @@ async fn run_arabic_installer_cmd(
 
     let entry_bg = entry.clone();
     let root_bg = game_root.map(PathBuf::from);
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         run_arabic_installer_from_catalog(&entry_bg, root_bg.as_deref(), &cache_dir)
     })
     .await
-    .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))?
+    .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))??;
+
+    if let Some(ref manifest) = result.manifest {
+        let mut guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard
+            .state
+            .arabic_manifests
+            .insert(manifest.patch_key.clone(), manifest.clone());
+        guard.save()?;
+    }
+
+    Ok(result)
 }
 
 #[tauri::command]

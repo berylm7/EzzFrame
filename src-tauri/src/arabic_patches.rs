@@ -4,12 +4,13 @@ use crate::models::{
     BackupRecord,
 };
 use crate::packages::sha256_file;
+use std::collections::HashMap;
 use std::fs::File;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use walkdir::WalkDir;
 
 #[cfg(windows)]
@@ -340,7 +341,49 @@ pub fn install_arabic_patch_from_file(
         translator: translator.to_string(),
         installed_files,
         backups,
+        modified_files: Vec::new(),
+        steam_app_id: None,
     })
+}
+
+pub fn snapshot_game_files(game_root: &Path) -> HashMap<PathBuf, (u64, Option<SystemTime>)> {
+    let mut map = HashMap::new();
+    for entry in WalkDir::new(game_root)
+        .max_depth(8)
+        .into_iter()
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            map.insert(
+                entry.into_path(),
+                (meta.len(), meta.modified().ok()),
+            );
+        }
+    }
+    map
+}
+
+pub fn diff_game_snapshots(
+    before: &HashMap<PathBuf, (u64, Option<SystemTime>)>,
+    after: &HashMap<PathBuf, (u64, Option<SystemTime>)>,
+) -> (Vec<String>, Vec<String>) {
+    let mut added = Vec::new();
+    let mut modified = Vec::new();
+    for (path, after_meta) in after {
+        match before.get(path) {
+            None => added.push(path.to_string_lossy().to_string()),
+            Some(before_meta) if before_meta != after_meta => {
+                modified.push(path.to_string_lossy().to_string());
+            }
+            _ => {}
+        }
+    }
+    added.sort();
+    modified.sort();
+    (added, modified)
 }
 
 pub fn is_installer_archive_type(archive_type: &str) -> bool {
@@ -641,16 +684,45 @@ pub fn run_arabic_installer_from_catalog(
         }
     };
 
-    // Launch with normal user privileges (no silent admin elevation)
+    // Snapshot game folder right before launching external installer so we can track & uninstall added files
+    let before_snap = game_root
+        .filter(|r| r.is_dir())
+        .map(snapshot_game_files);
+
+    // Launch with normal user privileges (no silent admin elevation) and wait until installer closes
     let mut cmd = Command::new(&exe_path);
     if let Some(parent) = exe_path.parent() {
         cmd.current_dir(parent);
     }
-    cmd.spawn().map_err(|e| {
+    let mut child = cmd.spawn().map_err(|e| {
         AppError::Validation(format!(
             "Failed launching verified Arabic installer: {e}"
         ))
     })?;
+    let _ = child.wait();
+
+    let manifest = if let (Some(root), Some(before)) = (game_root, before_snap) {
+        let after = snapshot_game_files(root);
+        let (added_files, modified_files) = diff_game_snapshots(&before, &after);
+        if !added_files.is_empty() || !modified_files.is_empty() {
+            Some(ArabicPatchManifest {
+                patch_key: entry.id.clone(),
+                game_name: entry.name.clone(),
+                game_root: root.to_string_lossy().to_string(),
+                install_dir: root.to_string_lossy().to_string(),
+                version: entry.version.clone(),
+                translator: entry.translator.clone(),
+                installed_files: added_files,
+                backups: Vec::new(),
+                modified_files,
+                steam_app_id: entry.steam_app_id.clone(),
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     Ok(ArabicInstallerLaunchResult {
         patch_key: entry.id.clone(),
@@ -658,6 +730,7 @@ pub fn run_arabic_installer_from_catalog(
         archive_sha256: actual_archive_sha,
         exe_sha256: actual_exe_sha,
         defender_status,
+        manifest,
     })
 }
 
@@ -736,6 +809,17 @@ pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppE
                     return Err(AppError::AccessDenied(f.clone()));
                 }
             }
+            // Clean up empty ~mods directory if it became empty after removing the localization
+            if let Some(parent) = p.parent() {
+                if parent
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("~mods"))
+                    .unwrap_or(false)
+                {
+                    let _ = std::fs::remove_dir(parent);
+                }
+            }
         }
     }
     for bak in &manifest.backups {
@@ -748,6 +832,22 @@ pub fn uninstall_arabic_patch(manifest: &ArabicPatchManifest) -> Result<(), AppE
                 }
                 let _ = std::fs::copy(src, dst);
                 let _ = std::fs::remove_file(src);
+            }
+        }
+    }
+    // If an external installer overwrote original game files without a local backup, ask Steam to restore them cleanly
+    if !manifest.modified_files.is_empty() && manifest.backups.is_empty() {
+        if let Some(ref app_id) = manifest.steam_app_id {
+            let trimmed = app_id.trim();
+            if !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_digit()) {
+                let uri = format!("steam://validate/{trimmed}");
+                let mut cmd = Command::new("cmd");
+                cmd.args(["/C", "start", "", &uri]);
+                #[cfg(windows)]
+                {
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
+                let _ = cmd.spawn();
             }
         }
     }
@@ -890,5 +990,46 @@ mod tests {
         if find_defender_cli().is_some() {
             assert_eq!(scan_path_with_defender(&staged).unwrap(), "clean");
         }
+    }
+
+    #[test]
+    fn snapshot_diff_tracks_added_and_modified_files_and_uninstall_removes_added() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("SILENT HILL 2");
+        let paks = game_root.join("SHProto").join("Content").join("Paks");
+        std::fs::create_dir_all(&paks).unwrap();
+        let orig = paks.join("SHProto-Windows.pak");
+        std::fs::write(&orig, b"ORIGINAL_GAME_PAK").unwrap();
+
+        let before = snapshot_game_files(&game_root);
+
+        // Simulate external installer adding a mod pak inside ~mods
+        let mods = paks.join("~mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        let added_pak = mods.join("Tarib_SH2_Arabic_P.pak");
+        std::fs::write(&added_pak, b"ARABIC_PAK").unwrap();
+
+        let after = snapshot_game_files(&game_root);
+        let (added, modified) = diff_game_snapshots(&before, &after);
+        assert_eq!(added.len(), 1);
+        assert_eq!(PathBuf::from(&added[0]), added_pak);
+        assert!(modified.is_empty());
+
+        let manifest = ArabicPatchManifest {
+            patch_key: "silent-hill-2".into(),
+            game_name: "SILENT HILL 2".into(),
+            game_root: game_root.to_string_lossy().to_string(),
+            install_dir: game_root.to_string_lossy().to_string(),
+            version: "1.0.2".into(),
+            translator: "IBRAHIM ALOBAIDI".into(),
+            installed_files: added,
+            backups: Vec::new(),
+            modified_files: modified,
+            steam_app_id: Some("2124490".into()),
+        };
+        uninstall_arabic_patch(&manifest).unwrap();
+        assert!(!added_pak.exists());
+        assert!(!mods.exists());
+        assert!(orig.exists());
     }
 }
