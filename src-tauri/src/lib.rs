@@ -650,18 +650,118 @@ fn open_folder(path: String) -> Result<(), AppError> {
     Ok(())
 }
 
-#[tauri::command]
-fn launch_game(exe_path: String) -> Result<(), AppError> {
-    let p = Path::new(&exe_path);
-    let mut cmd = Command::new(p);
-    if let Some(parent) = p.parent() {
-        cmd.current_dir(parent);
+#[derive(Debug, PartialEq, Eq)]
+enum LaunchTarget {
+    SteamUri(String),
+    Executable { exe: PathBuf, work_dir: PathBuf },
+}
+
+fn find_root_ue_bootstrapper(root_dir: &Path, exe_path: &Path) -> Option<PathBuf> {
+    let exe_low = exe_path.to_string_lossy().to_ascii_lowercase();
+    let is_deep_ue = exe_low.contains(r"\binaries\win64\")
+        || exe_low.contains("/binaries/win64/")
+        || exe_low.ends_with("-win64-shipping.exe");
+    if !is_deep_ue {
+        return None;
     }
-    cmd.spawn()?;
-    Ok(())
+    let blocked = [
+        "unins",
+        "uninstall",
+        "crash",
+        "redist",
+        "prereq",
+        "setup",
+        "dxsetup",
+        "vcredist",
+        "easyanticheat",
+        "battleye",
+        "report",
+    ];
+    let mut candidates: Vec<PathBuf> = std::fs::read_dir(root_dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            if !p.is_file() {
+                return false;
+            }
+            let name = p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            name.ends_with(".exe") && !blocked.iter().any(|b| name.contains(b))
+        })
+        .collect();
+    candidates.sort();
+    if candidates.len() == 1 {
+        return candidates.into_iter().next();
+    }
+    None
+}
+
+fn resolve_launch_target(game: Option<&GameEntry>, exe_path: &Path) -> LaunchTarget {
+    if let Some(g) = game {
+        if let Some(ref app_id) = g.steam_app_id {
+            let trimmed = app_id.trim();
+            if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
+                return LaunchTarget::SteamUri(format!("steam://rungameid/{trimmed}"));
+            }
+        }
+        let root = Path::new(&g.root_dir);
+        if let Some(boot) = find_root_ue_bootstrapper(root, exe_path) {
+            return LaunchTarget::Executable {
+                exe: boot,
+                work_dir: root.to_path_buf(),
+            };
+        }
+    }
+    let work_dir = exe_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    LaunchTarget::Executable {
+        exe: exe_path.to_path_buf(),
+        work_dir,
+    }
+}
+
+#[tauri::command]
+fn launch_game(
+    exe_path: String,
+    game_id: Option<String>,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let game = game_id.and_then(|id| {
+        ctx.lock()
+            .ok()
+            .and_then(|guard| guard.find_game(&id).ok())
+    });
+    let target = resolve_launch_target(game.as_ref(), Path::new(&exe_path));
+    match target {
+        LaunchTarget::SteamUri(uri) => shell_open_target(&uri),
+        LaunchTarget::Executable { exe, work_dir } => {
+            if !exe.is_file() {
+                return Err(AppError::NotFound(format!(
+                    "Game executable not found: {}",
+                    exe.display()
+                )));
+            }
+            shell_open_with_dir(&exe.to_string_lossy(), Some(&work_dir)).or_else(|_| {
+                let mut cmd = Command::new(&exe);
+                cmd.current_dir(&work_dir);
+                cmd.spawn()?;
+                Ok(())
+            })
+        }
+    }
 }
 
 fn shell_open_target(target_str: &str) -> Result<(), AppError> {
+    shell_open_with_dir(target_str, None)
+}
+
+fn shell_open_with_dir(target_str: &str, work_dir: Option<&Path>) -> Result<(), AppError> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -674,6 +774,16 @@ fn shell_open_target(target_str: &str) -> Result<(), AppError> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    let dir_wide: Option<Vec<u16>> = work_dir.map(|d| {
+        d.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    });
+    let dir_ptr = dir_wide
+        .as_ref()
+        .map(|v| v.as_ptr())
+        .unwrap_or(std::ptr::null());
 
     let res = unsafe {
         ShellExecuteW(
@@ -681,12 +791,15 @@ fn shell_open_target(target_str: &str) -> Result<(), AppError> {
             verb.as_ptr(),
             target.as_ptr(),
             std::ptr::null(),
-            std::ptr::null(),
+            dir_ptr,
             SW_SHOWNORMAL,
         )
     };
     if (res as isize) <= 32 {
-        return Err(AppError::Validation("Failed to open target in Windows".into()));
+        return Err(AppError::Validation(format!(
+            "Failed to launch target in Windows (code {})",
+            res as isize
+        )));
     }
     Ok(())
 }
@@ -1835,4 +1948,62 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    use crate::models::{AntiCheatStatus, GameSource};
+    use tempfile::tempdir;
+
+    #[test]
+    fn resolves_steam_uri_and_ue_root_bootstrapper_and_direct_exe() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("PBZero");
+        let bin = root.join("PBZero").join("Binaries").join("Win64");
+        std::fs::create_dir_all(&bin).unwrap();
+        let shipping = bin.join("PBZero-Win64-Shipping.exe");
+        let bootstrapper = root.join("PBZero.exe");
+        let uninst = root.join("unins000.exe");
+        std::fs::write(&shipping, b"MZ").unwrap();
+        std::fs::write(&bootstrapper, b"MZ").unwrap();
+        std::fs::write(&uninst, b"MZ").unwrap();
+
+        let steam_game = GameEntry {
+            id: "steam-1".into(),
+            name: "Phantom Blade Zero".into(),
+            source: GameSource::Steam,
+            root_dir: root.to_string_lossy().to_string(),
+            exe_path: shipping.to_string_lossy().to_string(),
+            candidate_exes: vec![shipping.to_string_lossy().to_string()],
+            steam_app_id: Some("2456780".into()),
+            anticheat: AntiCheatStatus::default(),
+        };
+        assert_eq!(
+            resolve_launch_target(Some(&steam_game), &shipping),
+            LaunchTarget::SteamUri("steam://rungameid/2456780".into())
+        );
+
+        let manual_ue = GameEntry {
+            steam_app_id: None,
+            source: GameSource::Manual,
+            ..steam_game
+        };
+        assert_eq!(
+            resolve_launch_target(Some(&manual_ue), &shipping),
+            LaunchTarget::Executable {
+                exe: bootstrapper.clone(),
+                work_dir: root.clone(),
+            }
+        );
+
+        let direct = tmp.path().join("IndieGame").join("game.exe");
+        assert_eq!(
+            resolve_launch_target(None, &direct),
+            LaunchTarget::Executable {
+                exe: direct.clone(),
+                work_dir: tmp.path().join("IndieGame"),
+            }
+        );
+    }
 }

@@ -139,7 +139,8 @@ export const api = {
     targetPath: string;
   }) => invoke<GameSwappableDll[]>("restore_game_dlss_cmd", args),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
-  launchGame: (exePath: string) => invoke<void>("launch_game", { exePath }),
+  launchGame: (exePath: string, gameId?: string) =>
+    invoke<void>("launch_game", { exePath, gameId: gameId ?? null }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
   openHagsSettings: () => invoke<void>("open_hags_settings"),
   checkAppUpdate: () => invoke<AppUpdateInfo>("check_app_update_cmd"),

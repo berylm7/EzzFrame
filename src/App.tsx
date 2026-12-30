@@ -813,6 +813,15 @@ export default function App() {
     }
   };
 
+  const handleLaunchGame = async () => {
+    if (!selectedGame || !selectedAnalysis) return;
+    try {
+      await api.launchGame(selectedAnalysis.exePath, selectedGame.id);
+    } catch (e) {
+      pushToast("err", String(e));
+    }
+  };
+
   const handleInstallAppUpdate = async () => {
     if (!appUpdate?.downloadUrl) return;
     setUpdatingApp(true);
@@ -1143,7 +1152,7 @@ export default function App() {
                   selectedAnalysis && (
                     <button
                       type="button"
-                      onClick={() => api.launchGame(selectedAnalysis.exePath)}
+                      onClick={() => void handleLaunchGame()}
                       className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] text-[14px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" strokeWidth={2} />
@@ -1256,7 +1265,7 @@ export default function App() {
                     onChangeProxy={setMfgProxy}
                     onInstall={() => void handleInstallMfgUnlocker()}
                     onUninstall={() => void handleUninstallMfgUnlocker()}
-                    onLaunchGame={() => api.launchGame(selectedAnalysis.exePath)}
+                    onLaunchGame={() => void handleLaunchGame()}
                     onOpenFolder={() =>
                       api.openFolder(selectedAnalysis.exeDir)
                     }
