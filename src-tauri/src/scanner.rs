@@ -1,0 +1,816 @@
+use crate::analyzer::detect_anticheat_for_game;
+use crate::models::{AppError, GameEntry, GameSource};
+use base64::Engine;
+use pelite::pe64::{Pe, PeFile};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+use winreg::RegKey;
+
+pub fn stable_game_id(root_or_exe: &Path) -> String {
+    let mut h = Sha256::new();
+    let norm = root_or_exe.to_string_lossy().to_lowercase();
+    h.update(norm.as_bytes());
+    hex::encode(h.finalize())[..16].to_string()
+}
+
+fn extract_vdf_kv(line: &str) -> Option<(String, String)> {
+    let mut quotes = Vec::new();
+    let mut current = String::new();
+    let mut in_q = false;
+    let mut escape = false;
+    for ch in line.chars() {
+        if escape {
+            current.push(ch);
+            escape = false;
+            continue;
+        }
+        if ch == '\\' && in_q {
+            escape = true;
+            continue;
+        }
+        if ch == '"' {
+            if in_q {
+                quotes.push(std::mem::take(&mut current));
+                in_q = false;
+            } else {
+                in_q = true;
+            }
+        } else if in_q {
+            current.push(ch);
+        }
+    }
+    if quotes.len() >= 2 {
+        Some((quotes[0].clone(), quotes[1].clone()))
+    } else {
+        None
+    }
+}
+
+pub fn parse_steam_library_folders(vdf: &str) -> Vec<PathBuf> {
+    let clean = vdf.trim_start_matches('\u{FEFF}');
+    let mut libs = Vec::new();
+    for line in clean.lines() {
+        if let Some((k, v)) = extract_vdf_kv(line) {
+            if k.eq_ignore_ascii_case("path") && !v.is_empty() {
+                let pb = PathBuf::from(v);
+                if !libs.contains(&pb) {
+                    libs.push(pb);
+                }
+            }
+        }
+    }
+    libs
+}
+
+pub fn parse_steam_appmanifest(acf: &str) -> Option<(String, String)> {
+    parse_steam_appmanifest_full(acf).map(|(_, n, d)| (n, d))
+}
+
+pub fn parse_steam_appmanifest_full(acf: &str) -> Option<(String, String, String)> {
+    let clean = acf.trim_start_matches('\u{FEFF}');
+    let mut appid: Option<String> = None;
+    let mut name: Option<String> = None;
+    let mut installdir: Option<String> = None;
+    for line in clean.lines() {
+        if let Some((k, v)) = extract_vdf_kv(line) {
+            if k.eq_ignore_ascii_case("appid") {
+                appid = Some(v);
+            } else if k.eq_ignore_ascii_case("name") {
+                name = Some(v);
+            } else if k.eq_ignore_ascii_case("installdir") {
+                installdir = Some(v);
+            }
+        }
+    }
+    match (appid, name, installdir) {
+        (Some(id), Some(n), Some(d)) if !id.is_empty() && !n.is_empty() && !d.is_empty() => {
+            Some((id, n, d))
+        }
+        _ => None,
+    }
+}
+
+fn find_steam_install_roots() -> Vec<PathBuf> {
+    let mut steam_roots: Vec<PathBuf> = Vec::new();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(k) = hkcu.open_subkey(r"Software\Valve\Steam") {
+        if let Ok(p) = k.get_value::<String, _>("SteamPath") {
+            steam_roots.push(PathBuf::from(p));
+        }
+    }
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Ok(k) = hklm.open_subkey(r"SOFTWARE\WOW6432Node\Valve\Steam") {
+        if let Ok(p) = k.get_value::<String, _>("InstallPath") {
+            let pb = PathBuf::from(p);
+            if !steam_roots.contains(&pb) {
+                steam_roots.push(pb);
+            }
+        }
+    }
+    steam_roots
+}
+
+fn encode_image_data_uri(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 256 || bytes.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    let mime = match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    };
+    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some(format!("data:{mime};base64,{b64}"))
+}
+
+pub fn load_steam_artwork(steam_app_id: &str) -> crate::models::GameArtwork {
+    let mut cover_data_uri = None;
+    let mut hero_data_uri = None;
+
+    for root in find_steam_install_roots() {
+        let cache = root.join("appcache").join("librarycache");
+        if !cache.is_dir() {
+            continue;
+        }
+        let sub = cache.join(steam_app_id);
+
+        // Landscape rectangular cover (header)
+        if cover_data_uri.is_none() {
+            let candidates = [
+                sub.join("library_header.jpg"),
+                sub.join("header.jpg"),
+                cache.join(format!("{steam_app_id}_header.jpg")),
+                sub.join("library_600x900.jpg"),
+                sub.join("library_capsule.jpg"),
+                cache.join(format!("{steam_app_id}_library_600x900.jpg")),
+            ];
+            for c in candidates {
+                if c.is_file() {
+                    if let Some(uri) = encode_image_data_uri(&c) {
+                        cover_data_uri = Some(uri);
+                        break;
+                    }
+                }
+            }
+            // Fallback: check hashed subfolder inside appcache/librarycache/<appid>/*/library_header.jpg
+            if cover_data_uri.is_none() && sub.is_dir() {
+                for entry in WalkDir::new(&sub).max_depth(3).into_iter().flatten() {
+                    if !entry.file_type().is_file() {
+                        continue;
+                    }
+                    let n = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if n == "library_header.jpg" || n == "header.jpg" {
+                        if let Some(uri) = encode_image_data_uri(entry.path()) {
+                            cover_data_uri = Some(uri);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wide hero banner
+        if hero_data_uri.is_none() {
+            let hero_candidates = [
+                sub.join("library_hero.jpg"),
+                cache.join(format!("{steam_app_id}_library_hero.jpg")),
+                sub.join("header.jpg"),
+                sub.join("library_header.jpg"),
+            ];
+            for c in hero_candidates {
+                if c.is_file() {
+                    if let Some(uri) = encode_image_data_uri(&c) {
+                        hero_data_uri = Some(uri);
+                        break;
+                    }
+                }
+            }
+            if hero_data_uri.is_none() && sub.is_dir() {
+                for entry in WalkDir::new(&sub).max_depth(3).into_iter().flatten() {
+                    if !entry.file_type().is_file() {
+                        continue;
+                    }
+                    let n = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if n == "library_hero.jpg" {
+                        if let Some(uri) = encode_image_data_uri(entry.path()) {
+                            hero_data_uri = Some(uri);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if cover_data_uri.is_some() && hero_data_uri.is_some() {
+            break;
+        }
+    }
+
+    crate::models::GameArtwork {
+        cover_data_uri,
+        hero_data_uri,
+    }
+}
+
+fn is_valid_x64_pe(path: &Path) -> bool {
+    let Ok(mut f) = File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 512];
+    let Ok(n) = f.read(&mut header) else {
+        return false;
+    };
+    if n < 64 || header[0] != b'M' || header[1] != b'Z' {
+        return false;
+    }
+    let pe_off = u32::from_le_bytes([header[0x3c], header[0x3d], header[0x3e], header[0x3f]]) as usize;
+    if pe_off + 6 > n {
+        // Fallback if PE header is past 512 bytes
+        let Ok(data) = std::fs::read(path) else {
+            return false;
+        };
+        if pe_off + 6 > data.len() {
+            return false;
+        }
+        if &data[pe_off..pe_off + 4] != b"PE\0\0" {
+            return false;
+        }
+        let machine = u16::from_le_bytes([data[pe_off + 4], data[pe_off + 5]]);
+        return machine == 0x8664;
+    }
+    if &header[pe_off..pe_off + 4] != b"PE\0\0" {
+        return false;
+    }
+    let machine = u16::from_le_bytes([header[pe_off + 4], header[pe_off + 5]]);
+    machine == 0x8664
+}
+
+fn quick_pe_imports_graphics(path: &Path) -> bool {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    let Ok(pe) = PeFile::from_bytes(&bytes) else {
+        return false;
+    };
+    if let Ok(imports) = pe.imports() {
+        for desc in imports {
+            if let Ok(dll) = desc.dll_name() {
+                let low = dll.to_str().unwrap_or("").to_ascii_lowercase();
+                if matches!(low.as_str(), "d3d12.dll" | "dxgi.dll" | "vulkan-1.dll" | "d3d11.dll") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn is_excluded_dir(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    matches!(
+        low.as_str(),
+        "_commonredist"
+            | "directx"
+            | "vcredist"
+            | "redist"
+            | "redistributables"
+            | "installer"
+            | "easyanticheat"
+            | "battleye"
+            | "dlssg_sm86"
+            | "crashpad"
+            | "extras"
+            | "support"
+            | "dotnet"
+    )
+}
+
+fn is_excluded_exe_name(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    let bad_substrings = [
+        "crashreport",
+        "crashhandler",
+        "crashsender",
+        "unins",
+        "uninstall",
+        "setup",
+        "redist",
+        "vcredist",
+        "vc_redist",
+        "dxsetup",
+        "ue4prereq",
+        "ueprereq",
+        "unrealcefsubprocess",
+        "cefsubprocess",
+        "easyanticheat",
+        "beservice",
+        "beclient",
+        "updater",
+        "bootstrapper",
+        "unitycrashhandler",
+        "bugsplat",
+        "ndp4",
+        "dotnetfx",
+        "activationui",
+        "ealink",
+        "cleanup",
+        "touchup",
+        "modmanager",
+    ];
+    bad_substrings.iter().any(|s| low.contains(s))
+}
+
+fn is_soft_launcher_name(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low.contains("launcher")
+        || low.contains("start_protected_game")
+        || low.contains("configtool")
+        || low.contains("settings")
+        || low.contains("benchmark")
+}
+
+pub fn resolve_render_exes(game_root: &Path) -> Vec<PathBuf> {
+    if game_root.is_file() {
+        return vec![game_root.to_path_buf()];
+    }
+    let mut candidates: Vec<(i32, u64, PathBuf)> = Vec::new();
+    let mut fallback_launchers: Vec<(u64, PathBuf)> = Vec::new();
+
+    for entry in WalkDir::new(game_root)
+        .max_depth(5)
+        .into_iter()
+        .filter_entry(|e| {
+            if e.depth() == 0 {
+                return true;
+            }
+            if e.file_type().is_dir() {
+                let n = e.file_name().to_string_lossy();
+                return !is_excluded_dir(&n);
+            }
+            true
+        })
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.into_path();
+        let ext_ok = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false);
+        if !ext_ok {
+            continue;
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if is_excluded_exe_name(file_name) {
+            continue;
+        }
+        if !is_valid_x64_pe(&path) {
+            continue;
+        }
+
+        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        if is_soft_launcher_name(file_name) {
+            fallback_launchers.push((size, path));
+            continue;
+        }
+
+        let mut score: i32 = 0;
+        let path_low = path.to_string_lossy().to_ascii_lowercase();
+        let name_low = file_name.to_ascii_lowercase();
+
+        if path_low.contains(r"\binaries\win64\") {
+            score += 45;
+            if name_low.ends_with("-win64-shipping.exe") {
+                score += 25;
+            }
+        } else if path_low.contains(r"\bin\x64\") || path_low.contains(r"\x64\") {
+            score += 20;
+        }
+
+        if let Some(dir) = path.parent() {
+            let dlss_markers = [
+                "nvngx_dlssg.dll",
+                "nvngx_dlss.dll",
+                "sl.interposer.dll",
+                "sl.dlss_g.dll",
+                "d3d12core.dll",
+            ];
+            if dlss_markers.iter().any(|m| dir.join(m).is_file()) {
+                score += 40;
+            }
+        }
+
+        if quick_pe_imports_graphics(&path) {
+            score += 30;
+        }
+
+        // Larger game binary gets modest tie-break boost
+        if size > 20 * 1024 * 1024 {
+            score += 10;
+        } else if size > 5 * 1024 * 1024 {
+            score += 5;
+        }
+
+        candidates.push((score, size, path));
+    }
+
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let mut result: Vec<PathBuf> = candidates.into_iter().map(|(_, _, p)| p).collect();
+
+    if result.is_empty() {
+        fallback_launchers.sort_by(|a, b| b.0.cmp(&a.0));
+        result = fallback_launchers.into_iter().map(|(_, p)| p).collect();
+    }
+    result
+}
+
+fn scan_steam_games() -> Vec<GameEntry> {
+    let steam_roots = find_steam_install_roots();
+
+    let mut lib_roots: Vec<PathBuf> = Vec::new();
+    for root in steam_roots {
+        if !lib_roots.contains(&root) {
+            lib_roots.push(root.clone());
+        }
+        let vdf_path = root.join("steamapps").join("libraryfolders.vdf");
+        if let Ok(raw) = std::fs::read_to_string(&vdf_path) {
+            for lib in parse_steam_library_folders(&raw) {
+                if !lib_roots.contains(&lib) {
+                    lib_roots.push(lib);
+                }
+            }
+        }
+    }
+
+    let mut games = Vec::new();
+    for lib in lib_roots {
+        let steamapps = lib.join("steamapps");
+        let Ok(rd) = std::fs::read_dir(&steamapps) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let fname = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if !fname.starts_with("appmanifest_") || !fname.ends_with(".acf") {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            let Some((appid, name, installdir)) = parse_steam_appmanifest_full(&raw) else {
+                continue;
+            };
+            if name.to_ascii_lowercase().contains("steamworks common redistributables") {
+                continue;
+            }
+            let game_root = steamapps.join("common").join(&installdir);
+            if !game_root.is_dir() {
+                continue;
+            }
+            let exes = resolve_render_exes(&game_root);
+            if let Some(primary) = exes.first() {
+                let anticheat = detect_anticheat_for_game(&name, &game_root, primary);
+                games.push(GameEntry {
+                    id: stable_game_id(&game_root),
+                    name,
+                    source: GameSource::Steam,
+                    root_dir: game_root.to_string_lossy().to_string(),
+                    exe_path: primary.to_string_lossy().to_string(),
+                    candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                    steam_app_id: Some(appid),
+                    anticheat,
+                });
+            }
+        }
+    }
+    games
+}
+
+fn scan_epic_games() -> Vec<GameEntry> {
+    let mut games = Vec::new();
+    let program_data = std::env::var_os("ProgramData")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    let manifests = program_data
+        .join("Epic")
+        .join("EpicGamesLauncher")
+        .join("Data")
+        .join("Manifests");
+    let Ok(rd) = std::fs::read_dir(&manifests) else {
+        return games;
+    };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("item") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        let Some(name) = val.get("DisplayName").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(loc) = val.get("InstallLocation").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let game_root = PathBuf::from(loc);
+        if !game_root.is_dir() {
+            continue;
+        }
+        let exes = resolve_render_exes(&game_root);
+        if let Some(primary) = exes.first() {
+            let anticheat = detect_anticheat_for_game(name, &game_root, primary);
+            games.push(GameEntry {
+                id: stable_game_id(&game_root),
+                name: name.to_string(),
+                source: GameSource::Epic,
+                root_dir: game_root.to_string_lossy().to_string(),
+                exe_path: primary.to_string_lossy().to_string(),
+                candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                steam_app_id: None,
+                anticheat,
+            });
+        }
+    }
+    games
+}
+
+fn scan_gog_games() -> Vec<GameEntry> {
+    let mut games = Vec::new();
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(root_key) = hklm.open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") else {
+        return games;
+    };
+    for sub_name in root_key.enum_keys().flatten() {
+        let Ok(sub) = root_key.open_subkey(&sub_name) else {
+            continue;
+        };
+        let Ok(name) = sub.get_value::<String, _>("gameName") else {
+            continue;
+        };
+        let Ok(loc) = sub.get_value::<String, _>("path") else {
+            continue;
+        };
+        let game_root = PathBuf::from(loc);
+        if !game_root.is_dir() {
+            continue;
+        }
+        let exes = resolve_render_exes(&game_root);
+        if let Some(primary) = exes.first() {
+            let anticheat = detect_anticheat_for_game(&name, &game_root, primary);
+            games.push(GameEntry {
+                id: stable_game_id(&game_root),
+                name,
+                source: GameSource::Gog,
+                root_dir: game_root.to_string_lossy().to_string(),
+                exe_path: primary.to_string_lossy().to_string(),
+                candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                steam_app_id: None,
+                anticheat,
+            });
+        }
+    }
+    games
+}
+
+fn scan_xbox_games() -> Vec<GameEntry> {
+    let mut games = Vec::new();
+    for letter in b'C'..=b'Z' {
+        let root = PathBuf::from(format!("{}:\\XboxGames", letter as char));
+        let Ok(rd) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let game_root = entry.path();
+            if !game_root.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let search_dir = if game_root.join("Content").is_dir() {
+                game_root.join("Content")
+            } else {
+                game_root.clone()
+            };
+            let exes = resolve_render_exes(&search_dir);
+            if let Some(primary) = exes.first() {
+                let anticheat = detect_anticheat_for_game(&name, &game_root, primary);
+                games.push(GameEntry {
+                    id: stable_game_id(&game_root),
+                    name,
+                    source: GameSource::Xbox,
+                    root_dir: game_root.to_string_lossy().to_string(),
+                    exe_path: primary.to_string_lossy().to_string(),
+                    candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                    steam_app_id: None,
+                    anticheat,
+                });
+            }
+        }
+    }
+    games
+}
+
+fn scan_custom_folders(custom_dirs: &[PathBuf]) -> Vec<GameEntry> {
+    let mut games = Vec::new();
+    for dir in custom_dirs {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let game_root = entry.path();
+            if !game_root.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let exes = resolve_render_exes(&game_root);
+            if let Some(primary) = exes.first() {
+                let anticheat = detect_anticheat_for_game(&name, &game_root, primary);
+                games.push(GameEntry {
+                    id: stable_game_id(&game_root),
+                    name,
+                    source: GameSource::CustomFolder,
+                    root_dir: game_root.to_string_lossy().to_string(),
+                    exe_path: primary.to_string_lossy().to_string(),
+                    candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                    steam_app_id: None,
+                    anticheat,
+                });
+            }
+        }
+    }
+    games
+}
+
+pub fn scan_all_games(custom_dirs: &[PathBuf]) -> Vec<GameEntry> {
+    let mut all = Vec::new();
+    all.extend(scan_steam_games());
+    all.extend(scan_epic_games());
+    all.extend(scan_gog_games());
+    all.extend(scan_xbox_games());
+    all.extend(scan_custom_folders(custom_dirs));
+
+    let mut seen_exes: HashSet<String> = HashSet::new();
+    let mut deduped = Vec::new();
+    for g in all {
+        let key = g.exe_path.to_ascii_lowercase();
+        if seen_exes.insert(key) {
+            deduped.push(g);
+        }
+    }
+    deduped.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    deduped
+}
+
+pub fn create_manual_game_entry(input_path: &Path) -> Result<GameEntry, AppError> {
+    if !input_path.exists() {
+        return Err(AppError::NotFound(format!(
+            "Path does not exist: {}",
+            input_path.display()
+        )));
+    }
+    if input_path.is_file() {
+        let ext_ok = input_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false);
+        if !ext_ok {
+            return Err(AppError::Validation(
+                "Please select a game folder or a .exe file".into(),
+            ));
+        }
+        let parent = input_path
+            .parent()
+            .ok_or_else(|| AppError::Validation("Invalid EXE path".into()))?;
+        let name = input_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Game")
+            .to_string();
+        let anticheat = detect_anticheat_for_game(&name, parent, input_path);
+        return Ok(GameEntry {
+            id: stable_game_id(input_path),
+            name,
+            source: GameSource::Manual,
+            root_dir: parent.to_string_lossy().to_string(),
+            exe_path: input_path.to_string_lossy().to_string(),
+            candidate_exes: vec![input_path.to_string_lossy().to_string()],
+            steam_app_id: None,
+            anticheat,
+        });
+    }
+
+    let exes = resolve_render_exes(input_path);
+    let primary = exes.first().ok_or_else(|| {
+        AppError::NotFound(format!(
+            "No 64-bit game executable found in: {}",
+            input_path.display()
+        ))
+    })?;
+    let name = input_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Game")
+        .to_string();
+    let anticheat = detect_anticheat_for_game(&name, input_path, primary);
+    Ok(GameEntry {
+        id: stable_game_id(input_path),
+        name,
+        source: GameSource::Manual,
+        root_dir: input_path.to_string_lossy().to_string(),
+        exe_path: primary.to_string_lossy().to_string(),
+        candidate_exes: exes.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+        steam_app_id: None,
+        anticheat,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    pub(crate) fn make_minimal_x64_pe() -> Vec<u8> {
+        let mut buf = vec![0u8; 512];
+        buf[0] = b'M';
+        buf[1] = b'Z';
+        buf[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        buf[0x80..0x84].copy_from_slice(b"PE\0\0");
+        buf[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        buf[0x98..0x9A].copy_from_slice(&0x020bu16.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn parses_steam_vdf_with_bom_and_multiple_libraries() {
+        let vdf = "\u{FEFF}\"libraryfolders\"\r\n{\r\n\t\"0\"\r\n\t{\r\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\r\n\t}\r\n\t\"1\"\r\n\t{\r\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\r\n\t}\r\n}\r\n";
+        let libs = parse_steam_library_folders(vdf);
+        assert_eq!(libs.len(), 2);
+        assert_eq!(libs[0], PathBuf::from(r"C:\Program Files (x86)\Steam"));
+        assert_eq!(libs[1], PathBuf::from(r"D:\SteamLibrary"));
+    }
+
+    #[test]
+    fn parses_steam_appmanifest_name_and_installdir() {
+        let acf = "\"AppState\"\n{\n\t\"appid\"\t\"1091500\"\n\t\"name\"\t\"Cyberpunk 2077\"\n\t\"installdir\"\t\"Cyberpunk 2077\"\n}\n";
+        let parsed = parse_steam_appmanifest(acf);
+        assert_eq!(
+            parsed,
+            Some(("Cyberpunk 2077".to_string(), "Cyberpunk 2077".to_string()))
+        );
+    }
+
+    #[test]
+    fn prioritizes_unreal_shipping_exe_over_root_launcher() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("MyUnrealGame");
+        let win64 = root.join("Game").join("Binaries").join("Win64");
+        std::fs::create_dir_all(&win64).unwrap();
+
+        let pe = make_minimal_x64_pe();
+        std::fs::write(root.join("GameLauncher.exe"), &pe).unwrap();
+        std::fs::write(root.join("CrashReportClient.exe"), &pe).unwrap();
+        std::fs::write(win64.join("MyGame-Win64-Shipping.exe"), &pe).unwrap();
+        std::fs::write(win64.join("nvngx_dlssg.dll"), b"stub").unwrap();
+
+        let exes = resolve_render_exes(&root);
+        assert!(!exes.is_empty());
+        assert_eq!(
+            exes[0].file_name().and_then(|s| s.to_str()),
+            Some("MyGame-Win64-Shipping.exe")
+        );
+    }
+
+    #[test]
+    fn creates_manual_game_entry_with_arabic_and_spaces_in_path() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("ألعاب جديدة").join("Cyber Game");
+        let bin = root.join("bin").join("x64");
+        std::fs::create_dir_all(&bin).unwrap();
+        let exe = bin.join("CyberGame.exe");
+        std::fs::write(&exe, make_minimal_x64_pe()).unwrap();
+
+        let entry = create_manual_game_entry(&root).unwrap();
+        assert_eq!(entry.name, "Cyber Game");
+        assert_eq!(PathBuf::from(&entry.exe_path), exe);
+    }
+}

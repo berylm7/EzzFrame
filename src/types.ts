@@ -1,0 +1,220 @@
+export type GpuTier = "rtx30Sm86" | "rtx20Sm75" | "rtx4050" | "unsupported";
+export type HagsStatus = "enabled" | "disabled" | "unknown";
+
+export interface SystemReadiness {
+  gpuName: string;
+  gpuTier: GpuTier;
+  driverVersion: number | null;
+  driverVersionRaw: string | null;
+  driverMeetsFloor: boolean;
+  hags: HagsStatus;
+}
+
+export interface PackageCapabilities {
+  hasXefg: boolean;
+  hasSr: boolean;
+  hasRr: boolean;
+}
+
+export interface PackageInfo {
+  id: string;
+  label: string;
+  version: string;
+  rootDir: string;
+  sourceZip: string | null;
+  importedAt: string;
+  capabilities: PackageCapabilities;
+  availableProxies: string[];
+  proxyHashes: Record<string, string>;
+  backendHash: string;
+}
+
+export type GameSource =
+  | "steam"
+  | "epic"
+  | "gog"
+  | "xbox"
+  | "customFolder"
+  | "manual";
+
+export type GraphicsApi = "d3d12" | "vulkanOnly" | "unknown";
+export type DlssgGeneration = "genB" | "genA" | "notFound" | "unknown";
+
+export type ProxyRole =
+  | { kind: "available" }
+  | { kind: "installedCurrent" }
+  | { kind: "legacyDlssgProxy" }
+  | { kind: "foreignConflict"; label: string | null };
+
+export interface ProxyCandidate {
+  name: string;
+  imported: boolean;
+  renderPath: boolean;
+  excludedForVulkan: boolean;
+  availableInPackage: boolean;
+  role: ProxyRole;
+}
+
+export interface ProxyRecommendation {
+  proxyName: string;
+  reasonCode: string;
+  skippedConflicts: string[];
+  candidates: ProxyCandidate[];
+}
+
+export interface AntiCheatStatus {
+  detected: boolean;
+  names: string[];
+}
+
+export interface IniConfig {
+  enabled: boolean;
+  engine: "DLSS" | "XeSS" | string;
+  maxGeneratedFrames: number;
+  dlssgOptimized: number;
+  dlssgMode: "Quality" | "Performance" | string;
+  dlssgPreset: "A" | "B" | "C" | string;
+  xefgMode: "Quality" | "Performance" | string;
+  xefgFlowResolution: "Coarse" | "Middle" | "Fine" | "CoarseAt4K" | string;
+  xefgUseHudless: "Auto" | "0" | "1" | string;
+  srMode: string;
+  rrMode: string;
+  runtimeMode: string;
+  loggingLevel: number;
+  loggingDirectory: string;
+  debugHud: boolean;
+  toggleOfficialKey: string | null;
+  markerScale: number;
+  frameTiming: boolean;
+  spoofArchToGame: "Auto" | "1" | "0" | string;
+  spoofArchValue: "Auto" | "Ada" | "Blackwell" | string;
+  extraKeys: Record<string, Record<string, string>>;
+}
+
+export interface GameAnalysis {
+  exePath: string;
+  exeDir: string;
+  graphicsApi: GraphicsApi;
+  dlssgGeneration: DlssgGeneration;
+  dlssgVersion: string | null;
+  dlssgPath: string | null;
+  hasDlssSr: boolean;
+  hasStreamline: boolean;
+  anticheat: AntiCheatStatus;
+  foreignMods: string[];
+  installed: boolean;
+  installedExternal: boolean;
+  installedProxy: string | null;
+  installedPackageId: string | null;
+  needsUpgrade: boolean;
+  legacyProxies: string[];
+  recommendation: ProxyRecommendation;
+  currentIni: IniConfig | null;
+  iniMigrationNotices: string[];
+}
+
+export interface GameEntry {
+  id: string;
+  name: string;
+  source: GameSource;
+  rootDir: string;
+  exePath: string;
+  candidateExes: string[];
+  steamAppId?: string | null;
+  anticheat?: AntiCheatStatus;
+}
+
+export interface GameArtwork {
+  coverDataUri: string | null;
+  heroDataUri: string | null;
+}
+
+export type SwappableDllKind =
+  | "dlss"
+  | "dlssG"
+  | "dlssD"
+  | "xess"
+  | "fsr31Dx12";
+
+export interface GameSwappableDll {
+  kind: SwappableDllKind;
+  filename: string;
+  path: string;
+  currentVersion: string | null;
+  md5Hash: string;
+  hasBackup: boolean;
+  originalVersion: string | null;
+}
+
+export interface ManifestDllRecord {
+  kind: SwappableDllKind;
+  version: string;
+  versionNumber: number;
+  md5Hash: string;
+  zipMd5Hash: string;
+  downloadUrl: string;
+  fileSize: number;
+  zipFileSize: number;
+  signedDatetime: string;
+  isCached: boolean;
+}
+
+export interface DlssManifestSummary {
+  updatedAt: string;
+  dlss: ManifestDllRecord[];
+  dlssG: ManifestDllRecord[];
+  dlssD: ManifestDllRecord[];
+  xess: ManifestDllRecord[];
+  fsr31Dx12: ManifestDllRecord[];
+}
+
+export type LogVerdict =
+  | "working"
+  | "proxyNotLoaded"
+  | "blockedByEnvironment"
+  | "blockedByGameGenA"
+  | "configError"
+  | "backendError"
+  | "crashDetected"
+  | "noLogYet";
+
+export interface LogIssue {
+  code: string;
+  severity: string;
+  detail: string;
+}
+
+export interface LogDiagnostics {
+  logPath: string;
+  exists: boolean;
+  verdict: LogVerdict;
+  exeName: string;
+  sessionPid: number | null;
+  activeProxy: string | null;
+  standbyProxies: string[];
+  runtimeRedirected: boolean;
+  backendOk: boolean;
+  installActive: boolean;
+  cleanExit: boolean;
+  evaluates: number | null;
+  issues: LogIssue[];
+  recentLines: string[];
+}
+
+export interface BootstrapState {
+  system: SystemReadiness;
+  language: "ar" | "en";
+  activePackageId: string | null;
+  packages: PackageInfo[];
+  detectedDownloadZips: string[];
+  customScanDirs: string[];
+  games: GameEntry[];
+}
+
+export interface AutoUpdateResult {
+  status: "up_to_date" | "updated" | "offline";
+  version: string | null;
+  package: PackageInfo | null;
+}
+
+export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

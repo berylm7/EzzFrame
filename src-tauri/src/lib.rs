@@ -1,0 +1,939 @@
+pub mod analyzer;
+pub mod dlss_swapper;
+pub mod ini;
+pub mod installer;
+pub mod logs;
+pub mod models;
+pub mod packages;
+pub mod scanner;
+pub mod state;
+pub mod system;
+
+use crate::analyzer::{analyze_game, PROXY_ORDER};
+use crate::dlss_swapper::{
+    ensure_cached_dll, fetch_or_load_manifest, restore_game_dll, scan_game_swappable_dlls,
+    swap_game_dll,
+};
+use crate::ini::{preset_config, PresetKind};
+use crate::installer::{
+    apply_ini_only, dispatch_elevated_operation, install_mod, switch_proxy, uninstall_mod,
+    upgrade_mod, ElevatedOperation, InstallRequest,
+};
+use crate::logs::inspect_game_log;
+use crate::models::{
+    AppError, AutoUpdateResult, DlssManifestSummary, GameAnalysis, GameArtwork, GameEntry,
+    GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord, PackageCapabilities,
+    PackageInfo, SwappableDllKind, SystemReadiness,
+};
+use crate::packages::{
+    detect_download_zips, download_release_zip, fetch_latest_github_release, import_package_zip,
+    should_update_engine,
+};
+use crate::scanner::{create_manual_game_entry, load_steam_artwork, scan_all_games};
+use crate::state::AppState;
+use crate::system::probe_system_readiness;
+use serde::Serialize;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+use tauri::State;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapState {
+    pub system: SystemReadiness,
+    pub language: String,
+    pub active_package_id: Option<String>,
+    pub packages: Vec<PackageInfo>,
+    pub detected_download_zips: Vec<String>,
+    pub custom_scan_dirs: Vec<String>,
+    pub games: Vec<GameEntry>,
+}
+
+pub struct ManagerContext {
+    pub data_dir: PathBuf,
+    pub state_path: PathBuf,
+    pub state: AppState,
+    pub games_cache: Vec<GameEntry>,
+}
+
+impl ManagerContext {
+    pub fn new() -> Self {
+        let data_dir = AppState::default_data_dir();
+        let state_path = data_dir.join("state.json");
+        let state = AppState::load(&state_path).unwrap_or_default();
+        let mut ctx = Self {
+            data_dir,
+            state_path,
+            state,
+            games_cache: Vec::new(),
+        };
+        ctx.refresh_games_cache();
+        ctx
+    }
+
+    pub fn save(&self) -> Result<(), AppError> {
+        self.state.save(&self.state_path)
+    }
+
+    pub fn active_package(&self) -> Option<PackageInfo> {
+        if let Some(ref id) = self.state.active_package_id {
+            if let Some(p) = self.state.packages.iter().find(|p| &p.id == id) {
+                return Some(p.clone());
+            }
+        }
+        self.state.packages.first().cloned()
+    }
+
+    pub fn refresh_games_cache(&mut self) {
+        let custom_dirs: Vec<PathBuf> = self
+            .state
+            .custom_scan_dirs
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        let mut scanned = scan_all_games(&custom_dirs);
+        let mut seen: HashSet<String> = scanned
+            .iter()
+            .map(|g| g.id.clone())
+            .collect();
+
+        for mg in &self.state.manual_games {
+            if Path::new(&mg.root_dir).exists() && seen.insert(mg.id.clone()) {
+                scanned.push(mg.clone());
+            }
+        }
+
+        // Apply persisted EXE overrides
+        for g in &mut scanned {
+            if let Some(override_exe) = self.state.exe_overrides.get(&g.id) {
+                if Path::new(override_exe).is_file() {
+                    g.exe_path = override_exe.clone();
+                }
+            }
+        }
+
+        scanned.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        self.games_cache = scanned;
+    }
+
+    pub fn find_game(&self, game_id: &str) -> Result<GameEntry, AppError> {
+        self.games_cache
+            .iter()
+            .find(|g| g.id == game_id)
+            .cloned()
+            .ok_or_else(|| AppError::NotFound(format!("Game not found: {game_id}")))
+    }
+
+    pub fn analyze_by_id(&self, game_id: &str) -> Result<GameAnalysis, AppError> {
+        let game = self.find_game(game_id)?;
+        let active_pkg = self.active_package();
+        let mut analysis = analyze_game(
+            Path::new(&game.root_dir),
+            Path::new(&game.exe_path),
+            active_pkg.as_ref(),
+            &self.state.known_hashes,
+        );
+        // Merge title-level anti-cheat detection (e.g. Steam name vs folder name)
+        let title_ac = crate::analyzer::detect_anticheat_for_game(
+            &game.name,
+            Path::new(&game.root_dir),
+            Path::new(&game.exe_path),
+        );
+        if title_ac.detected {
+            analysis.anticheat.detected = true;
+            for n in title_ac.names {
+                if !analysis.anticheat.names.contains(&n) {
+                    analysis.anticheat.names.push(n);
+                }
+            }
+        }
+        if let Some(manifest) = self.state.manifests.get(game_id) {
+            analysis.installed_package_id = Some(manifest.package_id.clone());
+            if let Some(ref active) = active_pkg {
+                if analysis.installed && manifest.package_id != active.id {
+                    analysis.needs_upgrade = true;
+                }
+            }
+        }
+        Ok(analysis)
+    }
+}
+
+fn default_download_search_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        dirs.push(home.join("Downloads"));
+        dirs.push(home.join("Desktop"));
+    }
+    dirs
+}
+
+#[tauri::command]
+fn get_bootstrap_state(ctx: State<'_, Mutex<ManagerContext>>) -> Result<BootstrapState, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let system = probe_system_readiness();
+    let detected = detect_download_zips(&default_download_search_dirs())
+        .into_iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+
+    Ok(BootstrapState {
+        system,
+        language: guard.state.language.clone(),
+        active_package_id: guard.state.active_package_id.clone(),
+        packages: guard.state.packages.clone(),
+        detected_download_zips: detected,
+        custom_scan_dirs: guard.state.custom_scan_dirs.clone(),
+        games: guard.games_cache.clone(),
+    })
+}
+
+#[tauri::command]
+fn set_language(language: String, ctx: State<'_, Mutex<ManagerContext>>) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard.state.language = if language == "en" {
+        "en".into()
+    } else {
+        "ar".into()
+    };
+    guard.save()
+}
+
+#[tauri::command]
+fn import_package(
+    zip_path: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<PackageInfo, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let pkgs_dir = guard.data_dir.join("packages");
+    let (info, hashes) = import_package_zip(Path::new(&zip_path), &pkgs_dir)?;
+    for (h, label) in hashes {
+        guard.state.known_hashes.insert(h, label);
+    }
+    guard.state.active_package_id = Some(info.id.clone());
+    guard.state.packages.insert(0, info.clone());
+    guard.save()?;
+    Ok(info)
+}
+
+#[tauri::command]
+fn set_active_package(
+    package_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    if !guard.state.packages.iter().any(|p| p.id == package_id) {
+        return Err(AppError::NotFound(format!("Package not found: {package_id}")));
+    }
+    guard.state.active_package_id = Some(package_id);
+    guard.save()
+}
+
+#[tauri::command]
+fn delete_package(
+    package_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    if let Some(pos) = guard.state.packages.iter().position(|p| p.id == package_id) {
+        let removed = guard.state.packages.remove(pos);
+        let _ = std::fs::remove_dir_all(&removed.root_dir);
+    }
+    if guard.state.active_package_id.as_deref() == Some(package_id.as_str()) {
+        guard.state.active_package_id = guard.state.packages.first().map(|p| p.id.clone());
+    }
+    guard.save()
+}
+
+#[tauri::command]
+fn scan_games(ctx: State<'_, Mutex<ManagerContext>>) -> Result<Vec<GameEntry>, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard.refresh_games_cache();
+    Ok(guard.games_cache.clone())
+}
+
+#[tauri::command]
+fn add_manual_game(
+    input_path: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameEntry, AppError> {
+    let entry = create_manual_game_entry(Path::new(&input_path))?;
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    if let Some(pos) = guard
+        .state
+        .manual_games
+        .iter()
+        .position(|g| g.id == entry.id)
+    {
+        guard.state.manual_games[pos] = entry.clone();
+    } else {
+        guard.state.manual_games.push(entry.clone());
+    }
+    guard.save()?;
+    guard.refresh_games_cache();
+    Ok(entry)
+}
+
+#[tauri::command]
+fn remove_game(game_id: String, ctx: State<'_, Mutex<ManagerContext>>) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard.state.manual_games.retain(|g| g.id != game_id);
+    guard.state.exe_overrides.remove(&game_id);
+    guard.save()?;
+    guard.refresh_games_cache();
+    Ok(())
+}
+
+#[tauri::command]
+fn set_custom_scan_dirs(
+    dirs: Vec<String>,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<GameEntry>, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard.state.custom_scan_dirs = dirs;
+    guard.save()?;
+    guard.refresh_games_cache();
+    Ok(guard.games_cache.clone())
+}
+
+#[tauri::command]
+fn set_game_exe(
+    game_id: String,
+    exe_path: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameEntry, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard
+        .state
+        .exe_overrides
+        .insert(game_id.clone(), exe_path);
+    guard.save()?;
+    guard.refresh_games_cache();
+    guard.find_game(&game_id)
+}
+
+#[tauri::command]
+fn analyze_game_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn get_preset_config(
+    preset: PresetKind,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<IniConfig, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let caps = guard
+        .active_package()
+        .map(|p| p.capabilities)
+        .unwrap_or(PackageCapabilities {
+            has_xefg: true,
+            has_sr: false,
+            has_rr: false,
+        });
+    Ok(preset_config(preset, &caps))
+}
+
+#[tauri::command]
+fn install_game_mod(
+    game_id: String,
+    proxy_name: String,
+    config: IniConfig,
+    confirm_anticheat: bool,
+    allow_backup_foreign: bool,
+    upgrade_gen_a_runtime: Option<bool>,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let pkg = guard
+        .active_package()
+        .ok_or_else(|| AppError::Validation("No dlssg_for_sm86 package imported yet".into()))?;
+    let backups_dir = guard.data_dir.join("backups");
+
+    let upgrade_gen_a_dlssg_path = if upgrade_gen_a_runtime.unwrap_or(false) {
+        let current = guard.analyze_by_id(&game_id)?;
+        if current.dlssg_generation == crate::models::DlssgGeneration::GenA {
+            current.dlssg_path.map(PathBuf::from)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let req = InstallRequest {
+        game_id: game.id.clone(),
+        game_root: PathBuf::from(&game.root_dir),
+        exe_path: PathBuf::from(&game.exe_path),
+        proxy_name,
+        config,
+        confirm_anticheat,
+        allow_backup_foreign,
+        upgrade_gen_a_dlssg_path,
+    };
+
+    let manifest = match install_mod(&req, &pkg, &backups_dir, &guard.state.known_hashes) {
+        Ok(m) => m,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::Install {
+                req,
+                pkg: pkg.clone(),
+                backups_dir,
+                known_hashes: guard.state.known_hashes.clone(),
+            })?;
+            res.manifest
+                .ok_or_else(|| AppError::Validation("Missing install manifest".into()))?
+        }
+        Err(e) => return Err(e),
+    };
+
+    guard.state.manifests.insert(game_id.clone(), manifest);
+    guard.save()?;
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn apply_game_ini(
+    game_id: String,
+    config: IniConfig,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let exe_dir = Path::new(&game.exe_path)
+        .parent()
+        .unwrap_or_else(|| Path::new(&game.root_dir))
+        .to_path_buf();
+    let caps = guard
+        .active_package()
+        .map(|p| p.capabilities)
+        .unwrap_or(PackageCapabilities {
+            has_xefg: true,
+            has_sr: false,
+            has_rr: false,
+        });
+
+    if let Err(AppError::AccessDenied(_)) = apply_ini_only(&exe_dir, &config, &caps) {
+        dispatch_elevated_operation(ElevatedOperation::ApplyIni {
+            exe_dir,
+            cfg: config,
+            caps,
+        })?;
+    }
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn upgrade_game_mod(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let pkg = guard
+        .active_package()
+        .ok_or_else(|| AppError::Validation("No active package selected".into()))?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    let current_proxy = analysis
+        .installed_proxy
+        .unwrap_or_else(|| "version.dll".into());
+    let exe_dir = PathBuf::from(&analysis.exe_dir);
+
+    let mut manifest = match upgrade_mod(&exe_dir, &game.id, &current_proxy, &pkg) {
+        Ok(m) => m,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::Upgrade {
+                exe_dir,
+                game_id: game.id.clone(),
+                current_proxy,
+                pkg: pkg.clone(),
+            })?;
+            res.manifest
+                .ok_or_else(|| AppError::Validation("Missing upgrade manifest".into()))?
+        }
+        Err(e) => return Err(e),
+    };
+
+    if let Some(prev) = guard.state.manifests.get(&game_id) {
+        manifest.backups = prev.backups.clone();
+    }
+    guard.state.manifests.insert(game_id.clone(), manifest);
+    guard.save()?;
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn switch_game_proxy(
+    game_id: String,
+    new_proxy: String,
+    allow_backup_foreign: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let pkg = guard
+        .active_package()
+        .ok_or_else(|| AppError::Validation("No active package selected".into()))?;
+    let analysis = guard.analyze_by_id(&game_id)?;
+    let old_proxy = analysis
+        .installed_proxy
+        .unwrap_or_else(|| "version.dll".into());
+    let exe_dir = PathBuf::from(&analysis.exe_dir);
+    let backups_dir = guard.data_dir.join("backups").join(&game_id);
+
+    let new_backups = match switch_proxy(
+        &exe_dir,
+        &old_proxy,
+        &new_proxy,
+        &pkg,
+        &backups_dir,
+        &guard.state.known_hashes,
+        allow_backup_foreign,
+    ) {
+        Ok(b) => b,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::SwitchProxy {
+                exe_dir,
+                old_proxy,
+                new_proxy: new_proxy.clone(),
+                pkg: pkg.clone(),
+                backups_dir,
+                known_hashes: guard.state.known_hashes.clone(),
+                allow_backup_foreign,
+            })?;
+            res.backups.unwrap_or_default()
+        }
+        Err(e) => return Err(e),
+    };
+
+    if let Some(manifest) = guard.state.manifests.get_mut(&game_id) {
+        manifest.proxy_name = new_proxy;
+        manifest.backups.extend(new_backups);
+    }
+    guard.save()?;
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn uninstall_game_mod(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameAnalysis, AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    if installer::is_game_exe_running(Path::new(&game.exe_path)) {
+        return Err(AppError::GameRunning(game.exe_path));
+    }
+
+    let analysis = guard.analyze_by_id(&game_id)?;
+    let exe_dir = PathBuf::from(&analysis.exe_dir);
+
+    let mut proxies_to_remove: Vec<String> = Vec::new();
+    if let Some(p) = analysis.installed_proxy {
+        proxies_to_remove.push(p);
+    }
+    for lp in analysis.legacy_proxies {
+        if !proxies_to_remove.contains(&lp) {
+            proxies_to_remove.push(lp);
+        }
+    }
+    // Safety filter: only remove known proxy filenames
+    proxies_to_remove.retain(|p| PROXY_ORDER.iter().any(|k| k.eq_ignore_ascii_case(p)));
+
+    let backups = guard
+        .state
+        .manifests
+        .get(&game_id)
+        .map(|m| m.backups.clone())
+        .unwrap_or_default();
+
+    if let Err(AppError::AccessDenied(_)) = uninstall_mod(&exe_dir, &proxies_to_remove, &backups) {
+        dispatch_elevated_operation(ElevatedOperation::Uninstall {
+            exe_dir,
+            installed_proxies: proxies_to_remove,
+            backups,
+        })?;
+    }
+
+    guard.state.manifests.remove(&game_id);
+    guard.save()?;
+    guard.analyze_by_id(&game_id)
+}
+
+#[tauri::command]
+fn inspect_game_log_cmd(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<LogDiagnostics, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    Ok(inspect_game_log(Path::new(&game.exe_path)))
+}
+
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), AppError> {
+    Command::new("explorer.exe").arg(&path).spawn()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn launch_game(exe_path: String) -> Result<(), AppError> {
+    let p = Path::new(&exe_path);
+    let mut cmd = Command::new(p);
+    if let Some(parent) = p.parent() {
+        cmd.current_dir(parent);
+    }
+    cmd.spawn()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), AppError> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://")
+        || trimmed.chars().any(|c| c.is_control() || c == '"' || c == '\'')
+    {
+        return Err(AppError::Validation("Only valid https:// URLs are allowed".into()));
+    }
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let verb: Vec<u16> = std::ffi::OsStr::new("open")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let target: Vec<u16> = std::ffi::OsStr::new(trimmed)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let res = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (res as isize) <= 32 {
+        return Err(AppError::Validation("Failed to open link in browser".into()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_game_artwork(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<GameArtwork, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    if let Some(ref app_id) = game.steam_app_id {
+        return Ok(load_steam_artwork(app_id));
+    }
+    Ok(GameArtwork::default())
+}
+
+#[tauri::command]
+fn get_dlss_manifest(
+    force_refresh: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<DlssManifestSummary, AppError> {
+    let data_dir = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.data_dir.clone()
+    };
+    fetch_or_load_manifest(&data_dir, force_refresh)
+}
+
+#[tauri::command]
+fn scan_game_dlss_dlls(
+    game_id: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<GameSwappableDll>, AppError> {
+    let guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let game = guard.find_game(&game_id)?;
+    let backups_dir = guard.data_dir.join("backups");
+    Ok(scan_game_swappable_dlls(
+        Path::new(&game.root_dir),
+        &backups_dir,
+        &game.id,
+    ))
+}
+
+#[tauri::command]
+fn swap_game_dlss_cmd(
+    game_id: String,
+    target_path: String,
+    record: ManifestDllRecord,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<GameSwappableDll>, AppError> {
+    let (game, data_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (guard.find_game(&game_id)?, guard.data_dir.clone())
+    };
+    let cache_dir = data_dir.join("dlss_cache");
+    let backups_dir = data_dir.join("backups");
+    let dst = PathBuf::from(&target_path);
+
+    match swap_game_dll(
+        &game.name,
+        Path::new(&game.root_dir),
+        Path::new(&game.exe_path),
+        &game.id,
+        &dst,
+        &record,
+        &cache_dir,
+        &backups_dir,
+    ) {
+        Ok(()) => {}
+        Err(AppError::AccessDenied(_)) => {
+            let src = ensure_cached_dll(&record, &cache_dir)?;
+            dispatch_elevated_operation(ElevatedOperation::SwapDll {
+                src_path: src,
+                dst_path: dst,
+            })?;
+        }
+        Err(e) => return Err(e),
+    }
+
+    Ok(scan_game_swappable_dlls(
+        Path::new(&game.root_dir),
+        &backups_dir,
+        &game.id,
+    ))
+}
+
+#[tauri::command]
+fn restore_game_dlss_cmd(
+    game_id: String,
+    kind: SwappableDllKind,
+    target_path: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<Vec<GameSwappableDll>, AppError> {
+    let (game, data_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (guard.find_game(&game_id)?, guard.data_dir.clone())
+    };
+    let backups_dir = data_dir.join("backups");
+    let dst = PathBuf::from(&target_path);
+
+    match restore_game_dll(Path::new(&game.exe_path), &game.id, kind, &dst, &backups_dir) {
+        Ok(()) => {}
+        Err(AppError::AccessDenied(_)) => {
+            let bak = backups_dir
+                .join(&game.id)
+                .join("swapper")
+                .join(format!("{}_orig.dll", kind.cache_key()));
+            dispatch_elevated_operation(ElevatedOperation::SwapDll {
+                src_path: bak.clone(),
+                dst_path: dst,
+            })?;
+            let _ = std::fs::remove_file(&bak);
+        }
+        Err(e) => return Err(e),
+    }
+
+    Ok(scan_game_swappable_dlls(
+        Path::new(&game.root_dir),
+        &backups_dir,
+        &game.id,
+    ))
+}
+
+#[tauri::command]
+async fn auto_sync_engine_package(
+    force: bool,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<AutoUpdateResult, AppError> {
+    const CHECK_COOLDOWN_SECS: u64 = 6 * 3600;
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let (data_dir, active_version, last_check_ts, has_any_package) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        let active_ver = guard.active_package().map(|p| p.version);
+        let has_pkg = !guard.state.packages.is_empty();
+        (
+            guard.data_dir.clone(),
+            active_ver,
+            guard.state.last_engine_check_ts,
+            has_pkg,
+        )
+    };
+
+    if !force && has_any_package && now_ts.saturating_sub(last_check_ts) < CHECK_COOLDOWN_SECS {
+        return Ok(AutoUpdateResult {
+            status: "up_to_date".into(),
+            version: active_version,
+            package: None,
+        });
+    }
+
+    let pkgs_dir = data_dir.join("packages");
+    let cache_dir = data_dir.join("cache").join("engine");
+    let active_ver_bg = active_version.clone();
+
+    let bg_outcome = tauri::async_runtime::spawn_blocking(move || {
+        match fetch_latest_github_release() {
+            Ok(release) => {
+                if !should_update_engine(active_ver_bg.as_deref(), &release.tag) {
+                    return Ok((false, Some(release.tag), None));
+                }
+                let tmp_zip = cache_dir.join(&release.asset_name);
+                download_release_zip(&release.download_url, &tmp_zip)?;
+                let imported = import_package_zip(&tmp_zip, &pkgs_dir);
+                let _ = std::fs::remove_file(&tmp_zip);
+                let (info, hashes) = imported?;
+                Ok((true, Some(info.version.clone()), Some((info, hashes))))
+            }
+            Err(net_err) => {
+                // Offline fallback on first run: silently import a local archive if present in Downloads
+                if !has_any_package {
+                    for local_zip in detect_download_zips(&default_download_search_dirs()) {
+                        if let Ok((info, hashes)) = import_package_zip(&local_zip, &pkgs_dir) {
+                            return Ok((true, Some(info.version.clone()), Some((info, hashes))));
+                        }
+                    }
+                }
+                Err(net_err)
+            }
+        }
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Auto-update task panicked: {e}")))?;
+
+    match bg_outcome {
+        Ok((true, ver, Some((info, hashes)))) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            for (h, label) in hashes {
+                guard.state.known_hashes.insert(h, label);
+            }
+            guard.state.active_package_id = Some(info.id.clone());
+            guard.state.packages.insert(0, info.clone());
+            guard.state.last_engine_check_ts = now_ts;
+            guard.save()?;
+            Ok(AutoUpdateResult {
+                status: "updated".into(),
+                version: ver,
+                package: Some(info),
+            })
+        }
+        Ok((_, ver, _)) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard.state.last_engine_check_ts = now_ts;
+            let _ = guard.save();
+            Ok(AutoUpdateResult {
+                status: "up_to_date".into(),
+                version: ver.or(active_version),
+                package: None,
+            })
+        }
+        Err(_) => Ok(AutoUpdateResult {
+            status: "offline".into(),
+            version: active_version,
+            package: None,
+        }),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Mutex::new(ManagerContext::new()))
+        .invoke_handler(tauri::generate_handler![
+            get_bootstrap_state,
+            set_language,
+            import_package,
+            set_active_package,
+            delete_package,
+            auto_sync_engine_package,
+            scan_games,
+            add_manual_game,
+            remove_game,
+            set_custom_scan_dirs,
+            set_game_exe,
+            analyze_game_cmd,
+            get_preset_config,
+            install_game_mod,
+            apply_game_ini,
+            upgrade_game_mod,
+            switch_game_proxy,
+            uninstall_game_mod,
+            inspect_game_log_cmd,
+            open_folder,
+            launch_game,
+            open_external_url,
+            get_game_artwork,
+            get_dlss_manifest,
+            scan_game_dlss_dlls,
+            swap_game_dlss_cmd,
+            restore_game_dlss_cmd,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

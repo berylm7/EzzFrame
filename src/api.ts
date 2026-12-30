@@ -1,0 +1,102 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import type {
+  AutoUpdateResult,
+  BootstrapState,
+  DlssManifestSummary,
+  GameAnalysis,
+  GameArtwork,
+  GameEntry,
+  GameSwappableDll,
+  IniConfig,
+  LogDiagnostics,
+  ManifestDllRecord,
+  PackageInfo,
+  PresetKind,
+  SwappableDllKind,
+} from "./types";
+
+export const api = {
+  getBootstrapState: () => invoke<BootstrapState>("get_bootstrap_state"),
+  setLanguage: (language: "ar" | "en") =>
+    invoke<void>("set_language", { language }),
+  importPackage: (zipPath: string) =>
+    invoke<PackageInfo>("import_package", { zipPath }),
+  setActivePackage: (packageId: string) =>
+    invoke<void>("set_active_package", { packageId }),
+  deletePackage: (packageId: string) =>
+    invoke<void>("delete_package", { packageId }),
+  autoSyncEnginePackage: (force: boolean) =>
+    invoke<AutoUpdateResult>("auto_sync_engine_package", { force }),
+  scanGames: () => invoke<GameEntry[]>("scan_games"),
+  addManualGame: (inputPath: string) =>
+    invoke<GameEntry>("add_manual_game", { inputPath }),
+  removeGame: (gameId: string) => invoke<void>("remove_game", { gameId }),
+  setCustomScanDirs: (dirs: string[]) =>
+    invoke<GameEntry[]>("set_custom_scan_dirs", { dirs }),
+  setGameExe: (gameId: string, exePath: string) =>
+    invoke<GameEntry>("set_game_exe", { gameId, exePath }),
+  analyzeGame: (gameId: string) =>
+    invoke<GameAnalysis>("analyze_game_cmd", { gameId }),
+  getGameArtwork: (gameId: string) =>
+    invoke<GameArtwork>("get_game_artwork", { gameId }),
+  getPresetConfig: (preset: PresetKind) =>
+    invoke<IniConfig>("get_preset_config", { preset }),
+  installGameMod: (args: {
+    gameId: string;
+    proxyName: string;
+    config: IniConfig;
+    confirmAnticheat: boolean;
+    allowBackupForeign: boolean;
+    upgradeGenARuntime?: boolean;
+  }) => invoke<GameAnalysis>("install_game_mod", args),
+  applyGameIni: (gameId: string, config: IniConfig) =>
+    invoke<GameAnalysis>("apply_game_ini", { gameId, config }),
+  upgradeGameMod: (gameId: string) =>
+    invoke<GameAnalysis>("upgrade_game_mod", { gameId }),
+  switchGameProxy: (
+    gameId: string,
+    newProxy: string,
+    allowBackupForeign: boolean
+  ) =>
+    invoke<GameAnalysis>("switch_game_proxy", {
+      gameId,
+      newProxy,
+      allowBackupForeign,
+    }),
+  uninstallGameMod: (gameId: string) =>
+    invoke<GameAnalysis>("uninstall_game_mod", { gameId }),
+  inspectGameLog: (gameId: string) =>
+    invoke<LogDiagnostics>("inspect_game_log_cmd", { gameId }),
+  getDlssManifest: (forceRefresh: boolean) =>
+    invoke<DlssManifestSummary>("get_dlss_manifest", { forceRefresh }),
+  scanGameDlssDlls: (gameId: string) =>
+    invoke<GameSwappableDll[]>("scan_game_dlss_dlls", { gameId }),
+  swapGameDlss: (args: {
+    gameId: string;
+    targetPath: string;
+    record: ManifestDllRecord;
+  }) => invoke<GameSwappableDll[]>("swap_game_dlss_cmd", args),
+  restoreGameDlss: (args: {
+    gameId: string;
+    kind: SwappableDllKind;
+    targetPath: string;
+  }) => invoke<GameSwappableDll[]>("restore_game_dlss_cmd", args),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  launchGame: (exePath: string) => invoke<void>("launch_game", { exePath }),
+  openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
+
+  pickFolder: async (title: string): Promise<string | null> => {
+    const selected = await open({ directory: true, multiple: false, title });
+    return typeof selected === "string" ? selected : null;
+  },
+  pickZip: async (title: string): Promise<string | null> => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title,
+      filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+};

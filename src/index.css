@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-deep: #0f0f10;
+  --bg-canvas: #141415;
+  --bg-surface: #1a1a1c;
+  --bg-raised: #222225;
+  --border-hairline: rgba(237, 237, 237, 0.08);
+  --border-strong: rgba(237, 237, 237, 0.15);
+  --ink-primary: #ededed;
+  --ink-secondary: #a1a1a6;
+  --ink-muted: #7e7e85;
+  --accent: #76b900;
+  --accent-hover: #85cf00;
+  --state-ok: #4cc38a;
+  --state-warn: #e0a346;
+  --state-danger: #e5484d;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    letter-spacing: 0;
+    font-feature-settings: "tnum" 1;
+    text-rendering: optimizeLegibility;
+    /* Keep Windows ClearType native subpixel rendering crisp — do NOT force grayscale antialiased */
+    -webkit-font-smoothing: auto;
+  }
+
+  code,
+  pre,
+  .font-mono-data {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  [dir="rtl"] .icon-directional {
+    transform: scaleX(-1);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(237, 237, 237, 0.14);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(237, 237, 237, 0.24);
+  }
+}

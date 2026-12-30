@@ -1,0 +1,386 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum AppError {
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("ZIP error: {0}")]
+    Zip(#[from] zip::result::ZipError),
+    #[error("Validation error: {0}")]
+    Validation(String),
+    #[error("Access denied: {0}")]
+    AccessDenied(String),
+    #[error("Installation blocked — Anti-Cheat detected: {0}")]
+    AntiCheatBlocked(String),
+    #[error("Game is currently running: {0}")]
+    GameRunning(String),
+    #[error("Not found: {0}")]
+    NotFound(String),
+}
+
+impl Serialize for AppError {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GpuTier {
+    Rtx30Sm86,
+    Rtx20Sm75,
+    Rtx4050,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HagsStatus {
+    Enabled,
+    Disabled,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemReadiness {
+    pub gpu_name: String,
+    pub gpu_tier: GpuTier,
+    pub driver_version: Option<f32>,
+    pub driver_version_raw: Option<String>,
+    pub driver_meets_floor: bool,
+    pub hags: HagsStatus,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageCapabilities {
+    pub has_xefg: bool,
+    pub has_sr: bool,
+    pub has_rr: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageInfo {
+    pub id: String,
+    pub label: String,
+    pub version: String,
+    pub root_dir: String,
+    pub source_zip: Option<String>,
+    pub imported_at: String,
+    pub capabilities: PackageCapabilities,
+    pub available_proxies: Vec<String>,
+    pub proxy_hashes: HashMap<String, String>,
+    pub backend_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameSource {
+    Steam,
+    Epic,
+    Gog,
+    Xbox,
+    CustomFolder,
+    Manual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphicsApi {
+    D3d12,
+    VulkanOnly,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DlssgGeneration {
+    GenB,
+    GenA,
+    NotFound,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProxyRole {
+    Available,
+    InstalledCurrent,
+    LegacyDlssgProxy,
+    ForeignConflict { label: Option<String> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyCandidate {
+    pub name: String,
+    pub imported: bool,
+    pub render_path: bool,
+    pub excluded_for_vulkan: bool,
+    pub available_in_package: bool,
+    pub role: ProxyRole,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyRecommendation {
+    pub proxy_name: String,
+    pub reason_code: String,
+    pub skipped_conflicts: Vec<String>,
+    pub candidates: Vec<ProxyCandidate>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AntiCheatStatus {
+    pub detected: bool,
+    pub names: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IniConfig {
+    pub enabled: bool,
+    pub engine: String,
+    pub max_generated_frames: u8,
+    pub dlssg_optimized: u8,
+    pub dlssg_mode: String,
+    pub dlssg_preset: String,
+    pub xefg_mode: String,
+    pub xefg_flow_resolution: String,
+    pub xefg_use_hudless: String,
+    pub sr_mode: String,
+    pub rr_mode: String,
+    pub runtime_mode: String,
+    pub logging_level: u8,
+    pub logging_directory: String,
+    pub debug_hud: bool,
+    pub toggle_official_key: Option<String>,
+    pub marker_scale: u8,
+    pub frame_timing: bool,
+    pub spoof_arch_to_game: String,
+    pub spoof_arch_value: String,
+    #[serde(default)]
+    pub extra_keys: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl Default for IniConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            engine: "DLSS".into(),
+            max_generated_frames: 3,
+            dlssg_optimized: 1,
+            dlssg_mode: "Quality".into(),
+            dlssg_preset: "A".into(),
+            xefg_mode: "Quality".into(),
+            xefg_flow_resolution: "Middle".into(),
+            xefg_use_hudless: "Auto".into(),
+            sr_mode: "Off".into(),
+            rr_mode: "Off".into(),
+            runtime_mode: "Bundled".into(),
+            logging_level: 1,
+            logging_directory: r"dlssg_sm86\logs".into(),
+            debug_hud: false,
+            toggle_official_key: None,
+            marker_scale: 3,
+            frame_timing: false,
+            spoof_arch_to_game: "Auto".into(),
+            spoof_arch_value: "Auto".into(),
+            extra_keys: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAnalysis {
+    pub exe_path: String,
+    pub exe_dir: String,
+    pub graphics_api: GraphicsApi,
+    pub dlssg_generation: DlssgGeneration,
+    pub dlssg_version: Option<String>,
+    pub dlssg_path: Option<String>,
+    pub has_dlss_sr: bool,
+    pub has_streamline: bool,
+    pub anticheat: AntiCheatStatus,
+    pub foreign_mods: Vec<String>,
+    pub installed: bool,
+    pub installed_external: bool,
+    pub installed_proxy: Option<String>,
+    pub installed_package_id: Option<String>,
+    pub needs_upgrade: bool,
+    pub legacy_proxies: Vec<String>,
+    pub recommendation: ProxyRecommendation,
+    pub current_ini: Option<IniConfig>,
+    pub ini_migration_notices: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameEntry {
+    pub id: String,
+    pub name: String,
+    pub source: GameSource,
+    pub root_dir: String,
+    pub exe_path: String,
+    pub candidate_exes: Vec<String>,
+    #[serde(default)]
+    pub steam_app_id: Option<String>,
+    #[serde(default)]
+    pub anticheat: AntiCheatStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupRecord {
+    pub filename: String,
+    pub backup_path: String,
+    #[serde(default)]
+    pub target_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallManifest {
+    pub game_id: String,
+    pub package_id: String,
+    pub exe_dir: String,
+    pub proxy_name: String,
+    pub installed_at: String,
+    pub backups: Vec<BackupRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LogVerdict {
+    Working,
+    ProxyNotLoaded,
+    BlockedByEnvironment,
+    BlockedByGameGenA,
+    ConfigError,
+    BackendError,
+    CrashDetected,
+    NoLogYet,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogIssue {
+    pub code: String,
+    pub severity: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogDiagnostics {
+    pub log_path: String,
+    pub exists: bool,
+    pub verdict: LogVerdict,
+    pub exe_name: String,
+    pub session_pid: Option<u32>,
+    pub active_proxy: Option<String>,
+    pub standby_proxies: Vec<String>,
+    pub runtime_redirected: bool,
+    pub backend_ok: bool,
+    pub install_active: bool,
+    pub clean_exit: bool,
+    pub evaluates: Option<u64>,
+    pub issues: Vec<LogIssue>,
+    pub recent_lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SwappableDllKind {
+    Dlss,
+    DlssG,
+    DlssD,
+    Xess,
+    Fsr31Dx12,
+}
+
+impl SwappableDllKind {
+    pub fn filename(&self) -> &'static str {
+        match self {
+            SwappableDllKind::Dlss => "nvngx_dlss.dll",
+            SwappableDllKind::DlssG => "nvngx_dlssg.dll",
+            SwappableDllKind::DlssD => "nvngx_dlssd.dll",
+            SwappableDllKind::Xess => "libxess.dll",
+            SwappableDllKind::Fsr31Dx12 => "amd_fidelityfx_dx12.dll",
+        }
+    }
+
+    pub fn cache_key(&self) -> &'static str {
+        match self {
+            SwappableDllKind::Dlss => "dlss",
+            SwappableDllKind::DlssG => "dlss_g",
+            SwappableDllKind::DlssD => "dlss_d",
+            SwappableDllKind::Xess => "xess",
+            SwappableDllKind::Fsr31Dx12 => "fsr_31_dx12",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSwappableDll {
+    pub kind: SwappableDllKind,
+    pub filename: String,
+    pub path: String,
+    pub current_version: Option<String>,
+    pub md5_hash: String,
+    pub has_backup: bool,
+    pub original_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestDllRecord {
+    pub kind: SwappableDllKind,
+    pub version: String,
+    pub version_number: u64,
+    pub md5_hash: String,
+    pub zip_md5_hash: String,
+    pub download_url: String,
+    pub file_size: u64,
+    pub zip_file_size: u64,
+    pub signed_datetime: String,
+    pub is_cached: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlssManifestSummary {
+    pub updated_at: String,
+    pub dlss: Vec<ManifestDllRecord>,
+    pub dlss_g: Vec<ManifestDllRecord>,
+    pub dlss_d: Vec<ManifestDllRecord>,
+    pub xess: Vec<ManifestDllRecord>,
+    pub fsr_31_dx12: Vec<ManifestDllRecord>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameArtwork {
+    pub cover_data_uri: Option<String>,
+    pub hero_data_uri: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoUpdateResult {
+    pub status: String,
+    pub version: Option<String>,
+    pub package: Option<PackageInfo>,
+}

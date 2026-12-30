@@ -1,0 +1,227 @@
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import type { Dictionary } from "../i18n";
+import type {
+  DlssManifestSummary,
+  GameSwappableDll,
+  ManifestDllRecord,
+  SwappableDllKind,
+} from "../types";
+
+interface DlssSwapperTabProps {
+  t: Dictionary;
+  dlls: GameSwappableDll[];
+  manifest: DlssManifestSummary | null;
+  loadingManifest: boolean;
+  swappingKind: SwappableDllKind | null;
+  onRefreshManifest: () => void;
+  onSwap: (targetPath: string, record: ManifestDllRecord) => void;
+  onRestore: (kind: SwappableDllKind, targetPath: string) => void;
+}
+
+function recordsForKind(
+  manifest: DlssManifestSummary | null,
+  kind: SwappableDllKind
+): ManifestDllRecord[] {
+  if (!manifest) return [];
+  switch (kind) {
+    case "dlss":
+      return manifest.dlss;
+    case "dlssG":
+      return manifest.dlssG;
+    case "dlssD":
+      return manifest.dlssD;
+    case "xess":
+      return manifest.xess;
+    case "fsr31Dx12":
+      return manifest.fsr31Dx12;
+  }
+}
+
+export function DlssSwapperTab({
+  t,
+  dlls,
+  manifest,
+  loadingManifest,
+  swappingKind,
+  onRefreshManifest,
+  onSwap,
+  onRestore,
+}: DlssSwapperTabProps) {
+  const [selectedByKind, setSelectedByKind] = useState<Record<string, string>>(
+    {}
+  );
+
+  // Auto-select latest official version for each detected DLL
+  useEffect(() => {
+    if (!manifest) return;
+    setSelectedByKind((prev) => {
+      const next = { ...prev };
+      for (const dll of dlls) {
+        if (!next[dll.kind]) {
+          const list = recordsForKind(manifest, dll.kind);
+          if (list.length > 0) {
+            next[dll.kind] = `${list[0].version}::${list[0].md5Hash}`;
+          }
+        }
+      }
+      return next;
+    });
+  }, [manifest, dlls]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header row */}
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div className="space-y-1 max-w-xl">
+          <h2 className="text-[18px] font-medium text-[#ededed]">
+            {t.swapperTitle}
+          </h2>
+          <p className="text-[14px] text-[#a1a1a6] leading-[1.65]">
+            {t.swapperSubtitle}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={loadingManifest}
+          onClick={onRefreshManifest}
+          className="h-9 px-3.5 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.1] text-[13px] font-medium text-[#ededed] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 text-[#a1a1a6] ${
+              loadingManifest ? "animate-spin" : ""
+            }`}
+            strokeWidth={1.6}
+          />
+          <span>{t.swapperRefreshList}</span>
+        </button>
+      </div>
+
+      {loadingManifest && !manifest ? (
+        <div className="py-12 text-[14px] text-[#a1a1a6]">
+          {t.swapperLoadingManifest}...
+        </div>
+      ) : dlls.length === 0 ? (
+        <div className="py-12 border-t border-white/[0.08] text-[14px] text-[#a1a1a6]">
+          {t.swapperNoDllsFound}
+        </div>
+      ) : (
+        /* Clean hairline-separated list (no uniform boxed grid) */
+        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+          {dlls.map((dll) => {
+            const options = recordsForKind(manifest, dll.kind);
+            const selectedKey = selectedByKind[dll.kind] ?? "";
+            const chosenRecord =
+              options.find((r) => `${r.version}::${r.md5Hash}` === selectedKey) ??
+              options[0];
+            const isBusy = swappingKind === dll.kind;
+            const isSameAsCurrent =
+              chosenRecord &&
+              dll.md5Hash &&
+              chosenRecord.md5Hash.toUpperCase() === dll.md5Hash.toUpperCase();
+
+            return (
+              <div
+                key={dll.kind}
+                className="py-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="text-[15px] font-medium text-[#ededed]">
+                      {t.swapperKindLabels[dll.kind] ?? dll.filename}
+                    </span>
+                    <bdi
+                      dir="ltr"
+                      className="font-mono-data text-[12px] text-[#7e7e85]"
+                    >
+                      {dll.filename}
+                    </bdi>
+                  </div>
+
+                  <div className="flex items-center gap-3 text-[13px] text-[#a1a1a6] flex-wrap">
+                    <span>
+                      {t.swapperCurrentVer}:{" "}
+                      <bdi
+                        dir="ltr"
+                        className="font-mono-data text-[#ededed]"
+                      >
+                        {dll.currentVersion ?? "—"}
+                      </bdi>
+                    </span>
+                    {dll.hasBackup && (
+                      <>
+                        <span className="text-white/15">•</span>
+                        <span>
+                          {t.swapperOriginalVer}:{" "}
+                          <bdi
+                            dir="ltr"
+                            className="font-mono-data text-[#a1a1a6]"
+                          >
+                            {dll.originalVersion ?? "Saved"}
+                          </bdi>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Version dropdown + Swap / Restore actions */}
+                <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                  <select
+                    aria-label={t.swapperChooseVer}
+                    value={selectedKey}
+                    disabled={options.length === 0 || isBusy}
+                    onChange={(e) =>
+                      setSelectedByKind((prev) => ({
+                        ...prev,
+                        [dll.kind]: e.target.value,
+                      }))
+                    }
+                    className="h-9 px-3 rounded-lg bg-[#1a1a1c] border border-white/[0.1] text-[13px] font-mono-data text-[#ededed] min-w-[185px]"
+                  >
+                    {options.length === 0 ? (
+                      <option value="">—</option>
+                    ) : (
+                      options.slice(0, 40).map((r) => (
+                        <option
+                          key={`${r.version}::${r.md5Hash}`}
+                          value={`${r.version}::${r.md5Hash}`}
+                        >
+                          v{r.version}
+                          {r.isCached ? ` (${t.swapperCached})` : ""}
+                        </option>
+                      ))
+                    )}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={!chosenRecord || isBusy || Boolean(isSameAsCurrent)}
+                    onClick={() =>
+                      chosenRecord && onSwap(dll.path, chosenRecord)
+                    }
+                    className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-40 text-[#0c1106] text-[14px] font-semibold transition-colors cursor-pointer"
+                  >
+                    {isBusy ? t.swapperSwapping : t.swapperApply}
+                  </button>
+
+                  {dll.hasBackup && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onRestore(dll.kind, dll.path)}
+                      className="h-9 px-3.5 rounded-lg bg-transparent hover:bg-white/[0.06] border border-white/[0.12] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
+                    >
+                      {t.swapperRestore}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

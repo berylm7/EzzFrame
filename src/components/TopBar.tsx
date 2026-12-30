@@ -1,0 +1,88 @@
+import { Coffee } from "lucide-react";
+import { FrameShiftLogo } from "./FrameShiftLogo";
+import type { Dictionary, Lang } from "../i18n";
+import type { SystemReadiness } from "../types";
+
+interface TopBarProps {
+  t: Dictionary;
+  lang: Lang;
+  system: SystemReadiness;
+  onGoLibrary: () => void;
+  onOpenSupport: () => void;
+  onToggleLang: () => void;
+}
+
+export function TopBar({
+  t,
+  lang,
+  system,
+  onGoLibrary,
+  onOpenSupport,
+  onToggleLang,
+}: TopBarProps) {
+  const gpuOk = system.gpuTier !== "unsupported";
+  const allReady = gpuOk && system.driverMeetsFloor && system.hags === "enabled";
+
+  const statusTooltip = [
+    system.gpuName,
+    `${t.driver}: ${system.driverVersion ? system.driverVersion.toFixed(2) : "—"}`,
+    system.hags === "enabled"
+      ? t.hagsOn
+      : system.hags === "disabled"
+        ? t.hagsOff
+        : t.hagsUnknown,
+  ].join(" • ");
+
+  return (
+    <header className="h-14 shrink-0 border-b border-white/[0.08] bg-[#0f0f10] px-6 flex items-center justify-between gap-4">
+      <button
+        type="button"
+        onClick={onGoLibrary}
+        className="flex items-center gap-2.5 cursor-pointer shrink-0"
+      >
+        <FrameShiftLogo size={26} />
+        <bdi
+          dir="ltr"
+          className="text-[17px] font-semibold text-[#ededed] leading-none"
+        >
+          {t.appName}
+        </bdi>
+      </button>
+
+      <div className="flex items-center gap-3 shrink-0">
+        <div
+          title={statusTooltip}
+          className="hidden md:flex items-center gap-2 text-[13px] text-[#a1a1a6] me-1"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              allReady ? "bg-[#4cc38a]" : "bg-[#e0a346]"
+            }`}
+          />
+          <bdi dir="ltr" className="text-[#ededed]/90">
+            {system.gpuName.replace(/^NVIDIA GeForce\s+/i, "")}
+          </bdi>
+          <span className="text-white/15">•</span>
+          <span>{allReady ? t.systemReady : t.systemAttention}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenSupport}
+          className="h-8 px-3 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[13px] font-medium text-[#ededed] flex items-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <Coffee className="w-3.5 h-3.5 text-[#76b900]" strokeWidth={1.8} />
+          <span>{t.supportButton}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleLang}
+          className="h-8 px-3 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[13px] font-medium text-[#ededed] transition-colors cursor-pointer"
+        >
+          {lang === "ar" ? "EN" : "العربية"}
+        </button>
+      </div>
+    </header>
+  );
+}
