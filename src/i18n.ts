@@ -223,7 +223,17 @@ export interface Dictionary {
   arabicTranslatorPrefix: string;
   arabicSourceLink: string;
   arabicInstalledLocalTitle: string;
+  arabicInstallerBadge: string;
+  arabicRunInstallerAction: string;
+  arabicRunningInstaller: string;
+  arabicInstallerModalTitle: string;
+  arabicInstallerModalDesc: string;
+  arabicInstallerHashLabel: string;
+  arabicInstallerSafetyNote: string;
+  arabicInstallerConfirmBtn: string;
+  arabicInstallerCancelBtn: string;
   toastArabicInstalled: string;
+  toastArabicInstallerLaunched: string;
   toastArabicRemoved: string;
 }
 
@@ -505,7 +515,20 @@ export const dict: Record<Lang, Dictionary> = {
     arabicTranslatorPrefix: "التعريب:",
     arabicSourceLink: "المصدر",
     arabicInstalledLocalTitle: "تعريبات مثبّتة محلياً",
+    arabicInstallerBadge: "مثبّت خارجي (.exe)",
+    arabicRunInstallerAction: "فحص وتشغيل المثبّت",
+    arabicRunningInstaller: "جاري التحميل والفحص بـ Defender...",
+    arabicInstallerModalTitle: "تأكيد تشغيل أداة تثبيت خارجية (.exe)",
+    arabicInstallerModalDesc:
+      "هذا التعريب يستخدم أداة تثبيت خارجية من فريق التعريب. قبل تشغيلها، سيتحقق FrameShift تلقائياً من بصمة SHA-256 ثم يفحصها بـ Windows Defender ويحذفها فوراً إن وُجد أي تهديد.",
+    arabicInstallerHashLabel: "بصمة التحقق (SHA-256)",
+    arabicInstallerSafetyNote:
+      "ملاحظة: لأن الأداة خارجية، لا يقوم FrameShift بحفظ نسخة احتياطية أو تتبّع التغييرات تلقائياً — أكمِل التثبيت داخل نافذة الأداة عند فتحها.",
+    arabicInstallerConfirmBtn: "تحقّق وافحص وشغّل المثبّت",
+    arabicInstallerCancelBtn: "إلغاء",
     toastArabicInstalled: "تم تثبيت التعريب بنجاح مع حفظ نسخة احتياطية",
+    toastArabicInstallerLaunched:
+      "تم التحقق من SHA-256 وفحص Windows Defender بنجاح — تم فتح أداة التثبيت",
     toastArabicRemoved: "تمت إزالة التعريب واستعادة الملفات الأصلية",
   },
   en: {
@@ -781,7 +804,20 @@ export const dict: Record<Lang, Dictionary> = {
     arabicTranslatorPrefix: "By:",
     arabicSourceLink: "Source",
     arabicInstalledLocalTitle: "Locally installed patches",
+    arabicInstallerBadge: "External Installer (.exe)",
+    arabicRunInstallerAction: "Scan & Run Installer",
+    arabicRunningInstaller: "Downloading & scanning with Defender...",
+    arabicInstallerModalTitle: "Confirm External Installer (.exe)",
+    arabicInstallerModalDesc:
+      "This translation uses an external installer from the localization team. Before launching it, FrameShift enforces SHA-256 hash verification and runs a Windows Defender scan, deleting the file immediately if anything fails.",
+    arabicInstallerHashLabel: "Pinned Checksum (SHA-256)",
+    arabicInstallerSafetyNote:
+      "Note: Because this is an external installer, FrameShift cannot automatically track or uninstall files it modifies. Complete installation inside the installer window.",
+    arabicInstallerConfirmBtn: "Verify, Scan & Launch",
+    arabicInstallerCancelBtn: "Cancel",
     toastArabicInstalled: "Arabic patch installed with backup saved",
+    toastArabicInstallerLaunched:
+      "SHA-256 & Windows Defender passed — external installer launched",
     toastArabicRemoved: "Arabic patch removed and original files restored",
   },
 };

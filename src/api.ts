@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppUpdateInfo,
   ArabicCatalog,
+  ArabicInstallerLaunchResult,
   ArabicPatchEntry,
   ArabicPatchManifest,
   AutoUpdateResult,
@@ -52,6 +53,11 @@ export const api = {
     invoke<ArabicPatchManifest[]>("get_installed_arabic_patches_cmd"),
   installArabicPatch: (entry: ArabicPatchEntry, gameRoot: string) =>
     invoke<ArabicPatchManifest>("install_arabic_patch_cmd", {
+      entry,
+      gameRoot,
+    }),
+  runArabicInstaller: (entry: ArabicPatchEntry, gameRoot: string | null) =>
+    invoke<ArabicInstallerLaunchResult>("run_arabic_installer_cmd", {
       entry,
       gameRoot,
     }),

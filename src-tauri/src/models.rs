@@ -518,6 +518,20 @@ pub struct ArabicPatchEntry {
     pub install_subdir: String,
     #[serde(default)]
     pub archive_type: String,
+    #[serde(default)]
+    pub installer_exe: Option<String>,
+    #[serde(default)]
+    pub installer_exe_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArabicInstallerLaunchResult {
+    pub patch_key: String,
+    pub launched_exe: String,
+    pub archive_sha256: String,
+    pub exe_sha256: String,
+    pub defender_status: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

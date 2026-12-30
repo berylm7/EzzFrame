@@ -804,6 +804,21 @@ export default function App() {
     }
   };
 
+  const handleRunArabicInstaller = async (
+    entry: ArabicPatchEntry,
+    detectedGameRoot: string | null
+  ) => {
+    setBusyArabicKey(entry.id);
+    try {
+      await api.runArabicInstaller(entry, detectedGameRoot);
+      pushToast("ok", t.toastArabicInstallerLaunched);
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setBusyArabicKey(null);
+    }
+  };
+
   const handleUninstallArabic = async (patchKey: string) => {
     setBusyArabicKey(patchKey);
     try {
@@ -933,6 +948,9 @@ export default function App() {
           onRefresh={() => void loadArabicCatalog(true)}
           onInstallEntry={(entry, root) =>
             void handleInstallArabicEntry(entry, root)
+          }
+          onRunInstaller={(entry, root) =>
+            void handleRunArabicInstaller(entry, root)
           }
           onUninstallPatch={(key) => void handleUninstallArabic(key)}
           onInstallLocalPatch={() => void handleInstallLocalArabic()}

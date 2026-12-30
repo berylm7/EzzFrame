@@ -15,7 +15,7 @@ pub mod system;
 use crate::analyzer::{analyze_game, PROXY_ORDER};
 use crate::arabic_patches::{
     fetch_or_load_arabic_catalog, install_arabic_patch_from_catalog,
-    install_arabic_patch_from_file, uninstall_arabic_patch,
+    install_arabic_patch_from_file, run_arabic_installer_from_catalog, uninstall_arabic_patch,
 };
 use crate::dlss_swapper::{
     ensure_cached_dll, fetch_or_load_manifest, restore_game_dll, scan_game_swappable_dlls,
@@ -28,11 +28,12 @@ use crate::installer::{
 };
 use crate::logs::inspect_game_log;
 use crate::models::{
-    AppError, AppUpdateInfo, ArabicCatalog, ArabicPatchEntry, ArabicPatchManifest,
-    AutoUpdateResult, DlssManifestSummary, DlssPresetOverride, DlssPresetStatus, GameAnalysis,
-    GameArtwork, GameEntry, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
-    OptiScalerConfig, OptiScalerGameStatus, OptiScalerPackageInfo, PackageCapabilities,
-    PackageInfo, RestoreAllSummary, SwappableDllKind, SystemReadiness,
+    AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
+    ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssPresetOverride,
+    DlssPresetStatus, GameAnalysis, GameArtwork, GameEntry, GameSwappableDll, IniConfig,
+    LogDiagnostics, ManifestDllRecord, OptiScalerConfig, OptiScalerGameStatus,
+    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, RestoreAllSummary, SwappableDllKind,
+    SystemReadiness,
 };
 use crate::nvapi_drs::{read_game_dlss_preset, set_game_dlss_preset};
 use crate::optiscaler::{
@@ -1411,6 +1412,28 @@ async fn install_arabic_patch_cmd(
 }
 
 #[tauri::command]
+async fn run_arabic_installer_cmd(
+    entry: ArabicPatchEntry,
+    game_root: Option<String>,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<ArabicInstallerLaunchResult, AppError> {
+    let cache_dir = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.data_dir.join("cache")
+    };
+
+    let entry_bg = entry.clone();
+    let root_bg = game_root.map(PathBuf::from);
+    tauri::async_runtime::spawn_blocking(move || {
+        run_arabic_installer_from_catalog(&entry_bg, root_bg.as_deref(), &cache_dir)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))?
+}
+
+#[tauri::command]
 fn install_local_arabic_patch_cmd(
     patch_path: String,
     game_root: String,
@@ -1477,6 +1500,7 @@ pub fn run() {
             get_arabic_catalog_cmd,
             get_installed_arabic_patches_cmd,
             install_arabic_patch_cmd,
+            run_arabic_installer_cmd,
             install_local_arabic_patch_cmd,
             uninstall_arabic_patch_cmd,
             scan_games,

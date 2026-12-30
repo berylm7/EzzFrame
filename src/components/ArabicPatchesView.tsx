@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { ExternalLink, FolderPlus, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  ExternalLink,
+  FolderPlus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   ArabicCatalog,
@@ -17,9 +25,15 @@ interface ArabicPatchesViewProps {
   busyPatchKey: string | null;
   onRefresh: () => void;
   onInstallEntry: (entry: ArabicPatchEntry, detectedGameRoot: string | null) => void;
+  onRunInstaller: (entry: ArabicPatchEntry, detectedGameRoot: string | null) => void;
   onUninstallPatch: (patchKey: string) => void;
   onInstallLocalPatch: () => void;
   onOpenExternal: (url: string) => void;
+}
+
+function isInstallerEntry(entry: ArabicPatchEntry): boolean {
+  const kind = (entry.archiveType ?? "").trim().toLowerCase();
+  return kind === "installer" || kind === "exe";
 }
 
 function normalizeName(s: string): string {
@@ -35,11 +49,16 @@ export function ArabicPatchesView({
   busyPatchKey,
   onRefresh,
   onInstallEntry,
+  onRunInstaller,
   onUninstallPatch,
   onInstallLocalPatch,
   onOpenExternal,
 }: ArabicPatchesViewProps) {
   const [query, setQuery] = useState("");
+  const [pendingInstaller, setPendingInstaller] = useState<{
+    entry: ArabicPatchEntry;
+    gameRoot: string | null;
+  } | null>(null);
 
   const manifestMap = new Map<string, ArabicPatchManifest>();
   for (const m of installedManifests) {
@@ -144,6 +163,7 @@ export function ArabicPatchesView({
               {catalogEntries.map((entry) => {
                 const matchedGame = findInstalledGame(entry);
                 const installed = manifestMap.get(entry.id);
+                const isInstaller = isInstallerEntry(entry);
                 const isBusy = busyPatchKey === entry.id;
                 const coverSrc =
                   entry.coverUrl ||
@@ -172,6 +192,12 @@ export function ArabicPatchesView({
                         </div>
                       )}
                       <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#141415]/90 to-transparent pointer-events-none" />
+
+                      {isInstaller && (
+                        <span className="absolute top-2.5 start-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#e0a346]/45 text-[11px] font-medium text-[#f3ca82]">
+                          {t.arabicInstallerBadge}
+                        </span>
+                      )}
 
                       {installed ? (
                         <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#4cc38a]/45 text-[12px] font-medium text-[#7ee0b0]">
@@ -230,7 +256,26 @@ export function ArabicPatchesView({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {installed ? (
+                        {isInstaller ? (
+                          <button
+                            type="button"
+                            disabled={busyPatchKey !== null}
+                            onClick={() =>
+                              setPendingInstaller({
+                                entry,
+                                gameRoot: matchedGame ? matchedGame.rootDir : null,
+                              })
+                            }
+                            className="w-full h-9 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-[#e0a346]/40 disabled:opacity-45 text-[#f3ca82] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                            <span>
+                              {isBusy
+                                ? t.arabicRunningInstaller
+                                : t.arabicRunInstallerAction}
+                            </span>
+                          </button>
+                        ) : installed ? (
                           <button
                             type="button"
                             disabled={busyPatchKey !== null}
@@ -312,6 +357,113 @@ export function ArabicPatchesView({
           )}
         </footer>
       </div>
+
+      {/* Security Confirmation Modal for External (.exe) Installers */}
+      {pendingInstaller && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setPendingInstaller(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-xl bg-[#1a1a1c] border border-white/[0.1] p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-5 h-5 text-[#f3ca82] shrink-0" strokeWidth={1.7} />
+                <h2 className="text-[17px] font-semibold text-[#ededed]">
+                  {t.arabicInstallerModalTitle}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingInstaller(null)}
+                className="text-[#7e7e85] hover:text-[#ededed] cursor-pointer"
+                aria-label={t.close}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[13.5px] text-[#a1a1a6] leading-[1.7]">
+              {t.arabicInstallerModalDesc}
+            </p>
+
+            <div className="rounded-lg bg-[#141415] border border-white/[0.08] p-3.5 space-y-2 text-[13px]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[#ededed] font-medium">
+                  <bdi>{pendingInstaller.entry.name}</bdi>
+                </span>
+                {pendingInstaller.entry.version && (
+                  <bdi dir="ltr" className="font-mono-data text-[12px] text-[#7e7e85]">
+                    v{pendingInstaller.entry.version}
+                  </bdi>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 text-[#a1a1a6] flex-wrap">
+                {pendingInstaller.entry.translator && (
+                  <span>
+                    {t.arabicTranslatorPrefix} {pendingInstaller.entry.translator}
+                  </span>
+                )}
+                {pendingInstaller.entry.sourceUrl && (
+                  <>
+                    <span className="text-white/15">•</span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenExternal(pendingInstaller.entry.sourceUrl!)}
+                      className="inline-flex items-center gap-1 text-[#ededed] underline underline-offset-2 cursor-pointer"
+                    >
+                      <span>{t.arabicSourceLink}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {pendingInstaller.entry.sha256 && (
+                <div className="pt-1.5 border-t border-white/[0.06] space-y-1">
+                  <div className="text-[11.5px] text-[#7e7e85]">
+                    {t.arabicInstallerHashLabel}
+                  </div>
+                  <bdi
+                    dir="ltr"
+                    className="block font-mono-data text-[11px] text-[#a1a1a6] break-all select-all"
+                  >
+                    {pendingInstaller.entry.sha256}
+                  </bdi>
+                </div>
+              )}
+            </div>
+
+            <p className="text-[12.5px] text-[#f3ca82]/90 leading-[1.65]">
+              {t.arabicInstallerSafetyNote}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingInstaller(null)}
+                className="h-9 px-4 rounded-lg bg-transparent hover:bg-white/[0.05] border border-white/[0.1] text-[13px] font-medium text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
+              >
+                {t.arabicInstallerCancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const payload = pendingInstaller;
+                  setPendingInstaller(null);
+                  onRunInstaller(payload.entry, payload.gameRoot);
+                }}
+                className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] text-[13px] font-semibold cursor-pointer"
+              >
+                {t.arabicInstallerConfirmBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

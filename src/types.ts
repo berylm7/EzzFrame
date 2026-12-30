@@ -295,6 +295,16 @@ export interface ArabicPatchEntry {
   sha256: string | null;
   installSubdir: string;
   archiveType: string;
+  installerExe?: string | null;
+  installerExeSha256?: string | null;
+}
+
+export interface ArabicInstallerLaunchResult {
+  patchKey: string;
+  launchedExe: string;
+  archiveSha256: string;
+  exeSha256: string;
+  defenderStatus: string;
 }
 
 export interface ArabicCatalog {

@@ -1,10 +1,19 @@
 use crate::analyzer::detect_anticheat_for_game;
-use crate::models::{AppError, ArabicCatalog, ArabicPatchEntry, ArabicPatchManifest, BackupRecord};
+use crate::models::{
+    AppError, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry, ArabicPatchManifest,
+    BackupRecord,
+};
 use crate::packages::sha256_file;
 use std::fs::File;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 use walkdir::WalkDir;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const ARABIC_CATALOG_URL: &str =
     "https://raw.githubusercontent.com/berylm7/FrameShift-Arabic/main/manifest.json";
@@ -334,12 +343,336 @@ pub fn install_arabic_patch_from_file(
     })
 }
 
+pub fn is_installer_archive_type(archive_type: &str) -> bool {
+    let kind = archive_type.trim().to_ascii_lowercase();
+    kind == "installer" || kind == "exe"
+}
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    let t = s.trim();
+    t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn find_defender_cli() -> Option<PathBuf> {
+    // Prefer newest versioned platform binary on Windows 10/11
+    let platform_root = Path::new(r"C:\ProgramData\Microsoft\Windows Defender\Platform");
+    if let Ok(entries) = std::fs::read_dir(platform_root) {
+        let mut versions: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path().join("MpCmdRun.exe"))
+            .filter(|p| p.is_file())
+            .collect();
+        versions.sort();
+        if let Some(latest) = versions.pop() {
+            return Some(latest);
+        }
+    }
+    let fallback = PathBuf::from(r"C:\Program Files\Windows Defender\MpCmdRun.exe");
+    if fallback.is_file() {
+        return Some(fallback);
+    }
+    None
+}
+
+pub fn scan_path_with_defender(target: &Path) -> Result<String, AppError> {
+    let mp = find_defender_cli().ok_or_else(|| {
+        AppError::Validation(
+            "Windows Defender CLI (MpCmdRun.exe) was not found — refusing to launch unverified installer."
+                .into(),
+        )
+    })?;
+
+    let mut cmd = Command::new(&mp);
+    cmd.arg("-Scan")
+        .arg("-ScanType")
+        .arg("3")
+        .arg("-File")
+        .arg(target)
+        .arg("-DisableRemediation");
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd.output().map_err(|e| {
+        AppError::Validation(format!(
+            "Failed executing Windows Defender scan before launch: {e}"
+        ))
+    })?;
+
+    let code = output.status.code().unwrap_or(-1);
+    match code {
+        0 => Ok("clean".into()),
+        2 => Err(AppError::Validation(
+            "Windows Defender detected a security threat in this installer — blocked and deleted."
+                .into(),
+        )),
+        _ => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let detail = if !stderr.trim().is_empty() {
+                stderr.trim().to_string()
+            } else {
+                stdout.trim().to_string()
+            };
+            Err(AppError::Validation(format!(
+                "Windows Defender scan did not pass (exit code {code}) — installer blocked. {detail}"
+            )))
+        }
+    }
+}
+
+fn resolve_staged_installer_exe(
+    staged_dir: &Path,
+    specified_rel: Option<&str>,
+) -> Result<PathBuf, AppError> {
+    if let Some(raw) = specified_rel {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let rel = safe_rel_path(trimmed)?;
+            let is_exe = rel
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case("exe"))
+                .unwrap_or(false);
+            if !is_exe {
+                return Err(AppError::Validation(format!(
+                    "installerExe must point to a .exe file: {trimmed}"
+                )));
+            }
+            let full = staged_dir.join(&rel);
+            if !full.is_file() {
+                return Err(AppError::NotFound(format!(
+                    "Configured installer executable not found in archive: {trimmed}"
+                )));
+            }
+            return Ok(full);
+        }
+    }
+
+    let mut exes: Vec<PathBuf> = WalkDir::new(staged_dir)
+        .max_depth(3)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case("exe"))
+                .unwrap_or(false)
+        })
+        .collect();
+
+    if exes.len() == 1 {
+        Ok(exes.remove(0))
+    } else if exes.is_empty() {
+        Err(AppError::Validation(
+            "No .exe installer found inside the downloaded archive.".into(),
+        ))
+    } else {
+        Err(AppError::Validation(
+            "Multiple .exe files found in archive — installerExe must be specified in manifest.json."
+                .into(),
+        ))
+    }
+}
+
+fn extract_zip_to_staging(src_zip: &Path, staging_dir: &Path) -> Result<(), AppError> {
+    std::fs::create_dir_all(staging_dir)?;
+    let f = File::open(src_zip)?;
+    let mut archive = zip::ZipArchive::new(f)?;
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let _ = safe_rel_path(entry.name())?;
+    }
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let rel = safe_rel_path(entry.name())?;
+        let target = staging_dir.join(&rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&target)?;
+        } else {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut out = File::create(&target)?;
+            std::io::copy(&mut entry, &mut out)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn run_arabic_installer_from_catalog(
+    entry: &ArabicPatchEntry,
+    game_root: Option<&Path>,
+    cache_dir: &Path,
+) -> Result<ArabicInstallerLaunchResult, AppError> {
+    if !is_installer_archive_type(&entry.archive_type) {
+        return Err(AppError::Validation(
+            "This entry is not marked as an external installer.".into(),
+        ));
+    }
+
+    if let Some(root) = game_root {
+        let ac = detect_anticheat_for_game(&entry.name, root, root);
+        if ac.detected {
+            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+        }
+    }
+
+    // Security gate 1: mandatory 64-hex SHA-256 hash pinning for external installers
+    let expected_sha = entry
+        .sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| is_valid_sha256_hex(s))
+        .ok_or_else(|| {
+            AppError::Validation(
+                "External installer blocked: a valid 64-character SHA-256 checksum is mandatory."
+                    .into(),
+            )
+        })?;
+
+    if let Some(ref exe_sha) = entry.installer_exe_sha256 {
+        let t = exe_sha.trim();
+        if !t.is_empty() && !is_valid_sha256_hex(t) {
+            return Err(AppError::Validation(
+                "Invalid installerExeSha256 format in manifest.json.".into(),
+            ));
+        }
+    }
+
+    let safe_key: String = entry
+        .id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let work_dir = cache_dir.join("arabic_installers").join(&safe_key);
+    let staged_dir = work_dir.join("staged");
+    let _ = std::fs::remove_dir_all(&staged_dir);
+    std::fs::create_dir_all(&work_dir)?;
+
+    let dl_name = entry
+        .download_url
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty() && !s.contains('?'))
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("{safe_key}.zip"));
+    let safe_dl_name = safe_rel_path(&dl_name)?;
+    let dl_path = work_dir.join(&safe_dl_name);
+
+    download_patch_file(&entry.download_url, &dl_path)?;
+
+    // Security gate 2: verify exact archive/file SHA-256 before extracting
+    let actual_archive_sha = sha256_file(&dl_path)?;
+    if !actual_archive_sha.eq_ignore_ascii_case(expected_sha) {
+        let _ = std::fs::remove_file(&dl_path);
+        return Err(AppError::Validation(
+            "SHA-256 mismatch for external installer download — file deleted for your safety."
+                .into(),
+        ));
+    }
+
+    // Stage into isolated temp directory (never into game folder)
+    let dl_lower = dl_name.to_ascii_lowercase();
+    let stage_res = if dl_lower.ends_with(".exe") {
+        std::fs::create_dir_all(&staged_dir)
+            .map_err(AppError::Io)
+            .and_then(|_| {
+                let target = staged_dir.join(&safe_dl_name);
+                std::fs::copy(&dl_path, &target)?;
+                Ok(())
+            })
+    } else if dl_lower.ends_with(".zip") {
+        extract_zip_to_staging(&dl_path, &staged_dir)
+    } else {
+        Err(AppError::Validation(format!(
+            "Unsupported external installer container format: {dl_name}"
+        )))
+    };
+    let _ = std::fs::remove_file(&dl_path);
+    if let Err(e) = stage_res {
+        let _ = std::fs::remove_dir_all(&staged_dir);
+        return Err(e);
+    }
+
+    // Resolve the exact .exe to launch
+    let exe_path = match resolve_staged_installer_exe(&staged_dir, entry.installer_exe.as_deref()) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return Err(e);
+        }
+    };
+
+    // Security gate 3: optional pinned SHA-256 of the inner .exe itself
+    let actual_exe_sha = match sha256_file(&exe_path) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return Err(e);
+        }
+    };
+    if let Some(ref expected_exe_sha) = entry.installer_exe_sha256 {
+        let t = expected_exe_sha.trim();
+        if !t.is_empty() && !actual_exe_sha.eq_ignore_ascii_case(t) {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return Err(AppError::Validation(
+                "SHA-256 mismatch for extracted installer executable — deleted for your safety."
+                    .into(),
+            ));
+        }
+    }
+
+    // Security gate 4: mandatory Windows Defender scan on the entire staged folder before launch
+    let defender_status = match scan_path_with_defender(&staged_dir) {
+        Ok(status) => status,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&staged_dir);
+            return Err(e);
+        }
+    };
+
+    // Launch with normal user privileges (no silent admin elevation)
+    let mut cmd = Command::new(&exe_path);
+    if let Some(parent) = exe_path.parent() {
+        cmd.current_dir(parent);
+    }
+    cmd.spawn().map_err(|e| {
+        AppError::Validation(format!(
+            "Failed launching verified Arabic installer: {e}"
+        ))
+    })?;
+
+    Ok(ArabicInstallerLaunchResult {
+        patch_key: entry.id.clone(),
+        launched_exe: exe_path.to_string_lossy().to_string(),
+        archive_sha256: actual_archive_sha,
+        exe_sha256: actual_exe_sha,
+        defender_status,
+    })
+}
+
 pub fn install_arabic_patch_from_catalog(
     entry: &ArabicPatchEntry,
     game_root: &Path,
     backups_dir: &Path,
     cache_dir: &Path,
 ) -> Result<ArabicPatchManifest, AppError> {
+    if is_installer_archive_type(&entry.archive_type) {
+        return Err(AppError::Validation(
+            "This entry uses an external installer (.exe) and cannot be extracted directly into the game folder."
+                .into(),
+        ));
+    }
     let ac = detect_anticheat_for_game(&entry.name, game_root, game_root);
     if ac.detected {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
@@ -503,5 +836,59 @@ mod tests {
             &tmp.path().join("backups"),
         );
         assert!(matches!(res, Err(AppError::AntiCheatBlocked(_))));
+    }
+
+    #[test]
+    fn installer_entry_requires_sha256_and_blocks_direct_extraction() {
+        let tmp = tempdir().unwrap();
+        let entry = ArabicPatchEntry {
+            id: "sh2-installer".into(),
+            name: "SILENT HILL 2".into(),
+            steam_app_id: Some("2124490".into()),
+            cover_url: None,
+            translator: "IBRAHIM ALOBAIDI".into(),
+            source_url: Some("https://ta3reebat.com/translations/silent-hill-2/".into()),
+            version: "1.0.2".into(),
+            notes: "".into(),
+            download_url: "https://ta3reebat.net/Tarib_SilentHill2_Installer.zip".into(),
+            sha256: None,
+            install_subdir: "".into(),
+            archive_type: "installer".into(),
+            installer_exe: Some("Tarib_Installer.exe".into()),
+            installer_exe_sha256: None,
+        };
+
+        // Must never extract an installer directly into a game folder
+        let direct = install_arabic_patch_from_catalog(
+            &entry,
+            tmp.path(),
+            &tmp.path().join("backups"),
+            &tmp.path().join("cache"),
+        );
+        assert!(matches!(direct, Err(AppError::Validation(_))));
+
+        // Must refuse to download/run without a valid 64-char SHA-256 hash
+        let run_res = run_arabic_installer_from_catalog(&entry, None, &tmp.path().join("cache"));
+        assert!(matches!(run_res, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn resolves_staged_installer_exe_safely_and_scans_clean_temp_dir() {
+        let tmp = tempdir().unwrap();
+        let staged = tmp.path().join("staged");
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::write(staged.join("Tarib_Installer.exe"), b"NOT_A_REAL_EXE_TEST").unwrap();
+
+        let found = resolve_staged_installer_exe(&staged, Some("Tarib_Installer.exe")).unwrap();
+        assert_eq!(found, staged.join("Tarib_Installer.exe"));
+
+        // Reject traversal or non-exe targets
+        assert!(resolve_staged_installer_exe(&staged, Some("../evil.exe")).is_err());
+        assert!(resolve_staged_installer_exe(&staged, Some("script.bat")).is_err());
+
+        // Real Windows Defender scan on clean staged folder
+        if find_defender_cli().is_some() {
+            assert_eq!(scan_path_with_defender(&staged).unwrap(), "clean");
+        }
     }
 }
