@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Sparkles, X } from "lucide-react";
+import { Fragment, useEffect } from "react";
+import { X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import { getReleaseNotesForVersion } from "../releaseNotes";
 
@@ -10,6 +10,22 @@ interface WhatsNewModalProps {
   onDismiss: () => void;
 }
 
+const LATIN_RUN_RE = /([A-Za-z][A-Za-z0-9._\-/+]*(?:\s+[A-Za-z0-9._\-/+]+)*)/g;
+
+function renderIsolatedBidi(text: string, isArabic: boolean) {
+  if (!isArabic) return text;
+  const parts = text.split(LATIN_RUN_RE);
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <bdi key={idx} dir="ltr" className="font-mono-data text-[0.94em]">
+        {part}
+      </bdi>
+    ) : (
+      <Fragment key={idx}>{part}</Fragment>
+    )
+  );
+}
+
 export function WhatsNewModal({
   t,
   lang,
@@ -17,7 +33,7 @@ export function WhatsNewModal({
   onDismiss,
 }: WhatsNewModalProps) {
   const notes = getReleaseNotesForVersion(appVersion);
-  const items = lang === "ar" ? notes.itemsAr : notes.itemsEn;
+  const isArabic = lang === "ar";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,29 +52,24 @@ export function WhatsNewModal({
       onClick={onDismiss}
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-[#1a1a1c] border border-white/[0.1] overflow-hidden shadow-2xl"
+        className="w-full max-w-[468px] rounded-2xl bg-[#1a1a1c] border border-white/[0.1] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
+        {/* Header — quiet, matching SupportModal chrome */}
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="h-8 w-8 rounded-lg bg-[#76b900]/15 border border-[#76b900]/30 text-[#76b900] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" strokeWidth={1.75} />
-            </span>
-            <div className="min-w-0">
-              <h3
-                id="whats-new-modal-title"
-                className="text-[16px] font-semibold text-[#ededed] leading-tight"
-              >
-                {t.whatsNewTitle}
-              </h3>
-              <p className="text-[12px] text-[#a1a1a6] mt-0.5">
-                {t.whatsNewSubtitle}{" "}
-                <bdi dir="ltr" className="font-mono-data text-[#76b900]">
-                  v{appVersion}
-                </bdi>
-              </p>
-            </div>
+            <h3
+              id="whats-new-modal-title"
+              className="text-[16px] font-semibold text-[#ededed]"
+            >
+              {t.whatsNewTitle}
+            </h3>
+            <bdi
+              dir="ltr"
+              className="font-mono-data tabular-nums text-[12px] text-[#a1a1a6] px-2 py-0.5 rounded-md bg-[#141415] border border-white/[0.08] shrink-0"
+            >
+              v{appVersion}
+            </bdi>
           </div>
 
           <button
@@ -67,28 +78,38 @@ export function WhatsNewModal({
             aria-label={t.close}
             className="h-8 w-8 rounded-lg hover:bg-[#222225] text-[#a1a1a6] flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        {/* Highlights list */}
+        {/* Highlights — quiet numbered hairline rows */}
         <div className="p-5 space-y-5">
-          <ul className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-            {items.map((item, idx) => (
-              <li
-                key={idx}
-                className="py-3 flex items-start gap-3 text-[13.5px] text-[#ededed] leading-[1.65]"
-              >
-                <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[#76b900] shrink-0" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+          <ol className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+            {notes.items.map((item, idx) => {
+              const title = isArabic ? item.titleAr : item.titleEn;
+              const detail = isArabic ? item.detailAr : item.detailEn;
+              return (
+                <li key={idx} className="py-3.5 flex items-start gap-3">
+                  <span className="w-5 font-mono-data tabular-nums text-[13px] text-[#7e7e85] shrink-0 pt-0.5">
+                    {idx + 1}.
+                  </span>
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-[14px] font-medium text-[#ededed] leading-[1.5]">
+                      {renderIsolatedBidi(title, isArabic)}
+                    </div>
+                    <p className="text-[13px] text-[#a1a1a6] leading-[1.7]">
+                      {renderIsolatedBidi(detail, isArabic)}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
 
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full h-10 px-4 rounded-xl bg-[#76b900] hover:bg-[#85cf00] text-[#0c1106] font-semibold text-[14px] transition-colors cursor-pointer"
+            className="w-full h-10 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#141415] font-medium text-[14px] transition-colors cursor-pointer"
           >
             {t.whatsNewDismiss}
           </button>
