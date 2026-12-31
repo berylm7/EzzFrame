@@ -16,8 +16,16 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
-    version: "1.5.7",
+    version: "1.5.8",
     items: [
+      {
+        titleAr: "إصلاح عاجل لاتصال HTTPS وتحديثات التطبيق",
+        detailAr:
+          "ربط محرك شهادات الويندوز (native-tls) صراحةً مع ureq لإصلاح فشل التحميل والتحديث التلقائي الذي ظهر في 1.5.6 و 1.5.7",
+        titleEn: "Critical HTTPS and auto-update fix",
+        detailEn:
+          "Explicitly attached the Windows native-tls connector to ureq, fixing HTTPS downloads and update checks broken in 1.5.6 and 1.5.7",
+      },
       {
         titleAr: "شريط تحميل مباشر مع سرعة الإنترنت",
         detailAr:

@@ -267,6 +267,7 @@ pub fn install_mod(
         }
 
         // 2. Copy chosen proxy DLL
+        crate::http::clear_readonly_if_needed(&proxy_dst);
         std::fs::copy(&proxy_src, &proxy_dst).map_err(map_io_err)?;
         created_files.push(proxy_dst.clone());
 
@@ -278,6 +279,7 @@ pub fn install_mod(
 
         // 4. Write validated dlssg_sm86.ini
         let ini_dst = exe_dir.join("dlssg_sm86.ini");
+        crate::http::clear_readonly_if_needed(&ini_dst);
         std::fs::write(&ini_dst, serialize_ini(&validated_ini)).map_err(map_io_err)?;
         created_files.push(ini_dst);
 
@@ -288,6 +290,7 @@ pub fn install_mod(
                     .join("dlssg_sm86")
                     .join("runtime")
                     .join("nvngx_dlssg.dll");
+                crate::http::clear_readonly_if_needed(gen_a_target);
                 std::fs::copy(&runtime_src, gen_a_target).map_err(map_io_err)?;
             }
         }
@@ -597,6 +600,7 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
                         "Refused elevated SwapDll: unsupported target DLL {dst_leaf}"
                     )));
                 }
+                crate::http::clear_readonly_if_needed(&dst_path);
                 std::fs::copy(&canon_src, &dst_path)?;
                 Ok(())
             })();

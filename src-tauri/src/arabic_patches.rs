@@ -11,7 +11,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 use sysinfo::{ProcessesToUpdate, System};
 use walkdir::WalkDir;
 
@@ -56,16 +56,8 @@ pub fn fetch_or_load_arabic_catalog(
     let cache_file = data_dir.join("cache").join("arabic_catalog.json");
 
     let fetch_live = || -> Result<ArabicCatalog, AppError> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(12))
-            .build();
-        let body = agent
-            .get(ARABIC_CATALOG_URL)
-            .set("User-Agent", "EzzFrame/1.4")
-            .call()
-            .map_err(|e| AppError::Validation(format!("Failed fetching Arabic catalog: {e}")))?
-            .into_string()
-            .map_err(|e| AppError::Validation(format!("Failed reading Arabic catalog: {e}")))?;
+        let (body, _) = crate::http::get_text_with_retry(ARABIC_CATALOG_URL, &[], 2)
+            .map_err(|e| AppError::Validation(format!("Failed fetching Arabic catalog: {e}")))?;
         let parsed = parse_arabic_catalog_json(&body)?;
         if let Some(p) = cache_file.parent() {
             let _ = std::fs::create_dir_all(p);
@@ -155,31 +147,15 @@ fn download_patch_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
             "Arabic patch download URL must use https://".into(),
         ));
     }
-    if let Some(p) = dest_path.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = dest_path.with_extension("part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(600))
-        .build();
-    let resp = agent
-        .get(trimmed)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("Patch download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp)?;
-    let res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(AppError::Io(e));
-    }
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(dest_path);
-    }
-    std::fs::rename(&tmp, dest_path)?;
-    Ok(())
+    crate::http::download_file_with_progress(
+        trimmed,
+        dest_path,
+        "arabicPatch",
+        "Arabic Patch",
+        None,
+        3,
+        None,
+    )
 }
 
 fn extract_patch_file_to_dir(

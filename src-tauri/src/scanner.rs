@@ -262,10 +262,8 @@ fn simple_url_encode(input: &str) -> String {
 }
 
 fn download_small_image(url: &str, dest: &Path) -> bool {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(8))
-        .build();
-    let Ok(resp) = agent.get(url).set("User-Agent", "EzzFrame/1.4").call() else {
+    let agent = crate::http::build_agent(8, 10);
+    let Ok(resp) = agent.get(url).call() else {
         return false;
     };
     let mut buf = Vec::new();
@@ -294,12 +292,9 @@ fn lookup_steam_app_id_by_name(game_name: &str) -> Option<String> {
         "https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=US",
         simple_url_encode(&cleaned)
     );
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(6))
-        .build();
+    let agent = crate::http::build_agent(6, 8);
     let body = agent
         .get(&url)
-        .set("User-Agent", "EzzFrame/1.4")
         .call()
         .ok()?
         .into_string()

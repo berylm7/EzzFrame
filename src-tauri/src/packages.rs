@@ -1,4 +1,6 @@
-use crate::http::{download_file_with_progress, get_text_with_retry};
+use crate::http::{
+    download_file_with_progress, get_text_with_retry, resolve_redirect_url_with_retry,
+};
 use crate::models::{
     AppError, AppUpdateInfo, DownloadProgressEvent, PackageCapabilities, PackageInfo,
 };
@@ -136,7 +138,7 @@ pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> 
 
     // Fallback: public GitHub web redirect (not subject to 60/hr REST API rate limit)
     let web_latest_url = format!("https://github.com/{repo}/releases/latest");
-    let (_, final_url) = get_text_with_retry(&web_latest_url, &[], 2).map_err(|e| {
+    let final_url = resolve_redirect_url_with_retry(&web_latest_url, 2).map_err(|e| {
         AppError::Validation(format!("GitHub release lookup failed for {repo}: {e}"))
     })?;
 

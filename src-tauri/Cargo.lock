@@ -834,11 +834,12 @@ dependencies = [
 
 [[package]]
 name = "ezzframe"
-version = "1.5.7"
+version = "1.5.8"
 dependencies = [
  "base64 0.22.1",
  "hex",
  "md-5",
+ "native-tls",
  "pelite",
  "serde",
  "serde_json",

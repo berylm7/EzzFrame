@@ -8,7 +8,7 @@ use crate::scanner::find_steam_install_roots;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
@@ -106,16 +106,8 @@ pub fn fetch_or_load_save_catalog(
     let cache_file = data_dir.join("cache").join("save_catalog.json");
 
     let fetch_live = || -> Result<SaveFileCatalog, AppError> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(12))
-            .build();
-        let body = agent
-            .get(SAVE_CATALOG_URL)
-            .set("User-Agent", "EzzFrame/1.4")
-            .call()
-            .map_err(|e| AppError::Validation(format!("Failed fetching save catalog: {e}")))?
-            .into_string()
-            .map_err(|e| AppError::Validation(format!("Failed reading save catalog: {e}")))?;
+        let (body, _) = crate::http::get_text_with_retry(SAVE_CATALOG_URL, &[], 2)
+            .map_err(|e| AppError::Validation(format!("Failed fetching save catalog: {e}")))?;
         let parsed = parse_save_catalog_json(&body)?;
         if let Some(p) = cache_file.parent() {
             let _ = std::fs::create_dir_all(p);
@@ -423,7 +415,7 @@ pub fn backup_save_directory_to_zip(
     if dest_zip_path.exists() {
         let _ = std::fs::remove_file(dest_zip_path);
     }
-    std::fs::rename(&tmp_zip, dest_zip_path)?;
+    crate::http::replace_file_atomic(&tmp_zip, dest_zip_path)?;
     Ok(true)
 }
 
@@ -434,31 +426,15 @@ fn download_save_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
             "Save file download URL must use https://".into(),
         ));
     }
-    if let Some(p) = dest_path.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = dest_path.with_extension("part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(300))
-        .build();
-    let resp = agent
-        .get(trimmed)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("Save file download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp)?;
-    let res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(AppError::Io(e));
-    }
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(dest_path);
-    }
-    std::fs::rename(&tmp, dest_path)?;
-    Ok(())
+    crate::http::download_file_with_progress(
+        trimmed,
+        dest_path,
+        "saveFile",
+        "Save File",
+        None,
+        3,
+        None,
+    )
 }
 
 fn extract_save_file_to_dir(

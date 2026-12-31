@@ -520,6 +520,7 @@ pub fn install_optiscaler(
 
     // 1. Copy OptiScaler.dll as chosen proxy filename
     backup_if_exists(proxy)?;
+    crate::http::clear_readonly_if_needed(&exe_dir.join(proxy));
     if let Err(e) = std::fs::copy(&opti_dll, exe_dir.join(proxy)) {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             return Err(AppError::AccessDenied(exe_dir.to_string_lossy().to_string()));

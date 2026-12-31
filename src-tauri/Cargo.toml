@@ -1,6 +1,6 @@
 [package]
 name = "ezzframe"
-version = "1.5.7"
+version = "1.5.8"
 description = "EzzFrame — DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, Arabic Patches & Save Files for PC"
 authors = ["berylm7"]
 edition = "2021"
@@ -29,6 +29,7 @@ md-5 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ureq = { version = "2", default-features = false, features = ["native-tls", "json", "socks-proxy"] }
+native-tls = "0.2"
 winreg = "0.52"
 walkdir = "2"
 sysinfo = { version = "0.33", default-features = false, features = ["system"] }

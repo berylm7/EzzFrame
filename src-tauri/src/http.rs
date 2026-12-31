@@ -98,6 +98,12 @@ pub fn build_agent(connect_secs: u64, read_secs: u64) -> ureq::Agent {
         .user_agent(APP_USER_AGENT)
         .try_proxy_from_env(true);
 
+    // ureq v2 requires explicitly attaching native-tls::TlsConnector when rustls (`tls`) is disabled.
+    // On Windows this uses SChannel + the Windows Certificate Store (supporting antivirus HTTPS CAs).
+    if let Ok(tls) = native_tls::TlsConnector::new() {
+        builder = builder.tls_connector(std::sync::Arc::new(tls));
+    }
+
     // Only apply Windows Registry proxy if no explicit env proxy is set
     let has_env_proxy = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]
         .iter()
@@ -161,6 +167,41 @@ fn is_retryable_ureq_error(err: &ureq::Error) -> bool {
         ureq::Error::Transport(_) => true,
         ureq::Error::Status(code, _) => matches!(*code, 408 | 425 | 429 | 500 | 502 | 503 | 504),
     }
+}
+
+/// Resolves the final redirected URL (e.g. GitHub `/releases/latest` -> `/releases/tag/vX.Y.Z`)
+/// using a lightweight HEAD request first (avoiding downloading a large HTML body), with GET fallback.
+pub fn resolve_redirect_url_with_retry(url: &str, max_attempts: u32) -> Result<String, AppError> {
+    let attempts = max_attempts.max(1);
+    let agent = build_agent(15, 20);
+    let mut last_err = String::new();
+
+    for attempt in 1..=attempts {
+        if attempt > 1 {
+            std::thread::sleep(Duration::from_millis(900 * u64::from(attempt - 1)));
+        }
+        match agent.head(url).call() {
+            Ok(resp) => return Ok(resp.get_url().to_string()),
+            Err(ureq::Error::Status(405 | 501, _)) => {
+                // Server doesn't allow HEAD; fall back to GET
+                let (_, final_url) = get_text_with_retry(url, &[], 1)?;
+                return Ok(final_url);
+            }
+            Err(e) => {
+                let retryable = is_retryable_ureq_error(&e);
+                last_err = e.to_string();
+                if !retryable {
+                    break;
+                }
+            }
+        }
+    }
+
+    // Fallback to GET once if HEAD failed transiently
+    if let Ok((_, final_url)) = get_text_with_retry(url, &[], 1) {
+        return Ok(final_url);
+    }
+    Err(AppError::Validation(last_err))
 }
 
 /// Performs a GET request returning the body string with automatic retries on transient errors.
@@ -286,6 +327,30 @@ pub fn download_file_with_progress(
                 continue;
             }
         };
+
+        // Guard against captive portals / ISP block pages / Cloudflare HTML challenges
+        // returning HTTP 200 text/html when a binary archive or executable is expected.
+        let ext_low = dest_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let expects_binary = matches!(
+            ext_low.as_str(),
+            "zip" | "7z" | "rar" | "exe" | "dll" | "pak"
+        );
+        if expects_binary {
+            let ct = resp
+                .header("Content-Type")
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if ct.contains("text/html") {
+                last_err = Some(AppError::Validation(
+                    "Server returned an HTML page instead of the expected binary file (possible network block or Cloudflare challenge)".into(),
+                ));
+                continue;
+            }
+        }
 
         let header_total = resp
             .header("Content-Length")
@@ -452,6 +517,13 @@ mod tests {
             Some("socks5://127.0.0.1:10808".into())
         );
         assert_eq!(parse_windows_proxy_server("   "), None);
+    }
+
+    #[test]
+    fn native_tls_connector_and_agent_initialize_cleanly() {
+        let tls = native_tls::TlsConnector::new();
+        assert!(tls.is_ok(), "Windows native-tls (SChannel) must initialize");
+        let _agent = build_agent(5, 5);
     }
 
     #[test]

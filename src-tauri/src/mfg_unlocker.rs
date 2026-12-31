@@ -362,6 +362,7 @@ pub fn install_mfg_unlocker(
         });
     }
 
+    crate::http::clear_readonly_if_needed(&target);
     if let Err(e) = std::fs::copy(src_dll, &target) {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             return Err(AppError::AccessDenied(exe_dir.to_string_lossy().to_string()));

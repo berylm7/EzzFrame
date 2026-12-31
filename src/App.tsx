@@ -207,6 +207,14 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const engineSyncedRef = useRef(false);
   const whatsNewCheckedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     activeGameIdRef.current = activeGameId;
@@ -409,12 +417,11 @@ export default function App() {
       return;
     }
     engineSyncedRef.current = true;
-    let cancelled = false;
     setSyncingEngine(true);
     api
       .autoSyncEnginePackage(false)
       .then((res) => {
-        if (cancelled) return;
+        if (!mountedRef.current) return;
         if (res.status === "updated") {
           void loadBootstrap();
           if (res.version) {
@@ -427,26 +434,36 @@ export default function App() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setSyncingEngine(false);
+        if (mountedRef.current) setSyncingEngine(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [boot, loadBootstrap, pushToast]);
 
-  // Silent startup check for newer EzzFrame releases on GitHub
+  // Silent startup check for newer EzzFrame releases on GitHub (with auto-retry on network reconnect)
   useEffect(() => {
     let cancelled = false;
-    api
-      .checkAppUpdate()
-      .then((info) => {
-        if (!cancelled && info.available) {
-          setAppUpdate(info);
-        }
-      })
-      .catch(() => {});
+    let foundUpdate = false;
+
+    const runCheck = () => {
+      if (cancelled || foundUpdate) return;
+      api
+        .checkAppUpdate()
+        .then((info) => {
+          if (!cancelled && info.available) {
+            foundUpdate = true;
+            setAppUpdate(info);
+          }
+        })
+        .catch(() => {});
+    };
+
+    runCheck();
+    const retryTimer = window.setTimeout(runCheck, 25_000);
+    window.addEventListener("online", runCheck);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
+      window.removeEventListener("online", runCheck);
     };
   }, []);
 
@@ -883,35 +900,35 @@ export default function App() {
   const handlePrimaryAction = async () => {
     if (!selectedGame || !selectedAnalysis) return;
     if (selectedAnalysis.anticheat.detected) return;
-    if (!activePackage) {
-      setBusyAction("install");
-      setSyncingEngine(true);
-      try {
-        const res = await api.autoSyncEnginePackage(true);
-        if (res.status === "updated" || res.package) {
-          await loadBootstrap();
-        } else {
-          const msg = res.error
-            ? `${t.toastEngineOfflineNeeded} (${res.error})`
-            : t.toastEngineOfflineNeeded;
-          pushToast("err", msg);
-          return;
-        }
-      } catch (e) {
-        pushToast("err", String(e));
-        return;
-      } finally {
-        setSyncingEngine(false);
-        setBusyAction(null);
-      }
-    }
 
     if (!selectedAnalysis.installed) {
       setBusyAction("install");
       try {
+        if (!activePackage) {
+          setSyncingEngine(true);
+          try {
+            const res = await api.autoSyncEnginePackage(true);
+            if (res.status === "updated" || res.package) {
+              await loadBootstrap();
+            } else {
+              const msg = res.error
+                ? `${t.toastEngineOfflineNeeded} (${res.error})`
+                : t.toastEngineOfflineNeeded;
+              pushToast("err", msg);
+              return;
+            }
+          } finally {
+            setSyncingEngine(false);
+          }
+        }
+
+        const effectiveProxy =
+          selectedProxy ||
+          selectedAnalysis.recommendation.proxyName ||
+          "version.dll";
         const updated = await api.installGameMod({
           gameId: selectedGame.id,
-          proxyName: selectedProxy,
+          proxyName: effectiveProxy,
           config,
           confirmAnticheat: false,
           allowBackupForeign,

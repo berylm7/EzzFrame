@@ -13,7 +13,7 @@ use std::fs::File;
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 
 #[cfg(windows)]
@@ -6266,36 +6266,15 @@ fn fetch_github_release_asset(
 }
 
 fn download_https_file(url: &str, dest: &Path) -> Result<(), AppError> {
-    if !url.trim().starts_with("https://") {
-        return Err(AppError::Validation(
-            "Download URL must use https://".into(),
-        ));
-    }
-    if let Some(p) = dest.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = dest.with_extension("part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(180))
-        .build();
-    let resp = agent
-        .get(url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("Download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp)?;
-    let res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(AppError::Io(e));
-    }
-    if dest.exists() {
-        let _ = std::fs::remove_file(dest);
-    }
-    std::fs::rename(&tmp, dest)?;
-    Ok(())
+    crate::http::download_file_with_progress(
+        url,
+        dest,
+        "gameMod",
+        "Mod Prerequisite",
+        None,
+        3,
+        None,
+    )
 }
 
 pub fn install_prerequisite_for_game(
