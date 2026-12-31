@@ -2432,7 +2432,230 @@ fn detect_som_loader(root: &Path, exe_dir: &Path) -> bool {
     exe_dir.join("plugins").is_dir() || root.join("plugins").is_dir()
 }
 
-fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
+fn dir_has_file_containing_ci(dir: &Path, needle: &str) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    let needle_low = needle.to_ascii_lowercase();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if let Some(name) = e.file_name().to_str() {
+                if name.to_ascii_lowercase().contains(&needle_low) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn detect_cp_codeware(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("red4ext")
+        .join("plugins")
+        .join("Codeware")
+        .join("Codeware.dll")
+        .is_file()
+}
+fn detect_cp_mod_settings(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("red4ext")
+        .join("plugins")
+        .join("mod_settings")
+        .join("mod_settings.dll")
+        .is_file()
+}
+fn detect_cp_input_loader(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("red4ext")
+        .join("plugins")
+        .join("input_loader")
+        .join("input_loader.dll")
+        .is_file()
+}
+fn detect_cp_native_settings(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("bin")
+        .join("x64")
+        .join("plugins")
+        .join("cyber_engine_tweaks")
+        .join("mods")
+        .join("nativeSettings")
+        .is_dir()
+}
+fn detect_address_lib_skse(root: &Path, _exe_dir: &Path) -> bool {
+    let dir = root.join("Data").join("SKSE").join("Plugins");
+    dir_has_file_containing_ci(&dir, "versionlib-")
+}
+fn detect_skyui_se(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Data"), "SkyUI_SE.esp")
+}
+fn detect_address_lib_f4se(root: &Path, _exe_dir: &Path) -> bool {
+    let dir = root.join("Data").join("F4SE").join("Plugins");
+    dir_has_file_containing_ci(&dir, "version-")
+}
+fn detect_mcm_fo4(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Data").join("F4SE").join("Plugins"), "mcm.dll")
+        || root.join("Data").join("MCM").is_dir()
+}
+fn detect_address_lib_sfse(root: &Path, _exe_dir: &Path) -> bool {
+    let dir = root.join("Data").join("SFSE").join("Plugins");
+    dir_has_file_containing_ci(&dir, "versionlib-")
+}
+fn detect_johnnyguitar_nvse(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(
+        &root.join("Data").join("NVSE").join("Plugins"),
+        "johnnyguitar.dll",
+    )
+}
+fn detect_jip_ln_nvse(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(
+        &root.join("Data").join("NVSE").join("Plugins"),
+        "jip_nvse.dll",
+    )
+}
+fn detect_mcm_fnv(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Data"), "The Mod Configuration Menu.esp")
+}
+fn detect_fo76_quickconfig(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("QuickConfiguration"), "Fo76ini.exe")
+        || has_file_ci(root, "Fo76ini.exe")
+}
+fn detect_bg3mm(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("BG3ModManager"), "BG3ModManager.exe")
+        || has_file_ci(root, "BG3ModManager.exe")
+}
+fn detect_bg3_impui(root: &Path, _exe_dir: &Path) -> bool {
+    let mods_dir = resolve_bg3_mods_dir(root);
+    dir_has_file_containing_ci(&mods_dir, "impui")
+        || dir_has_file_containing_ci(&mods_dir, "improvedui")
+}
+fn detect_bg3_mcm(root: &Path, _exe_dir: &Path) -> bool {
+    let mods_dir = resolve_bg3_mods_dir(root);
+    dir_has_file_containing_ci(&mods_dir, "bg3mcm")
+        || dir_has_file_containing_ci(&mods_dir, "mcm")
+}
+fn detect_bg3_native_mod_loader(root: &Path, exe_dir: &Path) -> bool {
+    exe_dir.join("NativeMods").is_dir() || root.join("bin").join("NativeMods").is_dir()
+}
+fn detect_lemonui_gtav(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("scripts"), "LemonUI.SHVDN3.dll")
+        || has_file_ci(&root.join("scripts"), "LemonUI.SHVDN2.dll")
+}
+fn detect_gtav_heapadjuster(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "HeapAdjuster.asi")
+}
+fn detect_gtav_packfile_limit(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "PackfileLimitAdjuster.asi")
+}
+fn detect_rdr2_shdn(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "ScriptHookRDR2DotNet.asi")
+        || has_file_ci(root, "ScriptHookRDR2DotNet2.asi")
+}
+fn detect_rdr2_ocu(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(root, "version.dll")
+        || root.join("lml").join("Online Content Unlocker").is_dir()
+        || dir_has_file_containing_ci(&root.join("lml"), "online_content")
+}
+fn detect_bepinex6_il2cpp(root: &Path, exe_dir: &Path) -> bool {
+    root.join("BepInEx").join("core").join("BepInEx.Core.dll").is_file()
+        || exe_dir.join("BepInEx").join("core").join("BepInEx.Core.dll").is_file()
+}
+fn detect_melonloader(root: &Path, exe_dir: &Path) -> bool {
+    root.join("MelonLoader").is_dir() || exe_dir.join("MelonLoader").is_dir()
+}
+fn detect_subnautica_nautilus(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("BepInEx")
+        .join("plugins")
+        .join("Nautilus")
+        .join("Nautilus.dll")
+        .is_file()
+        || has_file_ci(&root.join("BepInEx").join("plugins"), "Nautilus.dll")
+}
+fn detect_valheim_jotunn(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("BepInEx")
+        .join("plugins")
+        .join("Jotunn")
+        .join("Jotunn.dll")
+        .is_file()
+        || has_file_ci(&root.join("BepInEx").join("plugins"), "Jotunn.dll")
+}
+fn detect_lumafly(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Lumafly"), "Lumafly.exe") || has_file_ci(root, "Lumafly.exe")
+}
+fn detect_p5r_essentials(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Reloaded-II")
+        .join("Mods")
+        .join("p5rpc.modloader")
+        .is_dir()
+}
+fn detect_p5r_costume_framework(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Reloaded-II")
+        .join("Mods")
+        .join("P5R.CostumeFramework")
+        .is_dir()
+}
+fn detect_ndmodloader(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(root, "ndmodloader.dll")
+        || has_file_ci(exe_dir, "ndmodloader.dll")
+        || root.join("mods").is_dir()
+}
+fn detect_bannerlord_harmony(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Modules").join("Bannerlord.Harmony").is_dir()
+}
+fn detect_bannerlord_butterlib(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Modules").join("Bannerlord.ButterLib").is_dir()
+}
+fn detect_bannerlord_uiextenderex(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Modules").join("Bannerlord.UIExtenderEx").is_dir()
+}
+fn detect_bannerlord_mcm(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Modules")
+        .join("Bannerlord.MBOptionScreen")
+        .is_dir()
+}
+fn detect_rimworld_harmony(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Mods").join("HarmonyMod").is_dir() || root.join("Mods").join("Harmony").is_dir()
+}
+fn detect_rimworld_hugslib(root: &Path, _exe_dir: &Path) -> bool {
+    root.join("Mods").join("HugsLib").is_dir()
+}
+fn detect_witcher3_script_merger(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("ScriptMerger"), "WitcherScriptMerger.exe")
+        || has_file_ci(&root.join("WitcherScriptMerger"), "WitcherScriptMerger.exe")
+        || has_file_ci(root, "WitcherScriptMerger.exe")
+}
+fn detect_sims4_xml_injector(root: &Path, _exe_dir: &Path) -> bool {
+    let mods_dir = resolve_sims4_mods_dir(root);
+    dir_has_file_containing_ci(&mods_dir, "xmlinjector")
+}
+fn detect_cobra_acse(root: &Path, _exe_dir: &Path) -> bool {
+    let ovl = root.join("win64").join("ovldata");
+    ovl.join("ACSE").is_dir() || dir_has_file_containing_ci(&ovl, "acse")
+}
+fn detect_special_k(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "SpecialK64.dll")
+        || has_file_ci(exe_dir, "SpecialK.ini")
+        || has_file_ci(root, "SpecialK64.dll")
+        || has_file_ci(root, "SpecialK.ini")
+}
+fn detect_prey_chairloader(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("Chairloader"), "ChairManager.exe")
+        || has_file_ci(root, "ChairManager.exe")
+}
+fn detect_xcom2_aml(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("AML"), "XCOM2 Launcher.exe")
+        || has_file_ci(&root.join("AlternativeModLauncher"), "XCOM2 Launcher.exe")
+        || has_file_ci(root, "XCOM2 Launcher.exe")
+}
+fn detect_irony_mm(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("IronyModManager"), "IronyModManager.exe")
+        || has_file_ci(root, "IronyModManager.exe")
+}
+fn detect_nms_amumss(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("AMUMSS"), "BUILDMOD.bat") || has_file_ci(root, "BUILDMOD.bat")
+}
+fn detect_totalwar_rpfm(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("RPFM"), "rpfm_ui.exe") || has_file_ci(root, "rpfm_ui.exe")
+}
+
+fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
     match kind {
         ProfileKind::Rdr2 => vec![
             PrereqDef {
@@ -2478,6 +2701,28 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 spec: PrereqDownloadSpec::ManualDrop,
                 detect_fn: detect_rdr2_lml,
             },
+            PrereqDef {
+                id: "scripthook-rdr2-dotnet",
+                name: "ScriptHookRDR2.NET (V2)",
+                description_ar: "مطلوب لمودات مجلد scripts/ المكتوبة بـ .NET (.dll / .cs) في Red Dead Redemption 2",
+                description_en: "Required for .NET scripts/ (.dll / .cs) mods in Red Dead Redemption 2",
+                official_url: "https://github.com/Halen84/ScriptHookRDR2DotNet-V2/releases",
+                drop_hint_ar: Some("حمّل ScriptHookRDR2DotNet-V2 من GitHub واسحبه هنا ليثبته EzzFrame في مجلد اللعبة"),
+                drop_hint_en: Some("Download ScriptHookRDR2DotNet-V2 from GitHub and drop it here — EzzFrame installs it into the game folder"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_rdr2_shdn,
+            },
+            PrereqDef {
+                id: "rdr2-online-content-unlocker",
+                name: "Online Content Unlocker (RDR2)",
+                description_ar: "مطلوب لمودات LML التي تضيف ملابس وأسلحة وخيول الأونلاين داخل طور القصة",
+                description_en: "Required by LML mods that use Red Dead Online outfits, weapons & horses in Story Mode",
+                official_url: "https://www.nexusmods.com/reddeadredemption2/mods/1688",
+                drop_hint_ar: Some("حمّل Online Content Unlocker من Nexus Mods واسحبه هنا — مطلوب لأغلب مودات الملابس والأسلحة"),
+                drop_hint_en: Some("Download Online Content Unlocker from Nexus Mods and drop it here — required by most outfit & weapon packs"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_rdr2_ocu,
+            },
         ],
         ProfileKind::Gta5 => vec![
             PrereqDef {
@@ -2511,6 +2756,46 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                     unwrap_single_root: false,
                 },
                 detect_fn: detect_gtav_shvdn,
+            },
+            PrereqDef {
+                id: "lemonui-gtav",
+                name: "LemonUI (SHVDN3)",
+                description_ar: "مكتبة قوائم أساسية تعتمد عليها أغلب سكربتات مجلد scripts/ — تُثبّت بضغطة زر من GitHub",
+                description_en: "Core menu library required by most ScriptHookVDotNet scripts — 1-click install from GitHub",
+                official_url: "https://github.com/LemonUIbyLemon/LemonUI/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "LemonUIbyLemon/LemonUI",
+                    asset_match: AssetMatcher::ExactOrFallback("LemonUI.zip", "LemonUI.zip"),
+                    extract_only_file: Some("LemonUI.SHVDN3.dll"),
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("scripts"),
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_lemonui_gtav,
+            },
+            PrereqDef {
+                id: "gtav-heapadjuster",
+                name: "HeapAdjuster (GTA V)",
+                description_ar: "يرفع حد الذاكرة لمنع كراش GTA V عند تثبيت سيارات ومودات كثيرة",
+                description_en: "Raises GTA V heap memory limit to prevent crashes with heavy mod setups",
+                official_url: "https://www.gta5-mods.com/tools/heapadjuster",
+                drop_hint_ar: Some("حمّل HeapAdjuster من GTA5-Mods واسحبه هنا — سيثبته EzzFrame تلقائياً بجانب اللعبة"),
+                drop_hint_en: Some("Download HeapAdjuster from GTA5-Mods and drop it here — EzzFrame installs the .asi automatically"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_gtav_heapadjuster,
+            },
+            PrereqDef {
+                id: "gtav-packfile-limit",
+                name: "Packfile Limit Adjuster (GTA V)",
+                description_ar: "يرفع حد ملفات .rpf لمنع خطأ ERR_FIL_PACK_1 عند إضافة مودات السيارات والخرائط",
+                description_en: "Raises the .rpf archive limit to prevent ERR_FIL_PACK_1 crashes with add-on mods",
+                official_url: "https://www.gta5-mods.com/tools/packfile-limit-adjuster",
+                drop_hint_ar: Some("حمّل Packfile Limit Adjuster من GTA5-Mods واسحبه هنا ليثبته EzzFrame تلقائياً"),
+                drop_hint_en: Some("Download Packfile Limit Adjuster from GTA5-Mods and drop it here for automatic installation"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_gtav_packfile_limit,
             },
         ],
         ProfileKind::RockstarAsi { x64 } => vec![PrereqDef {
@@ -2640,60 +2925,245 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 },
                 detect_fn: detect_cp_tweakxl,
             },
-        ],
-        ProfileKind::Bethesda(bg) => match bg {
-            BethesdaGame::SkyrimSe => vec![PrereqDef {
-                id: "skse64",
-                name: "SKSE64 (Skyrim Script Extender)",
-                description_ar: "مطلوب لأغلب مودات السكربتات والقوائم في Skyrim Special / Anniversary Edition",
-                description_en: "Required by most script and UI mods in Skyrim Special / Anniversary Edition",
-                official_url: "https://skse.silverlock.org/",
-                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
-                drop_hint_en: Some("Download the 7z matching your Skyrim version from skse.silverlock.org and drop it here"),
-                spec: PrereqDownloadSpec::ManualDrop,
-                detect_fn: detect_skse64,
-            }],
-            BethesdaGame::Fallout4 => vec![PrereqDef {
-                id: "f4se",
-                name: "F4SE (Fallout 4 Script Extender)",
-                description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Fallout 4",
-                description_en: "Required by script-based and advanced mods in Fallout 4",
-                official_url: "https://f4se.silverlock.org/",
-                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
-                drop_hint_en: Some("Download the 7z matching your Fallout 4 version from f4se.silverlock.org and drop it here"),
-                spec: PrereqDownloadSpec::ManualDrop,
-                detect_fn: detect_f4se,
-            }],
-            BethesdaGame::Starfield => vec![PrereqDef {
-                id: "sfse",
-                name: "SFSE (Starfield Script Extender)",
-                description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Starfield",
-                description_en: "Required by script-based and plugin mods in Starfield",
-                official_url: "https://sfse.silverlock.org/",
-                drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
-                drop_hint_en: Some("Download the 7z matching your Starfield version from sfse.silverlock.org and drop it here"),
-                spec: PrereqDownloadSpec::ManualDrop,
-                detect_fn: detect_sfse,
-            }],
-            BethesdaGame::FalloutNv => vec![PrereqDef {
-                id: "xnvse",
-                name: "xNVSE (New Vegas Script Extender)",
-                description_ar: "مشغّل السكربتات الأساسي لـ Fallout: New Vegas — مفتوح المصدر ويُثبّت بضغطة زر",
-                description_en: "Core script extender for Fallout: New Vegas — open-source, 1-click install from GitHub",
-                official_url: "https://github.com/xNVSE/NVSE/releases",
+            PrereqDef {
+                id: "codeware",
+                name: "Codeware",
+                description_ar: "مكتبة أساسية يعتمد عليها أغلب مودات السكربتات والملابس — تُثبّت بضغطة زر من GitHub",
+                description_en: "Core scripting & UI library required by most Cyberpunk 2077 mods — 1-click install from GitHub",
+                official_url: "https://github.com/psiberx/cp2077-codeware/releases",
                 drop_hint_ar: None,
                 drop_hint_en: None,
                 spec: PrereqDownloadSpec::GitHubZip {
-                    repo: "xNVSE/NVSE",
-                    asset_match: AssetMatcher::PrefixAndNotContains("nvse_", "pdb"),
+                    repo: "psiberx/cp2077-codeware",
+                    asset_match: AssetMatcher::PrefixAndNotContains("Codeware-", "pdb"),
                     extract_only_file: None,
-                    create_subdirs: &["Data/NVSE/Plugins"],
+                    create_subdirs: &[],
                     install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_cp_codeware,
+            },
+            PrereqDef {
+                id: "cp-mod-settings",
+                name: "Mod Settings",
+                description_ar: "يضيف قائمة إعدادات داخل اللعبة لمودات redscript — يُثبّت بضغطة زر من GitHub",
+                description_en: "In-game settings menu required by redscript mods — 1-click install from GitHub",
+                official_url: "https://github.com/jackhumbert/mod_settings/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "jackhumbert/mod_settings",
+                    asset_match: AssetMatcher::PrefixAndNotContains("mod_settings_", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_cp_mod_settings,
+            },
+            PrereqDef {
+                id: "cp-input-loader",
+                name: "Input Loader",
+                description_ar: "مطلوب للمودات التي تضيف أزرار تحكم واختصارات جديدة — يُثبّت بضغطة زر من GitHub",
+                description_en: "Required by Cyberpunk 2077 mods that register custom keybinds — 1-click install from GitHub",
+                official_url: "https://github.com/jackhumbert/cyberpunk2077-input-loader/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "jackhumbert/cyberpunk2077-input-loader",
+                    asset_match: AssetMatcher::PrefixAndNotContains("input_loader_", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_cp_input_loader,
+            },
+            PrereqDef {
+                id: "cp-native-settings-ui",
+                name: "Native Settings UI",
+                description_ar: "واجهة إعدادات لمودات CET داخل قائمة اللعبة الأصلية",
+                description_en: "In-game settings UI for Cyber Engine Tweaks (CET) mods",
+                official_url: "https://www.nexusmods.com/cyberpunk2077/mods/3518",
+                drop_hint_ar: Some("حمّل Native Settings UI من Nexus Mods واسحبه هنا ليثبته EzzFrame داخل مجلد CET تلقائياً"),
+                drop_hint_en: Some("Download Native Settings UI from Nexus Mods and drop it here — EzzFrame installs it into CET automatically"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_cp_native_settings,
+            },
+        ],
+        ProfileKind::Bethesda(bg) => match bg {
+            BethesdaGame::SkyrimSe => vec![
+                PrereqDef {
+                    id: "skse64",
+                    name: "SKSE64 (Skyrim Script Extender)",
+                    description_ar: "مطلوب لأغلب مودات السكربتات والقوائم في Skyrim Special / Anniversary Edition",
+                    description_en: "Required by most script and UI mods in Skyrim Special / Anniversary Edition",
+                    official_url: "https://skse.silverlock.org/",
+                    drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                    drop_hint_en: Some("Download the 7z matching your Skyrim version from skse.silverlock.org and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_skse64,
+                },
+                PrereqDef {
+                    id: "address-library-skse",
+                    name: "Address Library for SKSE Plugins",
+                    description_ar: "مكتبة أساسية مطلوبة لتشغيل أغلب إضافات SKSE (.dll) عبر تحديثات اللعبة",
+                    description_en: "Essential version-independent library required by almost all SKSE .dll plugins",
+                    official_url: "https://www.nexusmods.com/skyrimspecialedition/mods/32444",
+                    drop_hint_ar: Some("حمّل نسخة All in One المطابقة لإصدار لعبتك (SE/AE) من Nexus Mods واسحبها هنا"),
+                    drop_hint_en: Some("Download the All in One archive matching your Skyrim build (SE/AE) from Nexus Mods and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_address_lib_skse,
+                },
+                PrereqDef {
+                    id: "skyui-se",
+                    name: "SkyUI (MCM)",
+                    description_ar: "يضيف قائمة إعدادات المودات (MCM) المطلوبة لأغلب مودات Skyrim SE",
+                    description_en: "Adds the Mod Configuration Menu (MCM) required by most Skyrim SE mods",
+                    official_url: "https://www.nexusmods.com/skyrimspecialedition/mods/12604",
+                    drop_hint_ar: Some("حمّل SkyUI من Nexus Mods واسحبه هنا لتثبيته داخل مجلد Data/ تلقائياً"),
+                    drop_hint_en: Some("Download SkyUI from Nexus Mods and drop it here to install cleanly into Data/"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_skyui_se,
+                },
+            ],
+            BethesdaGame::Fallout4 => vec![
+                PrereqDef {
+                    id: "f4se",
+                    name: "F4SE (Fallout 4 Script Extender)",
+                    description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Fallout 4",
+                    description_en: "Required by script-based and advanced mods in Fallout 4",
+                    official_url: "https://f4se.silverlock.org/",
+                    drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                    drop_hint_en: Some("Download the 7z matching your Fallout 4 version from f4se.silverlock.org and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_f4se,
+                },
+                PrereqDef {
+                    id: "address-library-f4se",
+                    name: "Address Library for F4SE Plugins",
+                    description_ar: "مكتبة أساسية مطلوبة لتشغيل أغلب إضافات F4SE (.dll) في Fallout 4",
+                    description_en: "Required library for nearly all F4SE .dll plugin mods in Fallout 4",
+                    official_url: "https://www.nexusmods.com/fallout4/mods/47327",
+                    drop_hint_ar: Some("حمّل Address Library المطابق لإصدار Fallout 4 من Nexus Mods واسحبه هنا"),
+                    drop_hint_en: Some("Download Address Library matching your Fallout 4 version from Nexus Mods and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_address_lib_f4se,
+                },
+                PrereqDef {
+                    id: "mcm-fo4",
+                    name: "Mod Configuration Menu (MCM)",
+                    description_ar: "قائمة إعدادات داخل اللعبة تعتمد عليها أغلب مودات Fallout 4",
+                    description_en: "Standard in-game settings menu required by most Fallout 4 mods",
+                    official_url: "https://www.nexusmods.com/fallout4/mods/21497",
+                    drop_hint_ar: Some("حمّل MCM من Nexus Mods واسحبه هنا لتثبيته داخل مجلد Data/ تلقائياً"),
+                    drop_hint_en: Some("Download MCM from Nexus Mods and drop it here to install into Data/"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_mcm_fo4,
+                },
+            ],
+            BethesdaGame::Starfield => vec![
+                PrereqDef {
+                    id: "sfse",
+                    name: "SFSE (Starfield Script Extender)",
+                    description_ar: "مطلوب لمودات السكربتات والإضافات المتقدمة في Starfield",
+                    description_en: "Required by script-based and plugin mods in Starfield",
+                    official_url: "https://sfse.silverlock.org/",
+                    drop_hint_ar: Some("حمّل ملف الـ 7z المطابق لإصدار لعبتك من الموقع الرسمي واسحبه هنا — سيثبته EzzFrame تلقائياً"),
+                    drop_hint_en: Some("Download the 7z matching your Starfield version from sfse.silverlock.org and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_sfse,
+                },
+                PrereqDef {
+                    id: "address-library-sfse",
+                    name: "Address Library for SFSE Plugins",
+                    description_ar: "مكتبة أساسية مطلوبة لتشغيل إضافات SFSE (.dll) عبر تحديثات Starfield",
+                    description_en: "Required database for SFSE .dll plugins across Starfield updates",
+                    official_url: "https://www.nexusmods.com/starfield/mods/3256",
+                    drop_hint_ar: Some("حمّل Address Library for SFSE Plugins من Nexus Mods واسحبه هنا"),
+                    drop_hint_en: Some("Download Address Library for SFSE Plugins from Nexus Mods and drop it here"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_address_lib_sfse,
+                },
+            ],
+            BethesdaGame::FalloutNv => vec![
+                PrereqDef {
+                    id: "xnvse",
+                    name: "xNVSE (New Vegas Script Extender)",
+                    description_ar: "مشغّل السكربتات الأساسي لـ Fallout: New Vegas — مفتوح المصدر ويُثبّت بضغطة زر",
+                    description_en: "Core script extender for Fallout: New Vegas — open-source, 1-click install from GitHub",
+                    official_url: "https://github.com/xNVSE/NVSE/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "xNVSE/NVSE",
+                        asset_match: AssetMatcher::PrefixAndNotContains("nvse_", "pdb"),
+                        extract_only_file: None,
+                        create_subdirs: &["Data/NVSE/Plugins"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: true,
+                    },
+                    detect_fn: detect_xnvse,
+                },
+                PrereqDef {
+                    id: "johnnyguitar-nvse",
+                    name: "JohnnyGuitar NVSE",
+                    description_ar: "مكتبة NVSE أساسية تعتمد عليها أغلب مودات New Vegas الحديثة — تُثبّت بضغطة زر من GitHub",
+                    description_en: "Core NVSE plugin required by most modern New Vegas mods — 1-click install from GitHub",
+                    official_url: "https://github.com/carxt/JohnnyGuitarNVSE/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "carxt/JohnnyGuitarNVSE",
+                        asset_match: AssetMatcher::PrefixAndNotContains("JohnnyGuitarNVSE-", "pdb"),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameSubdir("Data"),
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_johnnyguitar_nvse,
+                },
+                PrereqDef {
+                    id: "jip-ln-nvse",
+                    name: "JIP LN NVSE Plugin",
+                    description_ar: "أهم مكتبة توسعة لـ xNVSE مطلوبة لأغلب مودات Fallout: New Vegas",
+                    description_en: "Essential xNVSE plugin extension required by almost all New Vegas mods",
+                    official_url: "https://www.nexusmods.com/newvegas/mods/58277",
+                    drop_hint_ar: Some("حمّل JIP LN NVSE Plugin من Nexus Mods واسحبه هنا ليثبته EzzFrame داخل Data/NVSE/Plugins/"),
+                    drop_hint_en: Some("Download JIP LN NVSE Plugin from Nexus Mods and drop it here — EzzFrame installs it into Data/NVSE/Plugins/"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_jip_ln_nvse,
+                },
+                PrereqDef {
+                    id: "mcm-fnv",
+                    name: "The Mod Configuration Menu (MCM)",
+                    description_ar: "قائمة إعدادات المودات الأساسية داخل Fallout: New Vegas",
+                    description_en: "In-game Mod Configuration Menu required by many New Vegas mods",
+                    official_url: "https://www.nexusmods.com/newvegas/mods/42507",
+                    drop_hint_ar: Some("حمّل MCM من Nexus Mods واسحبه هنا لتثبيته داخل مجلد Data/ تلقائياً"),
+                    drop_hint_en: Some("Download MCM from Nexus Mods and drop it here to install into Data/"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_mcm_fnv,
+                },
+            ],
+            BethesdaGame::Fallout76 => vec![PrereqDef {
+                id: "fo76-quickconfig",
+                name: "Fallout 76 Quick Configuration",
+                description_ar: "يدير ملف Fallout76Custom.ini وترتيب المودات تلقائياً في Fallout 76 — يُثبّت بضغطة زر من GitHub",
+                description_en: "Manages Fallout76Custom.ini and mod load order for Fallout 76 — 1-click install from GitHub",
+                official_url: "https://github.com/FelisDiligens/Fallout76-QuickConfiguration/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "FelisDiligens/Fallout76-QuickConfiguration",
+                    asset_match: AssetMatcher::PrefixAndNotContains("v", "Setup"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("QuickConfiguration"),
                     unwrap_single_root: true,
                 },
-                detect_fn: detect_xnvse,
+                detect_fn: detect_fo76_quickconfig,
             }],
-            BethesdaGame::Fallout76 => Vec::new(),
         },
         ProfileKind::ReEngine(asset_name) => vec![
             PrereqDef {
@@ -2726,42 +3196,171 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
                 detect_fn: detect_fluffy_mm,
             },
         ],
-        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => vec![PrereqDef {
-            id: "ue4ss",
-            name: "UE4SS (اختياري لمودات السكربتات)",
-            description_ar: "مطلوب فقط لمودات Lua و Blueprint — مودات .pak العادية تعمل بدونه. يُثبّت بضغطة زر في مجلد Win64",
-            description_en: "Optional: only needed for Lua / Blueprint mods (standard .pak mods need nothing). 1-click install into Win64",
-            official_url: "https://github.com/UE4SS-RE/RE-UE4SS/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "UE4SS-RE/RE-UE4SS",
-                asset_match: AssetMatcher::PrefixAndNotContains("UE4SS_v", "zDEV"),
-                extract_only_file: None,
-                create_subdirs: &["ue4ss/Mods"],
-                install_target: InstallTarget::ExeDir,
-                unwrap_single_root: true,
-            },
-            detect_fn: detect_ue4ss,
-        }],
-        ProfileKind::UnityBepInEx => vec![PrereqDef {
-            id: "bepinex5",
-            name: "BepInEx 5 (x64)",
-            description_ar: "مشغّل مودات ألعاب Unity القياسي — مفتوح المصدر ويُثبّت بضغطة زر",
-            description_en: "Standard Unity plugin loader — open-source, 1-click install from GitHub",
-            official_url: "https://github.com/BepInEx/BepInEx/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "BepInEx/BepInEx",
-                asset_match: AssetMatcher::PrefixAndNotContains("BepInEx_win_x64_", ""),
-                extract_only_file: None,
-                create_subdirs: &["BepInEx/plugins"],
-                install_target: InstallTarget::GameRoot,
-                unwrap_single_root: false,
-            },
-            detect_fn: detect_bepinex5,
-        }],
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => {
+            let mut list = vec![PrereqDef {
+                id: "ue4ss",
+                name: "UE4SS (اختياري لمودات السكربتات)",
+                description_ar: "مطلوب فقط لمودات Lua و Blueprint — مودات .pak العادية تعمل بدونه. يُثبّت بضغطة زر في مجلد Win64",
+                description_en: "Optional: only needed for Lua / Blueprint mods (standard .pak mods need nothing). 1-click install into Win64",
+                official_url: "https://github.com/UE4SS-RE/RE-UE4SS/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "UE4SS-RE/RE-UE4SS",
+                    asset_match: AssetMatcher::PrefixAndNotContains("UE4SS_v", "zDEV"),
+                    extract_only_file: None,
+                    create_subdirs: &["ue4ss/Mods"],
+                    install_target: InstallTarget::ExeDir,
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_ue4ss,
+            }];
+            if profile_id == "persona3reload" {
+                list.push(PrereqDef {
+                    id: "reloaded-ii",
+                    name: "Reloaded-II Mod Loader",
+                    description_ar: "مشغّل مودات Persona 3 Reload الرئيسي — أغلب مودات اللعبة تعتمد عليه ويُثبّت بضغطة زر",
+                    description_en: "Primary mod loader for Persona 3 Reload — most P3R mods require Reloaded-II (1-click install)",
+                    official_url: "https://github.com/Reloaded-Project/Reloaded-II/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "Reloaded-Project/Reloaded-II",
+                        asset_match: AssetMatcher::ExactOrFallback("Release.zip", "Release.zip"),
+                        extract_only_file: None,
+                        create_subdirs: &["Mods"],
+                        install_target: InstallTarget::GameSubdir("Reloaded-II"),
+                        unwrap_single_root: true,
+                    },
+                    detect_fn: detect_reloaded2,
+                });
+            }
+            list
+        }
+        ProfileKind::UnityBepInEx => {
+            let mut list = vec![
+                PrereqDef {
+                    id: "bepinex5",
+                    name: "BepInEx 5 (x64 Mono)",
+                    description_ar: "مشغّل مودات ألعاب Unity (Mono) القياسي — مفتوح المصدر ويُثبّت بضغطة زر",
+                    description_en: "Standard Unity (Mono) plugin loader — open-source, 1-click install from GitHub",
+                    official_url: "https://github.com/BepInEx/BepInEx/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "BepInEx/BepInEx",
+                        asset_match: AssetMatcher::PrefixAndNotContains("BepInEx_win_x64_", ""),
+                        extract_only_file: None,
+                        create_subdirs: &["BepInEx/plugins"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_bepinex5,
+                },
+                PrereqDef {
+                    id: "bepinex6-il2cpp",
+                    name: "BepInEx 6 (IL2CPP x64)",
+                    description_ar: "لألعاب Unity الحديثة المبنية على IL2CPP (لا يعمل معها BepInEx 5) — يُثبّت بضغطة زر من GitHub",
+                    description_en: "For modern IL2CPP Unity games where BepInEx 5 does not work — 1-click install from GitHub",
+                    official_url: "https://github.com/BepInEx/BepInEx/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "BepInEx/BepInEx",
+                        asset_match: AssetMatcher::PrefixAndNotContains("BepInEx-Unity.IL2CPP-win-x64-", "pdb"),
+                        extract_only_file: None,
+                        create_subdirs: &["BepInEx/plugins"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_bepinex6_il2cpp,
+                },
+            ];
+            if matches!(
+                profile_id,
+                "thelongdark" | "schedule1" | "houseflipper2" | "supermarketsimulator" | "sonsoftheforest" | "vrising"
+            ) {
+                list.push(PrereqDef {
+                    id: "melonloader",
+                    name: "MelonLoader (x64)",
+                    description_ar: "مشغّل مودات مجلد Mods/ لألعاب Unity التي تعتمد على MelonLoader — يُثبّت بضغطة زر من GitHub",
+                    description_en: "Unity Mods/ loader required by MelonLoader-based mods — 1-click install from GitHub",
+                    official_url: "https://github.com/LavaGang/MelonLoader/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "LavaGang/MelonLoader",
+                        asset_match: AssetMatcher::ExactOrFallback("MelonLoader.x64.zip", "MelonLoader.x64.zip"),
+                        extract_only_file: None,
+                        create_subdirs: &["Mods"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_melonloader,
+                });
+            }
+            if profile_id == "subnautica" {
+                list.push(PrereqDef {
+                    id: "subnautica-nautilus",
+                    name: "Nautilus (Subnautica Library)",
+                    description_ar: "المكتبة الأساسية الحديثة المطلوبة لأغلب مودات Subnautica — تُثبّت بضغطة زر من GitHub",
+                    description_en: "Core modding library required by nearly all modern Subnautica mods — 1-click install from GitHub",
+                    official_url: "https://github.com/SubnauticaModding/Nautilus/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "SubnauticaModding/Nautilus",
+                        asset_match: AssetMatcher::PrefixAndNotContains("Nautilus_SN.STABLE_", "pdb"),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameSubdir("BepInEx"),
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_subnautica_nautilus,
+                });
+            }
+            if profile_id == "valheim" {
+                list.push(PrereqDef {
+                    id: "valheim-jotunn",
+                    name: "Jötunn (Valheim Library)",
+                    description_ar: "المكتبة الأساسية المطلوبة لأغلب مودات العناصر والبناء في Valheim — تُثبّت بضغطة زر من GitHub",
+                    description_en: "Core library required by most Valheim item & building mods — 1-click install from GitHub",
+                    official_url: "https://github.com/Valheim-Modding/Jotunn/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "Valheim-Modding/Jotunn",
+                        asset_match: AssetMatcher::ExactOrFallback("Jotunn.dll", "Jotunn.dll"),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameSubdir("BepInEx/plugins/Jotunn"),
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_valheim_jotunn,
+                });
+            }
+            if profile_id == "hollowknight" {
+                list.push(PrereqDef {
+                    id: "hollowknight-lumafly",
+                    name: "Lumafly (Hollow Knight Mod Manager)",
+                    description_ar: "المثبّت الرسمي لـ Modding API ومودات Hollow Knight — يُثبّت بضغطة زر من GitHub",
+                    description_en: "Official Hollow Knight Modding API installer & mod manager — 1-click install from GitHub",
+                    official_url: "https://github.com/TheMulhima/Lumafly/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "TheMulhima/Lumafly",
+                        asset_match: AssetMatcher::ExactOrFallback("Lumafly-Windows.zip", "Lumafly-Windows.zip"),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameSubdir("Lumafly"),
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_lumafly,
+                });
+            }
+            list
+        }
         ProfileKind::SekiroModEngine => vec![PrereqDef {
             id: "sekiro-mod-engine",
             name: "Sekiro Mod Engine",
@@ -2817,24 +3416,80 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             }
             list
         }
-        ProfileKind::BaldursGate3 => vec![PrereqDef {
-            id: "bg3se",
-            name: "BG3 Script Extender (Norbyte)",
-            description_ar: "مطلوب لأغلب مودات Baldur's Gate 3 المتقدمة — مفتوح المصدر ويُثبّت بضغطة زر في bin/",
-            description_en: "Required by most advanced Baldur's Gate 3 mods — open-source, 1-click install into bin/",
-            official_url: "https://github.com/Norbyte/bg3se/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "Norbyte/bg3se",
-                asset_match: AssetMatcher::PrefixAndNotContains("BG3SE-Updater-", "pdb"),
-                extract_only_file: None,
-                create_subdirs: &[],
-                install_target: InstallTarget::ExeDir,
-                unwrap_single_root: false,
+        ProfileKind::BaldursGate3 => vec![
+            PrereqDef {
+                id: "bg3se",
+                name: "BG3 Script Extender (Norbyte)",
+                description_ar: "مطلوب لأغلب مودات Baldur's Gate 3 المتقدمة — مفتوح المصدر ويُثبّت بضغطة زر في bin/",
+                description_en: "Required by most advanced Baldur's Gate 3 mods — open-source, 1-click install into bin/",
+                official_url: "https://github.com/Norbyte/bg3se/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "Norbyte/bg3se",
+                    asset_match: AssetMatcher::PrefixAndNotContains("BG3SE-Updater-", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::ExeDir,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_bg3se,
             },
-            detect_fn: detect_bg3se,
-        }],
+            PrereqDef {
+                id: "bg3mm",
+                name: "BG3 Mod Manager (BG3MM)",
+                description_ar: "مدير ترتيب وتفعيل حزم .pak الرسمي لـ Baldur's Gate 3 — يُثبّت بضغطة زر من GitHub",
+                description_en: "Primary load-order & .pak manager for Baldur's Gate 3 — 1-click install from GitHub",
+                official_url: "https://github.com/LaughingLeader/BG3ModManager/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "LaughingLeader/BG3ModManager",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "BG3ModManager_Latest.zip",
+                        "BG3ModManager_Latest.zip",
+                    ),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("BG3ModManager"),
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_bg3mm,
+            },
+            PrereqDef {
+                id: "bg3-impui",
+                name: "ImpUI (ImprovedUI)",
+                description_ar: "مكتبة واجهة أساسية مطلوبة لأغلب مودات الشخصيات والملابس والقوائم في BG3",
+                description_en: "Foundational UI library required by most character, race, class & UI mods in BG3",
+                official_url: "https://www.nexusmods.com/baldursgate3/mods/366",
+                drop_hint_ar: Some("حمّل ImpUI من Nexus Mods واسحبه هنا ليضعه EzzFrame في مجلد Mods تلقائياً"),
+                drop_hint_en: Some("Download ImpUI from Nexus Mods and drop it here — EzzFrame routes the .pak into Mods/ automatically"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_bg3_impui,
+            },
+            PrereqDef {
+                id: "bg3-mcm",
+                name: "BG3 Mod Configuration Menu (MCM)",
+                description_ar: "قائمة إعدادات داخل اللعبة تعتمد عليها مودات Baldur's Gate 3",
+                description_en: "In-game settings menu framework required by many Baldur's Gate 3 mods",
+                official_url: "https://www.nexusmods.com/baldursgate3/mods/9162",
+                drop_hint_ar: Some("حمّل BG3 MCM من Nexus Mods واسحبه هنا ليضعه EzzFrame في مجلد Mods تلقائياً"),
+                drop_hint_en: Some("Download BG3 MCM from Nexus Mods and drop it here — EzzFrame installs the .pak into Mods/"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_bg3_mcm,
+            },
+            PrereqDef {
+                id: "bg3-native-mod-loader",
+                name: "BG3 Native Mod Loader",
+                description_ar: "مطلوب لمودات الإضافات الأصلية (.dll داخل bin/NativeMods مثل WASD والكاميرا)",
+                description_en: "Required for native .dll plugins in bin/NativeMods/ (WASD, Native Camera Tweaks, etc.)",
+                official_url: "https://www.nexusmods.com/baldursgate3/mods/944",
+                drop_hint_ar: Some("حمّل Native Mod Loader من Nexus Mods واسحبه هنا لتثبيته في مجلد bin/"),
+                drop_hint_en: Some("Download Native Mod Loader from Nexus Mods and drop it here to install into bin/"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_bg3_native_mod_loader,
+            },
+        ],
         ProfileKind::DivinityOs2 => vec![PrereqDef {
             id: "dos2se",
             name: "Norbyte's Script Extender (DOS2)",
@@ -3023,24 +3678,62 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             spec: PrereqDownloadSpec::ManualDrop,
             detect_fn: detect_smapi,
         }],
-        ProfileKind::PersonaReloaded => vec![PrereqDef {
-            id: "reloaded-ii",
-            name: "Reloaded-II Mod Loader",
-            description_ar: "مشغّل مودات Persona 5 Royal الرسمي المفتوح المصدر — يُثبّت بضغطة زر في مجلد Reloaded-II",
-            description_en: "Official open-source mod loader for Persona 5 Royal — 1-click install from GitHub",
-            official_url: "https://github.com/Reloaded-Project/Reloaded-II/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "Reloaded-Project/Reloaded-II",
-                asset_match: AssetMatcher::ExactOrFallback("Release.zip", "Release.zip"),
-                extract_only_file: None,
-                create_subdirs: &["Mods"],
-                install_target: InstallTarget::GameSubdir("Reloaded-II"),
-                unwrap_single_root: true,
+        ProfileKind::PersonaReloaded => vec![
+            PrereqDef {
+                id: "reloaded-ii",
+                name: "Reloaded-II Mod Loader",
+                description_ar: "مشغّل مودات Persona 5 Royal الرسمي المفتوح المصدر — يُثبّت بضغطة زر في مجلد Reloaded-II",
+                description_en: "Official open-source mod loader for Persona 5 Royal — 1-click install from GitHub",
+                official_url: "https://github.com/Reloaded-Project/Reloaded-II/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "Reloaded-Project/Reloaded-II",
+                    asset_match: AssetMatcher::ExactOrFallback("Release.zip", "Release.zip"),
+                    extract_only_file: None,
+                    create_subdirs: &["Mods"],
+                    install_target: InstallTarget::GameSubdir("Reloaded-II"),
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_reloaded2,
             },
-            detect_fn: detect_reloaded2,
-        }],
+            PrereqDef {
+                id: "p5r-essentials",
+                name: "P5R Mod Loader (Essentials)",
+                description_ar: "المكتبة الأساسية داخل Reloaded-II المطلوبة لتشغيل مودات Persona 5 Royal — بضغطة زر",
+                description_en: "Core Reloaded-II mod loader library required by Persona 5 Royal mods — 1-click install",
+                official_url: "https://github.com/Sewer56/p5rpc.modloader/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "Sewer56/p5rpc.modloader",
+                    asset_match: AssetMatcher::PrefixAndNotContains("p5rpc.modloader", "Metadata"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("Reloaded-II/Mods/p5rpc.modloader"),
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_p5r_essentials,
+            },
+            PrereqDef {
+                id: "p5r-costume-framework",
+                name: "P5R Costume Framework",
+                description_ar: "إطار عمل الملابس والأزياء الإضافية في Persona 5 Royal — يُثبّت بضغطة زر من GitHub",
+                description_en: "Required by custom outfit & costume mods in Persona 5 Royal — 1-click install from GitHub",
+                official_url: "https://github.com/RyoTune/P5R.CostumeFramework/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "RyoTune/P5R.CostumeFramework",
+                    asset_match: AssetMatcher::PrefixAndNotContains("P5R.CostumeFramework", "Metadata"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("Reloaded-II/Mods/P5R.CostumeFramework"),
+                    unwrap_single_root: true,
+                },
+                detect_fn: detect_p5r_costume_framework,
+            },
+        ],
         ProfileKind::DoomEternal => vec![PrereqDef {
             id: "eternal-mod-injector",
             name: "EternalModInjector",
@@ -3300,17 +3993,33 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             spec: PrereqDownloadSpec::ManualDrop,
             detect_fn: detect_fluffy_mm,
         }],
-        ProfileKind::FluffyManaged(label) => vec![PrereqDef {
-            id: "fluffy-mod-manager",
-            name: label,
-            description_ar: "أداة تفعيل المودات (الملابس والشخصيات) لألعاب PlayStation على PC بدون إتلاف الملفات الأصلية",
-            description_en: "Mod manager / loader used by PlayStation PC ports to apply outfit & asset mods safely",
-            official_url: "https://www.fluffyquack.com/",
-            drop_hint_ar: Some("حمّل الأداة من الموقع الرسمي (أو رابط Nexus للمود) لتطبيق حزم المودات بضغطة زر"),
-            drop_hint_en: Some("Download the loader from the official site (or the game's Nexus page) to apply mod packages"),
-            spec: PrereqDownloadSpec::ManualDrop,
-            detect_fn: detect_fluffy_mm,
-        }],
+        ProfileKind::FluffyManaged(label) => {
+            let mut list = vec![PrereqDef {
+                id: "fluffy-mod-manager",
+                name: label,
+                description_ar: "أداة تفعيل المودات (الملابس والشخصيات) لألعاب PlayStation على PC بدون إتلاف الملفات الأصلية",
+                description_en: "Mod manager / loader used by PlayStation PC ports to apply outfit & asset mods safely",
+                official_url: "https://www.fluffyquack.com/",
+                drop_hint_ar: Some("حمّل الأداة من الموقع الرسمي (أو رابط Nexus للمود) لتطبيق حزم المودات بضغطة زر"),
+                drop_hint_en: Some("Download the loader from the official site (or the game's Nexus page) to apply mod packages"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_fluffy_mm,
+            }];
+            if matches!(profile_id, "tlou1" | "tlou2") {
+                list.push(PrereqDef {
+                    id: "ndmodloader",
+                    name: "ndmodloader (TLOU .psarc Loader)",
+                    description_ar: "مشغّل ملفات .psarc المطلوب لتشغيل أغلب مودات The Last of Us Part I & II",
+                    description_en: "Core .psarc loader required by most The Last of Us Part I & II mods",
+                    official_url: "https://www.nexusmods.com/thelastofuspart1/mods/47",
+                    drop_hint_ar: Some("حمّل ndmodloader من Nexus Mods واسحبه هنا لتثبيته تلقائياً بجانب اللعبة"),
+                    drop_hint_en: Some("Download ndmodloader from Nexus Mods and drop it here — EzzFrame installs it into the game folder"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_ndmodloader,
+                });
+            }
+            list
+        }
         ProfileKind::ShadowOfMordorLoader => vec![PrereqDef {
             id: "som-dll-loader",
             name: "SoM DLL Loader",
@@ -3321,6 +4030,268 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             drop_hint_en: Some("Download SoM DLL Loader from Nexus Mods and drop the archive here"),
             spec: PrereqDownloadSpec::ManualDrop,
             detect_fn: detect_som_loader,
+        }],
+        ProfileKind::BannerlordModules => vec![
+            PrereqDef {
+                id: "bannerlord-harmony",
+                name: "Bannerlord Harmony",
+                description_ar: "الأول في الرباعي الأساسي — مطلوب لتشغيل ~90% من مودات Bannerlord (بضغطة زر من GitHub)",
+                description_en: "Core #1 dependency required by ~90% of Bannerlord mods — 1-click install from GitHub",
+                official_url: "https://github.com/BUTR/Bannerlord.Harmony/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "BUTR/Bannerlord.Harmony",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "Bannerlord.Harmony.7z",
+                        "Bannerlord.Harmony.7z",
+                    ),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_bannerlord_harmony,
+            },
+            PrereqDef {
+                id: "bannerlord-butterlib",
+                name: "Bannerlord ButterLib",
+                description_ar: "الثاني في الرباعي الأساسي — مكتبة أدوات أساسية لمودات Bannerlord (بضغطة زر من GitHub)",
+                description_en: "Core #2 shared library required across Bannerlord mods — 1-click install from GitHub",
+                official_url: "https://github.com/BUTR/Bannerlord.ButterLib/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "BUTR/Bannerlord.ButterLib",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "Bannerlord.ButterLib.7z",
+                        "Bannerlord.ButterLib.7z",
+                    ),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_bannerlord_butterlib,
+            },
+            PrereqDef {
+                id: "bannerlord-uiextenderex",
+                name: "Bannerlord UIExtenderEx",
+                description_ar: "الثالث في الرباعي الأساسي — إطار عمل الواجهة لمودات Bannerlord (بضغطة زر من GitHub)",
+                description_en: "Core #3 UI framework required by most Bannerlord mods — 1-click install from GitHub",
+                official_url: "https://github.com/BUTR/Bannerlord.UIExtenderEx/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "BUTR/Bannerlord.UIExtenderEx",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "Bannerlord.UIExtenderEx.7z",
+                        "Bannerlord.UIExtenderEx.7z",
+                    ),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_bannerlord_uiextenderex,
+            },
+            PrereqDef {
+                id: "bannerlord-mcm",
+                name: "Bannerlord MCM (Mod Configuration Menu)",
+                description_ar: "الرابع في الرباعي الأساسي — يضيف قائمة إعدادات لجميع مودات Bannerlord (بضغطة زر)",
+                description_en: "Core #4 dependency providing in-game settings for Bannerlord mods — 1-click install",
+                official_url: "https://github.com/Aragas/Bannerlord.MBOptionScreen/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "Aragas/Bannerlord.MBOptionScreen",
+                    asset_match: AssetMatcher::ExactOrFallback(
+                        "Bannerlord.MBOptionScreen.7z",
+                        "Bannerlord.MBOptionScreen.7z",
+                    ),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_bannerlord_mcm,
+            },
+        ],
+        ProfileKind::ModsSubdir if profile_id == "rimworld" => vec![
+            PrereqDef {
+                id: "rimworld-harmony",
+                name: "Harmony (RimWorld)",
+                description_ar: "المكتبة الأساسية التي يعتمد عليها أغلب مودات RimWorld — تُثبّت بضغطة زر في Mods/",
+                description_en: "Foundational library required by most RimWorld mods — 1-click install into Mods/",
+                official_url: "https://github.com/pardeike/HarmonyRimWorld/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "pardeike/HarmonyRimWorld",
+                    asset_match: AssetMatcher::ExactOrFallback("HarmonyMod.zip", "HarmonyMod.zip"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("Mods"),
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_rimworld_harmony,
+            },
+            PrereqDef {
+                id: "rimworld-hugslib",
+                name: "HugsLib (RimWorld)",
+                description_ar: "مكتبة مساعدة شائعة مطلوبة لمئات مودات RimWorld — تُثبّت بضغطة زر في Mods/",
+                description_en: "Common shared library required by hundreds of RimWorld mods — 1-click install into Mods/",
+                official_url: "https://github.com/UnlimitedHugs/RimworldHugsLib/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "UnlimitedHugs/RimworldHugsLib",
+                    asset_match: AssetMatcher::PrefixAndNotContains("HugsLib_", "pdb"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("Mods"),
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_rimworld_hugslib,
+            },
+        ],
+        ProfileKind::Witcher3 => vec![PrereqDef {
+            id: "witcher3-script-merger",
+            name: "Witcher 3 Script Merger",
+            description_ar: "ضروري لدمج تعارضات السكربتات عند تثبيت أكثر من مود في The Witcher 3",
+            description_en: "Essential tool to resolve script conflicts when running multiple Witcher 3 mods",
+            official_url: "https://www.nexusmods.com/witcher3/mods/484",
+            drop_hint_ar: Some("حمّل Script Merger من Nexus Mods واسحبه هنا ليتعرف عليه EzzFrame ويُظهر زر تشغيله"),
+            drop_hint_en: Some("Download Script Merger from Nexus Mods and drop it here — EzzFrame installs & lets you launch it"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_witcher3_script_merger,
+        }],
+        ProfileKind::Sims4Documents => vec![PrereqDef {
+            id: "sims4-xml-injector",
+            name: "XML Injector (The Sims 4)",
+            description_ar: "مكتبة سكربت أساسية مطلوبة لأغلب مودات التفاعلات في The Sims 4",
+            description_en: "Foundational script library required by most interaction mods in The Sims 4",
+            official_url: "https://scumbumbomods.com/xml-injector",
+            drop_hint_ar: Some("حمّل XML Injector من الموقع الرسمي واسحبه هنا ليضعه EzzFrame داخل Documents\\Electronic Arts\\The Sims 4\\Mods"),
+            drop_hint_en: Some("Download XML Injector from the official site and drop it here to install into The Sims 4 Mods/"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_sims4_xml_injector,
+        }],
+        ProfileKind::CobraOvldata => vec![PrereqDef {
+            id: "cobra-acse",
+            name: "ACSE (Cobra Script Extender)",
+            description_ar: "مطلوب لتشغيل مودات السكربتات والحيوانات الجديدة في Planet Zoo و Jurassic World Evolution 2",
+            description_en: "Required script framework for custom species & gameplay mods in Planet Zoo & JWE2",
+            official_url: if profile_id == "jwe2" {
+                "https://www.nexusmods.com/jurassicworldevolution2/mods/263"
+            } else {
+                "https://www.nexusmods.com/planetzoo/mods/983"
+            },
+            drop_hint_ar: Some("حمّل ACSE من Nexus Mods واسحبه هنا ليثبته EzzFrame داخل win64/ovldata/ تلقائياً"),
+            drop_hint_en: Some("Download ACSE from Nexus Mods and drop it here — EzzFrame installs it into win64/ovldata/"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_cobra_acse,
+        }],
+        ProfileKind::NierAutomata => vec![PrereqDef {
+            id: "special-k",
+            name: "Special K (FAR / Texture Mod Loader)",
+            description_ar: "مطلوب لمودات الخامات عالية الدقة وإصلاحات NieR:Automata و NieR Replicant",
+            description_en: "Required for HD texture packs and core fixes in NieR:Automata & NieR Replicant",
+            official_url: "https://www.special-k.info/",
+            drop_hint_ar: Some("ثبّت Special K من الموقع الرسمي لتفعيل مودات الخامات وملفات SK_Res في اللعبة"),
+            drop_hint_en: Some("Install Special K from special-k.info to enable HD texture packs and SK_Res mods"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_special_k,
+        }],
+        ProfileKind::PreyPrecache => vec![PrereqDef {
+            id: "prey-chairloader",
+            name: "Chairloader (Prey Mod Loader)",
+            description_ar: "المشغّل والمدير الحديث لمودات ودمج ملفات Prey (2017) — يُثبّت بضغطة زر من GitHub",
+            description_en: "Modern mod loader and merger for Prey (2017) — 1-click install from GitHub",
+            official_url: "https://github.com/thelivingdiamond/Chairloader/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "thelivingdiamond/Chairloader",
+                asset_match: AssetMatcher::PrefixAndNotContains("Chairloader-", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("Chairloader"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_prey_chairloader,
+        }],
+        ProfileKind::Xcom2Mods => vec![PrereqDef {
+            id: "xcom2-aml",
+            name: "Alternative Mod Launcher (AML)",
+            description_ar: "البديل الموصى به لإدارة وتشغيل مودات XCOM 2 وحل تعارضاتها — يُثبّت بضغطة زر من GitHub",
+            description_en: "Community-recommended mod launcher & conflict detector for XCOM 2 — 1-click install from GitHub",
+            official_url: "https://github.com/X2CommunityCore/xcom2-launcher/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "X2CommunityCore/xcom2-launcher",
+                asset_match: AssetMatcher::PrefixAndNotContains("XCOM2_AlternativeModLauncher_", "pdb"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("AML"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_xcom2_aml,
+        }],
+        ProfileKind::ParadoxDocuments(_) => vec![PrereqDef {
+            id: "irony-mod-manager",
+            name: "Irony Mod Manager",
+            description_ar: "مدير ترتيب ودمج تعارضات المودات لألعاب Paradox — يُثبّت بضغطة زر من GitHub",
+            description_en: "Load-order & conflict-resolution manager for Paradox games — 1-click install from GitHub",
+            official_url: "https://github.com/bcssov/IronyModManager/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "bcssov/IronyModManager",
+                asset_match: AssetMatcher::ExactOrFallback("win-x64.zip", "win-x64.zip"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("IronyModManager"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_irony_mm,
+        }],
+        ProfileKind::NoMansSky => vec![PrereqDef {
+            id: "nms-amumss",
+            name: "AMUMSS (NMS Mod Merger & Builder)",
+            description_ar: "يدمج مودات No Man's Sky المتعارضة ويعيد بناء سكربتات Lua — يُثبّت بضغطة زر من GitHub",
+            description_en: "Merges conflicting No Man's Sky mods & builds Lua scripts — 1-click install from GitHub",
+            official_url: "https://github.com/HolterPhylo/AMUMSS/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "HolterPhylo/AMUMSS",
+                asset_match: AssetMatcher::ContainsAndEndsWith("FULL", ".7z"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("AMUMSS"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_nms_amumss,
+        }],
+        ProfileKind::TotalWarData => vec![PrereqDef {
+            id: "totalwar-rpfm",
+            name: "RPFM (Total War Pack Manager)",
+            description_ar: "أداة إدارة وفحص حزم .pack في ألعاب Total War — تُثبّت بضغطة زر من GitHub",
+            description_en: "Packfile manager & modding tool for Total War .pack mods — 1-click install from GitHub",
+            official_url: "https://github.com/Frodo45127/rpfm/releases",
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "Frodo45127/rpfm",
+                asset_match: AssetMatcher::ContainsAndEndsWith("windows-msvc", ".zip"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameSubdir("RPFM"),
+                unwrap_single_root: true,
+            },
+            detect_fn: detect_totalwar_rpfm,
         }],
         _ => Vec::new(),
     }
@@ -4016,7 +4987,7 @@ pub fn build_mod_catalog_games_with_data_dir(data_dir: Option<&Path>) -> Vec<Mod
         .iter()
         .map(|def| {
             let meta = profile_kind_meta(def.kind);
-            let prerequisites = prereqs_for_profile(def.kind)
+            let prerequisites = prereqs_for_profile(def.kind, def.profile_id)
                 .into_iter()
                 .map(|p| enrich_prereq_status(&p, &db, false, false, None, None))
                 .collect();
@@ -4056,7 +5027,7 @@ pub fn build_game_mod_status_with_data_dir(
     let root = Path::new(&game.root_dir);
     let exe_dir = Path::new(&game.exe_path).parent().unwrap_or(root);
 
-    let prereq_defs = prereqs_for_profile(profile.kind);
+    let prereq_defs = prereqs_for_profile(profile.kind, &profile.profile_id);
     let prerequisites: Vec<ModPrerequisiteStatus> = prereq_defs
         .into_iter()
         .map(|def| {
@@ -4540,6 +5511,13 @@ fn is_preserved_top_dir(dir_name: &str, kind: ProfileKind) -> bool {
         "arc",
         "image",
         "rom",
+        "skse",
+        "f4se",
+        "sfse",
+        "nvse",
+        "nativemods",
+        "melonloader",
+        "mcm",
     ];
     if global_reserved.contains(&low.as_str()) {
         return true;
@@ -4615,6 +5593,12 @@ fn unwrap_staging_root(staging_dir: &Path, kind: ProfileKind) -> PathBuf {
         if matches!(kind, ProfileKind::Hades1 | ProfileKind::Hades2)
             && (has_file_ci(&only.path(), "modfile.txt")
                 || has_file_ci(&only.path(), "manifest.json"))
+        {
+            break;
+        }
+        // For RimWorld: keep a mod folder that directly contains About/About.xml
+        if matches!(kind, ProfileKind::ModsSubdir)
+            && only.path().join("About").join("About.xml").is_file()
         {
             break;
         }
@@ -5285,6 +6269,141 @@ fn plan_mod_routing(
                     "redscript",
                     "redscript",
                     "redscript",
+                ));
+            }
+            "codeware" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "Codeware",
+                    "codeware",
+                    "Codeware",
+                ));
+            }
+            "cp-mod-settings" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "Mod Settings",
+                    "cp-mod-settings",
+                    "Mod Settings",
+                ));
+            }
+            "cp-input-loader" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "Input Loader",
+                    "cp-input-loader",
+                    "Input Loader",
+                ));
+            }
+            "bepinex6-il2cpp" if matches!(kind, ProfileKind::UnityBepInEx) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "BepInEx 6 (IL2CPP x64)",
+                    "bepinex6-il2cpp",
+                    "BepInEx 6 (IL2CPP x64)",
+                ));
+            }
+            "melonloader" if matches!(kind, ProfileKind::UnityBepInEx) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "MelonLoader (Game Root)",
+                    "melonloader",
+                    "MelonLoader (x64)",
+                ));
+            }
+            "bg3mm" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("BG3ModManager"),
+                    "BG3 Mod Manager",
+                    "bg3mm",
+                    "BG3 Mod Manager (BG3MM)",
+                ));
+            }
+            "witcher3-script-merger" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("ScriptMerger"),
+                    "Witcher 3 Script Merger",
+                    "witcher3-script-merger",
+                    "Witcher 3 Script Merger",
+                ));
+            }
+            "xcom2-aml" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("AML"),
+                    "Alternative Mod Launcher (AML)",
+                    "xcom2-aml",
+                    "Alternative Mod Launcher (AML)",
+                ));
+            }
+            "irony-mod-manager" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("IronyModManager"),
+                    "Irony Mod Manager",
+                    "irony-mod-manager",
+                    "Irony Mod Manager",
+                ));
+            }
+            "prey-chairloader" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Chairloader"),
+                    "Chairloader",
+                    "prey-chairloader",
+                    "Chairloader (Prey Mod Loader)",
+                ));
+            }
+            "fo76-quickconfig" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("QuickConfiguration"),
+                    "Fallout 76 Quick Configuration",
+                    "fo76-quickconfig",
+                    "Fallout 76 Quick Configuration",
+                ));
+            }
+            "hollowknight-lumafly" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Lumafly"),
+                    "Lumafly",
+                    "hollowknight-lumafly",
+                    "Lumafly (Hollow Knight Mod Manager)",
+                ));
+            }
+            "nms-amumss" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("AMUMSS"),
+                    "AMUMSS",
+                    "nms-amumss",
+                    "AMUMSS (NMS Mod Merger & Builder)",
+                ));
+            }
+            "totalwar-rpfm" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("RPFM"),
+                    "RPFM (Total War Pack Manager)",
+                    "totalwar-rpfm",
+                    "RPFM (Total War Pack Manager)",
+                ));
+            }
+            "ndmodloader" if matches!(kind, ProfileKind::FluffyManaged(_)) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "ndmodloader (Game Root)",
+                    "ndmodloader",
+                    "ndmodloader (TLOU .psarc Loader)",
                 ));
             }
             _ => {}
@@ -7196,9 +8315,25 @@ pub fn inspect_local_mod_for_game(
             }
         }
         ProfileKind::UnityBepInEx => {
-            req_ids.push("bepinex5");
-            format_ar = "إضافة Unity (BepInEx)".into();
-            format_en = "Unity plugin mod (BepInEx)".into();
+            let any_unity_loader_ready = status.prerequisites.iter().any(|p| {
+                p.installed
+                    && matches!(
+                        p.id.as_str(),
+                        "bepinex5" | "bepinex6-il2cpp" | "melonloader"
+                    )
+            });
+            if !any_unity_loader_ready {
+                if find_dir_parent(&safe_files, "mods").is_some()
+                    && !has_bepinex_dir
+                    && status.prerequisites.iter().any(|p| p.id == "melonloader")
+                {
+                    req_ids.push("melonloader");
+                } else {
+                    req_ids.push("bepinex5");
+                }
+            }
+            format_ar = "إضافة Unity (BepInEx / MelonLoader)".into();
+            format_en = "Unity plugin mod (BepInEx / MelonLoader)".into();
         }
         ProfileKind::Cyberpunk2077 => {
             let mut tags: Vec<&str> = Vec::new();
@@ -7269,18 +8404,27 @@ pub fn inspect_local_mod_for_game(
                 && matches!(bg, BethesdaGame::SkyrimSe)
             {
                 req_ids.push("skse64");
+                if has_dll {
+                    req_ids.push("address-library-skse");
+                }
                 format_ar = "مود SKSE64 (Skyrim SE)".into();
                 format_en = "SKSE64 plugin mod (Skyrim SE)".into();
             } else if find_dir_parent(&safe_files, "f4se").is_some()
                 && matches!(bg, BethesdaGame::Fallout4)
             {
                 req_ids.push("f4se");
+                if has_dll {
+                    req_ids.push("address-library-f4se");
+                }
                 format_ar = "مود F4SE (Fallout 4)".into();
                 format_en = "F4SE plugin mod (Fallout 4)".into();
             } else if find_dir_parent(&safe_files, "sfse").is_some()
                 && matches!(bg, BethesdaGame::Starfield)
             {
                 req_ids.push("sfse");
+                if has_dll {
+                    req_ids.push("address-library-sfse");
+                }
                 format_ar = "مود SFSE (Starfield)".into();
                 format_en = "SFSE plugin mod (Starfield)".into();
             } else if find_dir_parent(&safe_files, "nvse").is_some()
@@ -7293,6 +8437,47 @@ pub fn inspect_local_mod_for_game(
                 format_ar = "مود ملفات Data/ (.esp / .esm / .ba2)".into();
                 format_en = "Bethesda Data/ mod (.esp / .esm / .ba2)".into();
             }
+        }
+        ProfileKind::BaldursGate3 => {
+            if find_dir_parent(&safe_files, "nativemods").is_some() || has_dll {
+                req_ids.push("bg3-native-mod-loader");
+                format_ar = "إضافة أصلية لـ Baldur's Gate 3 (NativeMods .dll)".into();
+                format_en = "Baldur's Gate 3 native plugin (NativeMods .dll)".into();
+            } else if has_pak {
+                req_ids.push("bg3se");
+                req_ids.push("bg3mm");
+                format_ar = "حزمة Baldur's Gate 3 (.pak)".into();
+                format_en = "Baldur's Gate 3 package (.pak)".into();
+            }
+        }
+        ProfileKind::BannerlordModules => {
+            if find_file_parent(&safe_files, "SubModule.xml").is_some() {
+                req_ids.push("bannerlord-harmony");
+                format_ar = "مود وحدة Bannerlord (SubModule.xml)".into();
+                format_en = "Bannerlord module (SubModule.xml)".into();
+            }
+        }
+        ProfileKind::ModsSubdir if profile.profile_id == "rimworld" => {
+            if find_file_parent(&safe_files, "About.xml").is_some() {
+                req_ids.push("rimworld-harmony");
+                format_ar = "مود RimWorld (About/About.xml)".into();
+                format_en = "RimWorld mod (About/About.xml)".into();
+            }
+        }
+        ProfileKind::Sims4Documents => {
+            if safe_files.iter().any(|f| has_ext(f, "ts4script")) {
+                req_ids.push("sims4-xml-injector");
+                format_ar = "مود سكربت The Sims 4 (.ts4script)".into();
+                format_en = "The Sims 4 script mod (.ts4script)".into();
+            } else {
+                format_ar = "مود The Sims 4 (.package)".into();
+                format_en = "The Sims 4 package mod (.package)".into();
+            }
+        }
+        ProfileKind::CobraOvldata => {
+            req_ids.push("cobra-acse");
+            format_ar = "مود محرك Cobra (ovldata)".into();
+            format_en = "Cobra Engine mod (ovldata)".into();
         }
         ProfileKind::FromSoftModEngine2(title) => {
             if matches!(title, FromSoftTitle::EldenRing) && has_dll && !has_dcx {
@@ -7601,23 +8786,33 @@ fn fetch_github_release_asset(
 
     let body = crate::packages::fetch_github_latest_release_json(repo)?;
     let release: Release = serde_json::from_str(&body)?;
-    let version = normalize_release_tag(&release.tag_name);
-    let asset = release
-        .assets
-        .iter()
-        .find(|a| matcher.matches(&a.name))
-        .ok_or_else(|| {
-            AppError::Validation(format!(
-                "No matching release ZIP found in {repo} ({})",
-                release.tag_name
-            ))
-        })?;
+    if let Some(asset) = release.assets.iter().find(|a| matcher.matches(&a.name)) {
+        return Ok((
+            normalize_release_tag(&release.tag_name),
+            asset.name.clone(),
+            asset.browser_download_url.clone(),
+        ));
+    }
 
-    Ok((
-        version,
-        asset.name.clone(),
-        asset.browser_download_url.clone(),
-    ))
+    // Fallback: search recent releases including prereleases (needed for BepInEx 6 IL2CPP, Nautilus, etc.)
+    if let Ok(list_body) = crate::packages::fetch_github_releases_list_json(repo) {
+        if let Ok(releases) = serde_json::from_str::<Vec<Release>>(&list_body) {
+            for rel in releases {
+                if let Some(asset) = rel.assets.iter().find(|a| matcher.matches(&a.name)) {
+                    return Ok((
+                        normalize_release_tag(&rel.tag_name),
+                        asset.name.clone(),
+                        asset.browser_download_url.clone(),
+                    ));
+                }
+            }
+        }
+    }
+
+    Err(AppError::Validation(format!(
+        "No matching release ZIP found in {repo} ({})",
+        release.tag_name
+    )))
 }
 
 fn download_https_file(url: &str, dest: &Path) -> Result<(), AppError> {
@@ -7655,7 +8850,7 @@ pub fn install_prerequisite_for_game(
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    let def = prereqs_for_profile(profile.kind)
+    let def = prereqs_for_profile(profile.kind, &profile.profile_id)
         .into_iter()
         .find(|d| d.id == prerequisite_id)
         .ok_or_else(|| {
@@ -8006,9 +9201,18 @@ mod tests {
         assert!(game_root.join("lml/IronManSuit/install.xml").is_file());
         assert!(game_root.join("lml/IronManSuit/stream/player_zero.ymt").is_file());
 
-        // Prerequisites status should now all show installed!
+        // Core RDR2 prerequisites installed above should now all show installed!
         let st = build_game_mod_status(&game, &[installed_sh.clone(), installed_lml.clone(), installed_mod.clone()]);
-        assert!(st.prerequisites.iter().all(|p| p.installed));
+        for core_id in ["ultimate-asi-loader", "scripthook-rdr2", "lml-rdr2"] {
+            assert!(
+                st.prerequisites
+                    .iter()
+                    .find(|p| p.id == core_id)
+                    .unwrap()
+                    .installed,
+                "Expected RDR2 core prereq '{core_id}' to be detected as installed"
+            );
+        }
 
         // 4. Uninstall Iron Man mod cleanly
         uninstall_game_mod_entry(
@@ -8321,6 +9525,33 @@ mod tests {
         assert!(AssetMatcher::PrefixAndNotContains("UXM.Selective.Unpack.", ".7z").matches("UXM.Selective.Unpack.2.4.2.0.zip"));
         assert!(AssetMatcher::PrefixAndNotContains("MafiaToolkit-", "pdb").matches("MafiaToolkit-2.36-win-x64.zip"));
         assert!(AssetMatcher::PrefixAndNotContains("dxhrdc_modhook_", "pdb").matches("dxhrdc_modhook_1.1.0.0.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("Codeware-", "pdb").matches("Codeware-1.23.1.zip"));
+        assert!(!AssetMatcher::PrefixAndNotContains("Codeware-", "pdb").matches("Codeware-1.23.1-pdb.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("mod_settings_", "pdb").matches("mod_settings_v0.2.39.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("input_loader_", "pdb").matches("input_loader_v0.2.7.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("JohnnyGuitarNVSE-", "pdb").matches("JohnnyGuitarNVSE-5.28.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("v", "Setup").matches("v1.12.9.zip"));
+        assert!(!AssetMatcher::PrefixAndNotContains("v", "Setup").matches("Setup_v1.12.9.exe"));
+        assert!(AssetMatcher::ExactOrFallback("BG3ModManager_Latest.zip", "BG3ModManager_Latest.zip").matches("BG3ModManager_Latest.zip"));
+        assert!(AssetMatcher::ExactOrFallback("LemonUI.zip", "LemonUI.zip").matches("LemonUI.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("BepInEx-Unity.IL2CPP-win-x64-", "pdb").matches("BepInEx-Unity.IL2CPP-win-x64-6.0.0-pre.2.zip"));
+        assert!(AssetMatcher::ExactOrFallback("MelonLoader.x64.zip", "MelonLoader.x64.zip").matches("MelonLoader.x64.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("Nautilus_SN.STABLE_", "pdb").matches("Nautilus_SN.STABLE_1.0.0.57.zip"));
+        assert!(AssetMatcher::ExactOrFallback("Jotunn.dll", "Jotunn.dll").matches("Jotunn.dll"));
+        assert!(AssetMatcher::ExactOrFallback("Lumafly-Windows.zip", "Lumafly-Windows.zip").matches("Lumafly-Windows.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("p5rpc.modloader", "Metadata").matches("p5rpc.modloader2.9.5.7z"));
+        assert!(AssetMatcher::PrefixAndNotContains("P5R.CostumeFramework", "Metadata").matches("P5R.CostumeFramework1.1.0.7z"));
+        assert!(AssetMatcher::ExactOrFallback("Bannerlord.Harmony.7z", "Bannerlord.Harmony.7z").matches("Bannerlord.Harmony.7z"));
+        assert!(AssetMatcher::ExactOrFallback("Bannerlord.ButterLib.7z", "Bannerlord.ButterLib.7z").matches("Bannerlord.ButterLib.7z"));
+        assert!(AssetMatcher::ExactOrFallback("Bannerlord.UIExtenderEx.7z", "Bannerlord.UIExtenderEx.7z").matches("Bannerlord.UIExtenderEx.7z"));
+        assert!(AssetMatcher::ExactOrFallback("Bannerlord.MBOptionScreen.7z", "Bannerlord.MBOptionScreen.7z").matches("Bannerlord.MBOptionScreen.7z"));
+        assert!(AssetMatcher::ExactOrFallback("HarmonyMod.zip", "HarmonyMod.zip").matches("HarmonyMod.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("HugsLib_", "pdb").matches("HugsLib_12.0.0.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("Chairloader-", "pdb").matches("Chairloader-1.3.4.zip"));
+        assert!(AssetMatcher::PrefixAndNotContains("XCOM2_AlternativeModLauncher_", "pdb").matches("XCOM2_AlternativeModLauncher_1.6.0.zip"));
+        assert!(AssetMatcher::ExactOrFallback("win-x64.zip", "win-x64.zip").matches("win-x64.zip"));
+        assert!(AssetMatcher::ContainsAndEndsWith("FULL", ".7z").matches("UPDATE.-.5.6.2.0.FULL.7z"));
+        assert!(AssetMatcher::ContainsAndEndsWith("windows-msvc", ".zip").matches("rpfm-v5.3.4-x86_64-pc-windows-msvc.zip"));
     }
 
     #[test]
@@ -8476,6 +9707,7 @@ mod tests {
     #[test]
     fn builds_full_mod_catalog_with_valid_metadata() {
         let catalog = build_mod_catalog_games();
+        let db = crate::mod_engines_db::embedded_db();
         assert_eq!(catalog.len(), CURATED_GAMES.len());
         assert!(catalog.len() >= 200);
         let mut seen = HashSet::new();
@@ -8484,11 +9716,20 @@ mod tests {
             assert!(!g.name.trim().is_empty());
             assert!(g.nexus_url.starts_with("https://www.nexusmods.com/"));
             assert!(!g.engine_label.is_empty());
+            for p in &g.prerequisites {
+                assert!(
+                    db.get_engine(&p.id).is_some(),
+                    "Prerequisite '{}' on '{}' is missing from mod_engines_db.json",
+                    p.id,
+                    g.profile_id
+                );
+            }
         }
         let by_id = |id: &str| catalog.iter().find(|g| g.profile_id == id).unwrap();
 
-        assert_eq!(by_id("rdr2").prerequisites.len(), 3);
-        assert_eq!(by_id("cyberpunk2077").prerequisites.len(), 5);
+        assert_eq!(by_id("rdr2").prerequisites.len(), 5);
+        assert_eq!(by_id("gta5").prerequisites.len(), 5);
+        assert_eq!(by_id("cyberpunk2077").prerequisites.len(), 9);
         assert_eq!(by_id("sekiro").prerequisites.len(), 1);
         assert_eq!(by_id("eldenring").prerequisites.len(), 2);
         assert!(by_id("eldenring").prerequisites.iter().all(|p| p.auto_installable));
@@ -8496,12 +9737,52 @@ mod tests {
         assert!(by_id("darksouls3").prerequisites[0].auto_installable);
         assert_eq!(by_id("armoredcore6").prerequisites.len(), 1);
         assert!(by_id("armoredcore6").prerequisites[0].auto_installable);
+        assert_eq!(by_id("bg3").prerequisites.len(), 5);
         assert!(by_id("bg3").prerequisites[0].auto_installable);
+        assert!(by_id("bg3").prerequisites[1].auto_installable);
         assert!(by_id("divinityos2").prerequisites[0].auto_installable);
+        assert_eq!(by_id("falloutnv").prerequisites.len(), 4);
         assert!(by_id("falloutnv").prerequisites[0].auto_installable);
+        assert!(by_id("falloutnv").prerequisites[1].auto_installable);
+        assert_eq!(by_id("skyrimse").prerequisites.len(), 3);
         assert_eq!(by_id("skyrimse").prerequisites[0].id, "skse64");
+        assert_eq!(by_id("skyrimse").prerequisites[1].id, "address-library-skse");
+        assert_eq!(by_id("fallout4").prerequisites.len(), 3);
         assert_eq!(by_id("fallout4").prerequisites[0].id, "f4se");
+        assert_eq!(by_id("starfield").prerequisites.len(), 2);
         assert_eq!(by_id("starfield").prerequisites[0].id, "sfse");
+        assert_eq!(by_id("fallout76").prerequisites.len(), 1);
+        assert!(by_id("fallout76").prerequisites[0].auto_installable);
+        assert_eq!(by_id("bannerlord").prerequisites.len(), 4);
+        assert!(by_id("bannerlord").prerequisites.iter().all(|p| p.auto_installable));
+        assert_eq!(by_id("rimworld").prerequisites.len(), 2);
+        assert!(by_id("rimworld").prerequisites.iter().all(|p| p.auto_installable));
+        assert_eq!(by_id("witcher3").prerequisites[0].id, "witcher3-script-merger");
+        assert_eq!(by_id("sims4").prerequisites[0].id, "sims4-xml-injector");
+        assert_eq!(by_id("planetzoo").prerequisites[0].id, "cobra-acse");
+        assert_eq!(by_id("jwe2").prerequisites[0].id, "cobra-acse");
+        assert!(by_id("jwe2").prerequisites[0].official_url.contains("jurassicworldevolution2"));
+        assert_eq!(by_id("nierautomata").prerequisites[0].id, "special-k");
+        assert_eq!(by_id("prey").prerequisites[0].id, "prey-chairloader");
+        assert!(by_id("prey").prerequisites[0].auto_installable);
+        assert_eq!(by_id("xcom2").prerequisites[0].id, "xcom2-aml");
+        assert!(by_id("xcom2").prerequisites[0].auto_installable);
+        assert_eq!(by_id("ck3").prerequisites[0].id, "irony-mod-manager");
+        assert!(by_id("ck3").prerequisites[0].auto_installable);
+        assert_eq!(by_id("nomanssky").prerequisites[0].id, "nms-amumss");
+        assert!(by_id("nomanssky").prerequisites[0].auto_installable);
+        assert_eq!(by_id("totalwarthreekingdoms").prerequisites[0].id, "totalwar-rpfm");
+        assert!(by_id("totalwarthreekingdoms").prerequisites[0].auto_installable);
+        assert_eq!(by_id("persona3reload").prerequisites.len(), 2);
+        assert_eq!(by_id("persona3reload").prerequisites[1].id, "reloaded-ii");
+        assert_eq!(by_id("persona5royal").prerequisites.len(), 3);
+        assert_eq!(by_id("tlou1").prerequisites.len(), 2);
+        assert_eq!(by_id("tlou1").prerequisites[1].id, "ndmodloader");
+        assert!(by_id("subnautica").prerequisites.iter().any(|p| p.id == "subnautica-nautilus"));
+        assert!(by_id("valheim").prerequisites.iter().any(|p| p.id == "valheim-jotunn"));
+        assert!(by_id("hollowknight").prerequisites.iter().any(|p| p.id == "hollowknight-lumafly"));
+        assert!(by_id("thelongdark").prerequisites.iter().any(|p| p.id == "melonloader"));
+        assert!(by_id("schedule1").prerequisites.iter().any(|p| p.id == "melonloader"));
         assert!(by_id("yakuza0").prerequisites[0].auto_installable);
         assert!(by_id("spidermanremastered").prerequisites[0].auto_installable);
         assert!(by_id("alanwake2").prerequisites[0].auto_installable);
@@ -8702,5 +9983,80 @@ mod tests {
         // 10. Remote DB JSON parser handles UTF-8 BOM and rejects empty engine list
         let bom_json = "\u{FEFF}{\"schemaVersion\":2,\"engines\":[],\"fluffyGameFolders\":{}}";
         assert!(crate::mod_engines_db::parse_mod_engines_db_json(bom_json).is_err());
+    }
+
+    #[test]
+    fn core_dependency_libraries_and_new_engines_detect_and_route_correctly() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // 1. Bannerlord SubModule inspection warns about Harmony before install, clears after
+        let bl_root = tmp.path().join("Bannerlord");
+        let bl = make_game("Mount & Blade II: Bannerlord", &bl_root, "Bannerlord.exe", Some("261550"));
+        let bl_mod = tmp.path().join("Diplomacy.zip");
+        write_zip(&bl_mod, &[("Diplomacy/SubModule.xml", b"<Module/>")]);
+        let insp_bl = inspect_local_mod_for_game(&bl, &bl_mod, &data_dir, &[]).unwrap();
+        assert!(insp_bl.missing_prerequisites.iter().any(|p| p.id == "bannerlord-harmony"));
+        std::fs::create_dir_all(bl_root.join("Modules/Bannerlord.Harmony")).unwrap();
+        let insp_bl_after = inspect_local_mod_for_game(&bl, &bl_mod, &data_dir, &[]).unwrap();
+        assert!(insp_bl_after.missing_prerequisites.is_empty());
+
+        // 2. RimWorld About.xml inspection requires rimworld-harmony
+        let rw_root = tmp.path().join("RimWorld");
+        let rw = make_game("RimWorld", &rw_root, "RimWorldWin64.exe", Some("294100"));
+        let rw_mod = tmp.path().join("WallLight.zip");
+        write_zip(&rw_mod, &[("WallLight/About/About.xml", b"<ModMetaData/>")]);
+        let insp_rw = inspect_local_mod_for_game(&rw, &rw_mod, &data_dir, &[]).unwrap();
+        assert!(insp_rw.missing_prerequisites.iter().any(|p| p.id == "rimworld-harmony"));
+        std::fs::create_dir_all(rw_root.join("Mods/HarmonyMod")).unwrap();
+        assert!(inspect_local_mod_for_game(&rw, &rw_mod, &data_dir, &[])
+            .unwrap()
+            .missing_prerequisites
+            .is_empty());
+
+        // 3. Skyrim SE SKSE .dll plugin inspection detects both SKSE64 and Address Library
+        let sky_root = tmp.path().join("SkyrimSE");
+        let sky = make_game("Skyrim Special Edition", &sky_root, "SkyrimSE.exe", Some("489830"));
+        let skse_dll_zip = tmp.path().join("EngineFixes.zip");
+        write_zip(&skse_dll_zip, &[("SKSE/Plugins/EngineFixes.dll", b"MZ")]);
+        let insp_sky = inspect_local_mod_for_game(&sky, &skse_dll_zip, &data_dir, &[]).unwrap();
+        let sky_missing: Vec<&str> = insp_sky.missing_prerequisites.iter().map(|p| p.id.as_str()).collect();
+        assert!(sky_missing.contains(&"skse64"));
+        assert!(sky_missing.contains(&"address-library-skse"));
+
+        // 4. BG3 dropping BG3ModManager archive installs into BG3ModManager/ & exposes launch_path
+        let bg3_root = tmp.path().join("BG3");
+        let bg3 = make_game("Baldur's Gate 3", &bg3_root, "bg3.exe", Some("1086940"));
+        let bg3mm_zip = tmp.path().join("BG3ModManager_Latest.zip");
+        write_zip(&bg3mm_zip, &[("BG3ModManager.exe", b"MZBG3"), ("Resources/AppFeatures.json", b"{}")]);
+        let insp_bg3mm = inspect_local_mod_for_game(&bg3, &bg3mm_zip, &data_dir, &[]).unwrap();
+        assert_eq!(insp_bg3mm.detected_kind, "mod_engine");
+        assert_eq!(insp_bg3mm.detected_engine_id.as_deref(), Some("bg3mm"));
+        install_local_mod_for_game(&bg3, &bg3mm_zip, &data_dir, &[]).unwrap();
+        assert!(bg3_root.join("BG3ModManager/BG3ModManager.exe").is_file());
+        let bg3_st = build_game_mod_status_with_data_dir(&bg3, &[], Some(&data_dir));
+        let bg3mm_st = bg3_st.prerequisites.iter().find(|p| p.id == "bg3mm").unwrap();
+        assert!(bg3mm_st.installed);
+        assert!(bg3mm_st.launch_path.is_some());
+
+        // 5. Witcher 3 Script Merger drop routes to ScriptMerger/ & exposes launch_path
+        let w3_root = tmp.path().join("Witcher3");
+        let w3 = make_game("The Witcher 3: Wild Hunt", &w3_root, "witcher3.exe", Some("292030"));
+        let w3_sm = tmp.path().join("ScriptMerger.zip");
+        write_zip(&w3_sm, &[("WitcherScriptMerger.exe", b"MZW3"), ("kdiff3.exe", b"MZK")]);
+        install_local_mod_for_game(&w3, &w3_sm, &data_dir, &[]).unwrap();
+        let w3_st = build_game_mod_status_with_data_dir(&w3, &[], Some(&data_dir));
+        assert!(w3_st.prerequisites[0].installed);
+        assert!(w3_st.prerequisites[0].launch_path.is_some());
+
+        // 6. Unity IL2CPP detection clears Unity mod warning when BepInEx 6 IL2CPP is installed
+        let vr_root = tmp.path().join("VRising");
+        let vr = make_game("V Rising", &vr_root, "VRising.exe", Some("1604030"));
+        std::fs::create_dir_all(vr_root.join("BepInEx/core")).unwrap();
+        std::fs::write(vr_root.join("BepInEx/core/BepInEx.Core.dll"), b"MZ").unwrap();
+        let vr_plugin = tmp.path().join("ModernCamera.zip");
+        write_zip(&vr_plugin, &[("BepInEx/plugins/ModernCamera.dll", b"MZ")]);
+        let insp_vr = inspect_local_mod_for_game(&vr, &vr_plugin, &data_dir, &[]).unwrap();
+        assert!(insp_vr.missing_prerequisites.is_empty());
     }
 }

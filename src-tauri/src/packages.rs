@@ -174,6 +174,25 @@ pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> 
     Ok(serde_json::to_string(&release)?)
 }
 
+/// Fetches recent GitHub releases (including prereleases) as a JSON array.
+/// Used as a fallback when a prerequisite asset (such as BepInEx 6 IL2CPP or
+/// Subnautica Nautilus) lives on a GitHub prerelease rather than `/releases/latest`.
+pub fn fetch_github_releases_list_json(repo: &str) -> Result<String, AppError> {
+    let api_url = format!("https://api.github.com/repos/{repo}/releases?per_page=15");
+    let (body, _) = get_text_with_retry(
+        &api_url,
+        &[("Accept", "application/vnd.github+json")],
+        2,
+    )
+    .map_err(|e| AppError::Validation(format!("GitHub releases list lookup failed for {repo}: {e}")))?;
+    if body.trim().is_empty() {
+        return Err(AppError::Validation(format!(
+            "Empty GitHub releases list response for {repo}"
+        )));
+    }
+    Ok(body)
+}
+
 pub fn normalize_release_tag(raw: &str) -> String {
     raw.trim()
         .trim_start_matches('v')

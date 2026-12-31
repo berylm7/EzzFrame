@@ -16,6 +16,43 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.0",
+    items: [
+      {
+        titleAr: "إضافة 45 مكتبة أساسية ومحرك مودات جديد (أكثر من 95 أداة إجمالاً)",
+        detailAr:
+          "تم سد النقص في المكتبات الأساسية التي تعتمد عليها المودات لتعمل — بما فيها Codeware و Mod Settings و Input Loader و Native Settings UI لـ Cyberpunk 2077، و Address Library و SkyUI/MCM و JohnnyGuitar/JIP لألعاب Bethesda، و BG3MM و ImpUI و MCM و Native Mod Loader لـ Baldur's Gate 3، و LemonUI و HeapAdjuster و Packfile Limit لـ GTA V، و ScriptHookRDR2.NET و Online Content Unlocker لـ RDR2",
+        titleEn: "45 new core mod libraries & engines (95 total tools)",
+        detailEn:
+          "Added missing foundational mod dependencies across the catalog: Codeware, Mod Settings, Input Loader & Native Settings UI (Cyberpunk 2077), Address Library, SkyUI/MCM & JohnnyGuitar/JIP (Bethesda), BG3MM, ImpUI, MCM & Native Mod Loader (BG3), LemonUI, HeapAdjuster & Packfile Limit (GTA V), and ScriptHookRDR2.NET & Online Content Unlocker (RDR2)",
+      },
+      {
+        titleAr: "دعم Unity IL2CPP و MelonLoader ومكتبات الألعاب المتخصصة بضغطة زر",
+        detailAr:
+          "إضافة BepInEx 6 (IL2CPP x64) و MelonLoader (x64) مع دعم التحميل التلقائي لإصدارات GitHub المسبقة (Prereleases)، وإضافة Nautilus (Subnautica) و Jötunn (Valheim) و Lumafly (Hollow Knight) و Reloaded-II لـ Persona 3 Reload و Essentials/Costume Framework لـ Persona 5 Royal و ndmodloader لـ The Last of Us",
+        titleEn: "Unity IL2CPP, MelonLoader & game-specific 1-click libraries",
+        detailEn:
+          "Added 1-click GitHub installs for BepInEx 6 (IL2CPP), MelonLoader, Subnautica Nautilus, Valheim Jötunn, Hollow Knight Lumafly, Persona 3 Reload Reloaded-II, Persona 5 Royal Essentials/Costume Framework, and The Last of Us ndmodloader",
+      },
+      {
+        titleAr: "تغطية 18 لعبة إضافية كانت بدون محرك مودات",
+        detailAr:
+          "إضافة الرباعي الأساسي لـ Bannerlord (Harmony و ButterLib و UIExtenderEx و MCM) بضغطة زر، و Harmony و HugsLib لـ RimWorld، و Script Merger لـ Witcher 3، و XML Injector لـ Sims 4، و Chairloader لـ Prey، و AML لـ XCOM 2، و Irony Mod Manager لألعاب Paradox، و AMUMSS لـ No Man's Sky، و RPFM لـ Total War، و Quick Configuration لـ Fallout 76، و ACSE لـ Planet Zoo/JWE2، و Special K لـ NieR",
+        titleEn: "Core mod engines for 18 previously uncovered games",
+        detailEn:
+          "Added 1-click Bannerlord core stack (Harmony, ButterLib, UIExtenderEx, MCM), RimWorld Harmony & HugsLib, Witcher 3 Script Merger, Sims 4 XML Injector, Prey Chairloader, XCOM 2 AML, Paradox Irony Mod Manager, No Man's Sky AMUMSS, Total War RPFM, Fallout 76 Quick Configuration, Planet Zoo/JWE2 ACSE & NieR Special K",
+      },
+      {
+        titleAr: "تحسين الفحص الذكي والحفاظ على بنية مجلدات المودات",
+        detailAr:
+          "توسيع الفحص الذكي ليشمل Bannerlord و RimWorld و Sims 4 و BG3 و SKSE/F4SE/SFSE .dll (مع تنبيه Address Library تلقائياً)، وإصلاح الحفاظ على مجلدات SKSE/F4SE/SFSE/NVSE/NativeMods عند فك الأرشيف",
+        titleEn: "Smarter archive inspection & preserved plugin folder roots",
+        detailEn:
+          "Extended pre-install archive checks for Bannerlord, RimWorld, Sims 4, BG3, and Bethesda SKSE/F4SE/SFSE .dll mods (including Address Library detection), and preserved top-level SKSE/F4SE/SFSE/NVSE/NativeMods folders during extraction",
+      },
+    ],
+  },
+  {
     version: "1.5.9",
     items: [
       {

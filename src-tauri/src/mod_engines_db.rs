@@ -257,6 +257,35 @@ impl ModEngineDb {
                 search_dirs.push(game_root.join("ME3Tweaks"));
                 search_dirs.push(game_root.to_path_buf());
             }
+            "bg3mm" => {
+                search_dirs.push(game_root.join("BG3ModManager"));
+            }
+            "witcher3-script-merger" => {
+                search_dirs.push(game_root.join("ScriptMerger"));
+                search_dirs.push(game_root.join("WitcherScriptMerger"));
+            }
+            "xcom2-aml" => {
+                search_dirs.push(game_root.join("AML"));
+                search_dirs.push(game_root.join("AlternativeModLauncher"));
+            }
+            "irony-mod-manager" => {
+                search_dirs.push(game_root.join("IronyModManager"));
+            }
+            "prey-chairloader" => {
+                search_dirs.push(game_root.join("Chairloader"));
+            }
+            "fo76-quickconfig" => {
+                search_dirs.push(game_root.join("QuickConfiguration"));
+            }
+            "hollowknight-lumafly" => {
+                search_dirs.push(game_root.join("Lumafly"));
+            }
+            "nms-amumss" => {
+                search_dirs.push(game_root.join("AMUMSS"));
+            }
+            "totalwar-rpfm" => {
+                search_dirs.push(game_root.join("RPFM"));
+            }
             _ => {}
         }
 
