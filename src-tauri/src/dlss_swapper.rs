@@ -1,7 +1,9 @@
 use crate::analyzer::detect_anticheat_for_game;
+use crate::http::{clear_readonly_if_needed, download_file_with_progress, get_text_with_retry};
 use crate::installer::is_game_exe_running;
 use crate::models::{
-    AppError, DlssManifestSummary, GameSwappableDll, ManifestDllRecord, SwappableDllKind,
+    AppError, DlssManifestSummary, DownloadProgressEvent, GameSwappableDll, ManifestDllRecord,
+    SwappableDllKind,
 };
 use md5::{Digest, Md5};
 use pelite::pe64::{Pe, PeFile};
@@ -258,14 +260,8 @@ pub fn fetch_or_load_manifest(
         }
     }
 
-    match ureq::get(DLSS_SWAPPER_MANIFEST_URL)
-        .timeout(Duration::from_secs(20))
-        .call()
-    {
-        Ok(resp) => {
-            let raw = resp.into_string().map_err(|e| {
-                AppError::Validation(format!("Failed to read DLSS manifest: {e}"))
-            })?;
+    match get_text_with_retry(DLSS_SWAPPER_MANIFEST_URL, &[], 3) {
+        Ok((raw, _)) => {
             std::fs::create_dir_all(data_dir)?;
             std::fs::write(&manifest_path, &raw)?;
             let now = SystemTime::now()
@@ -434,41 +430,91 @@ pub fn extract_verified_dll_from_zip(
     Ok(())
 }
 
+fn dlss_swap_task_id(kind: SwappableDllKind) -> String {
+    let key = match kind {
+        SwappableDllKind::Dlss => "dlss",
+        SwappableDllKind::DlssG => "dlssG",
+        SwappableDllKind::DlssD => "dlssD",
+        SwappableDllKind::Xess => "xess",
+        SwappableDllKind::Fsr31Dx12 => "fsr31Dx12",
+    };
+    format!("dlssSwap:{key}")
+}
+
 pub fn ensure_cached_dll(
     record: &ManifestDllRecord,
     cache_dir: &Path,
+) -> Result<PathBuf, AppError> {
+    ensure_cached_dll_with_progress(record, cache_dir, None)
+}
+
+pub fn ensure_cached_dll_with_progress(
+    record: &ManifestDllRecord,
+    cache_dir: &Path,
+    mut on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
 ) -> Result<PathBuf, AppError> {
     if !record.download_url.trim().starts_with("https://") {
         return Err(AppError::Validation(
             "DLL download URL must use https://".into(),
         ));
     }
+    let task_id = dlss_swap_task_id(record.kind);
+    let label = format!("{} v{}", record.kind.filename(), record.version);
     let zip_path = cache_zip_path(cache_dir, record.kind, &record.version, &record.md5_hash);
+
+    // If a cached ZIP exists, verify its zip MD5 (if known); purge immediately if corrupt!
+    if zip_path.is_file() && !record.zip_md5_hash.is_empty() {
+        let valid_zip = md5_file(&zip_path)
+            .map(|h| h.eq_ignore_ascii_case(&record.zip_md5_hash))
+            .unwrap_or(false);
+        if !valid_zip {
+            let _ = std::fs::remove_file(&zip_path);
+        }
+    }
+
     if !zip_path.is_file() {
         if let Some(parent) = zip_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let resp = ureq::get(&record.download_url)
-            .timeout(Duration::from_secs(60))
-            .call()
-            .map_err(|e| AppError::Validation(format!("Download failed: {e}")))?;
-        let mut reader = resp.into_reader();
-        let tmp_zip = zip_path.with_extension("zip.part");
-        {
-            let mut out = File::create(&tmp_zip)?;
-            std::io::copy(&mut reader, &mut out)?;
-        }
+        let mut forward = |ev: DownloadProgressEvent| {
+            if let Some(cb) = on_progress.as_deref_mut() {
+                cb(ev);
+            }
+        };
+        download_file_with_progress(
+            &record.download_url,
+            &zip_path,
+            &task_id,
+            &label,
+            Some(record.zip_file_size).filter(|&n| n > 0),
+            3,
+            Some(&mut forward),
+        )?;
+
         if !record.zip_md5_hash.is_empty() {
-            let actual_zip_md5 = md5_file(&tmp_zip)?;
+            if let Some(cb) = on_progress.as_deref_mut() {
+                cb(DownloadProgressEvent {
+                    task_id: task_id.clone(),
+                    label: label.clone(),
+                    stage: "verifying".into(),
+                    downloaded_bytes: record.zip_file_size,
+                    total_bytes: Some(record.zip_file_size).filter(|&n| n > 0),
+                    percent: Some(100.0),
+                    speed_bps: 0,
+                    attempt: 1,
+                    max_attempts: 3,
+                    detail: None,
+                });
+            }
+            let actual_zip_md5 = md5_file(&zip_path)?;
             if !actual_zip_md5.eq_ignore_ascii_case(&record.zip_md5_hash) {
-                let _ = std::fs::remove_file(&tmp_zip);
+                let _ = std::fs::remove_file(&zip_path);
                 return Err(AppError::Validation(format!(
                     "Downloaded ZIP checksum mismatch (expected {}, got {actual_zip_md5})",
                     record.zip_md5_hash
                 )));
             }
         }
-        std::fs::rename(&tmp_zip, &zip_path)?;
     }
 
     let extracted_dll = zip_path.with_extension("dll");
@@ -478,13 +524,35 @@ pub fn ensure_cached_dll(
                 return Ok(extracted_dll);
             }
         }
+        let _ = std::fs::remove_file(&extracted_dll);
     }
-    extract_verified_dll_from_zip(
+
+    if let Some(cb) = on_progress.as_deref_mut() {
+        cb(DownloadProgressEvent {
+            task_id: task_id.clone(),
+            label: label.clone(),
+            stage: "extracting".into(),
+            downloaded_bytes: record.zip_file_size,
+            total_bytes: Some(record.zip_file_size).filter(|&n| n > 0),
+            percent: Some(100.0),
+            speed_bps: 0,
+            attempt: 1,
+            max_attempts: 3,
+            detail: None,
+        });
+    }
+
+    if let Err(err) = extract_verified_dll_from_zip(
         &zip_path,
         record.kind.filename(),
         &record.md5_hash,
         &extracted_dll,
-    )?;
+    ) {
+        // Purge corrupt cached ZIP so the next attempt re-downloads cleanly
+        let _ = std::fs::remove_file(&zip_path);
+        let _ = std::fs::remove_file(&extracted_dll);
+        return Err(err);
+    }
     Ok(extracted_dll)
 }
 
@@ -497,6 +565,31 @@ pub fn swap_game_dll(
     record: &ManifestDllRecord,
     cache_dir: &Path,
     backups_dir: &Path,
+) -> Result<(), AppError> {
+    swap_game_dll_with_progress(
+        game_name,
+        game_root,
+        exe_path,
+        game_id,
+        target_path,
+        record,
+        cache_dir,
+        backups_dir,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn swap_game_dll_with_progress(
+    game_name: &str,
+    game_root: &Path,
+    exe_path: &Path,
+    game_id: &str,
+    target_path: &Path,
+    record: &ManifestDllRecord,
+    cache_dir: &Path,
+    backups_dir: &Path,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
 ) -> Result<(), AppError> {
     let ac = detect_anticheat_for_game(game_name, game_root, exe_path);
     if ac.detected {
@@ -514,7 +607,7 @@ pub fn swap_game_dll(
         )));
     }
 
-    let verified_src = ensure_cached_dll(record, cache_dir)?;
+    let verified_src = ensure_cached_dll_with_progress(record, cache_dir, on_progress)?;
     let bak = backup_dll_path(backups_dir, game_id, record.kind);
     if !bak.is_file() {
         if let Some(parent) = bak.parent() {
@@ -523,6 +616,7 @@ pub fn swap_game_dll(
         std::fs::copy(target_path, &bak)?;
     }
 
+    clear_readonly_if_needed(target_path);
     std::fs::copy(&verified_src, target_path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             AppError::AccessDenied(e.to_string())
@@ -549,6 +643,7 @@ pub fn restore_game_dll(
     if !bak.is_file() {
         return Err(AppError::NotFound("No original backup found".into()));
     }
+    clear_readonly_if_needed(target_path);
     std::fs::copy(&bak, target_path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             AppError::AccessDenied(e.to_string())

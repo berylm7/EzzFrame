@@ -1,15 +1,16 @@
 use crate::analyzer::detect_anticheat_for_game;
+use crate::http::{download_file_with_progress, get_text_with_retry};
 use crate::installer::is_game_exe_running;
 use crate::models::{
-    AppError, BackupRecord, GameEntry, GraphicsApi, MfgUnlockerGameStatus, MfgUnlockerManifest,
-    MfgUnlockerPackageInfo,
+    AppError, BackupRecord, DownloadProgressEvent, GameEntry, GraphicsApi, MfgUnlockerGameStatus,
+    MfgUnlockerManifest, MfgUnlockerPackageInfo,
 };
 use crate::packages::{normalize_release_tag, sha256_file};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MFG_UNLOCKER_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/dashdogy/MFG-Unlocker/releases/latest";
@@ -124,50 +125,22 @@ pub fn fetch_latest_mfg_unlocker_release() -> Result<MfgUnlockerReleaseAsset, Ap
 }
 
 pub fn fetch_sha256sums(url: &str) -> Result<HashMap<String, String>, AppError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .build();
-    let body = agent
-        .get(url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("Failed downloading SHA256SUMS.txt: {e}")))?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed reading SHA256SUMS.txt: {e}")))?;
+    let (body, _) = get_text_with_retry(url, &[], 3)
+        .map_err(|e| AppError::Validation(format!("Failed downloading SHA256SUMS.txt: {e}")))?;
     Ok(parse_sha256sums(&body))
 }
 
 pub fn download_mfg_unlocker_archive(url: &str, dest_path: &Path) -> Result<(), AppError> {
-    if !url.trim().starts_with("https://") {
-        return Err(AppError::Validation(
-            "MFG Unlocker download URL must use https://".into(),
-        ));
-    }
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = dest_path.with_extension("part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(300))
-        .build();
-    let resp = agent
-        .get(url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("MFG Unlocker download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp)?;
-    let res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(AppError::Io(e));
-    }
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(dest_path);
-    }
-    std::fs::rename(&tmp, dest_path)?;
-    Ok(())
+    download_mfg_unlocker_archive_with_progress(url, dest_path, "MFG Unlocker", None)
+}
+
+pub fn download_mfg_unlocker_archive_with_progress(
+    url: &str,
+    dest_path: &Path,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(), AppError> {
+    download_file_with_progress(url, dest_path, "mfgUnlocker", label, None, 3, on_progress)
 }
 
 fn safe_rel_entry(raw: &str) -> Result<PathBuf, AppError> {

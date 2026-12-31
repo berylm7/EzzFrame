@@ -1,11 +1,14 @@
-use crate::models::{AppError, AppUpdateInfo, PackageCapabilities, PackageInfo};
+use crate::http::{download_file_with_progress, get_text_with_retry};
+use crate::models::{
+    AppError, AppUpdateInfo, DownloadProgressEvent, PackageCapabilities, PackageInfo,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use zip::ZipArchive;
 
 pub const GITHUB_LATEST_RELEASE_URL: &str =
@@ -120,33 +123,23 @@ fn parse_github_expanded_assets_html(html: &str, repo: &str) -> Vec<RawGithubAss
 /// `/releases/latest` redirect + `/releases/expanded_assets/<tag>` page when
 /// unauthenticated API rate limits (HTTP 403) are hit.
 pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .build();
-
     let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    if let Ok(resp) = agent
-        .get(&api_url)
-        .set("User-Agent", "EzzFrame/1.5")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-    {
-        if let Ok(body) = resp.into_string() {
-            if !body.trim().is_empty() {
-                return Ok(body);
-            }
+    if let Ok((body, _)) = get_text_with_retry(
+        &api_url,
+        &[("Accept", "application/vnd.github+json")],
+        2,
+    ) {
+        if !body.trim().is_empty() {
+            return Ok(body);
         }
     }
 
     // Fallback: public GitHub web redirect (not subject to 60/hr REST API rate limit)
     let web_latest_url = format!("https://github.com/{repo}/releases/latest");
-    let latest_resp = agent
-        .get(&web_latest_url)
-        .set("User-Agent", "EzzFrame/1.5")
-        .call()
-        .map_err(|e| AppError::Validation(format!("GitHub release lookup failed for {repo}: {e}")))?;
+    let (_, final_url) = get_text_with_retry(&web_latest_url, &[], 2).map_err(|e| {
+        AppError::Validation(format!("GitHub release lookup failed for {repo}: {e}"))
+    })?;
 
-    let final_url = latest_resp.get_url().to_string();
     let tag_raw = final_url
         .split(['?', '#'])
         .next()
@@ -164,17 +157,11 @@ pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> 
     let tag_name = percent_decode_filename(&tag_raw);
 
     let expanded_url = format!("https://github.com/{repo}/releases/expanded_assets/{tag_raw}");
-    let expanded_html = agent
-        .get(&expanded_url)
-        .set("User-Agent", "EzzFrame/1.5")
-        .call()
-        .map_err(|e| {
-            AppError::Validation(format!(
-                "GitHub expanded assets lookup failed for {repo} ({tag_name}): {e}"
-            ))
-        })?
-        .into_string()
-        .map_err(|e| AppError::Validation(format!("Failed reading GitHub assets page: {e}")))?;
+    let (expanded_html, _) = get_text_with_retry(&expanded_url, &[], 2).map_err(|e| {
+        AppError::Validation(format!(
+            "GitHub expanded assets lookup failed for {repo} ({tag_name}): {e}"
+        ))
+    })?;
 
     let assets = parse_github_expanded_assets_html(&expanded_html, repo);
     let release = RawGithubRelease {
@@ -239,36 +226,17 @@ pub fn fetch_latest_github_release() -> Result<GithubReleaseInfo, AppError> {
 }
 
 pub fn download_release_zip(url: &str, dest_path: &Path) -> Result<(), AppError> {
-    if !url.trim().starts_with("https://") {
-        return Err(AppError::Validation(
-            "Download URL must use https://".into(),
-        ));
-    }
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp_path = dest_path.with_extension("zip.part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(300))
-        .build();
-    let resp = agent
-        .get(url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("Engine download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp_path)?;
-    let copy_res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = copy_res {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(AppError::Io(e));
-    }
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(dest_path);
-    }
-    std::fs::rename(&tmp_path, dest_path)?;
-    Ok(())
+    download_release_zip_with_progress(url, dest_path, "engine", "dlssg_for_sm86", None)
+}
+
+pub fn download_release_zip_with_progress(
+    url: &str,
+    dest_path: &Path,
+    task_id: &str,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(), AppError> {
+    download_file_with_progress(url, dest_path, task_id, label, None, 3, on_progress)
 }
 
 pub fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {

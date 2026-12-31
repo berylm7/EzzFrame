@@ -5,10 +5,12 @@ import type {
   DlssManifestSummary,
   DlssPresetOverride,
   DlssPresetStatus,
+  DownloadProgressEvent,
   GameSwappableDll,
   ManifestDllRecord,
   SwappableDllKind,
 } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface DlssSwapperTabProps {
   t: Dictionary;
@@ -16,6 +18,7 @@ interface DlssSwapperTabProps {
   manifest: DlssManifestSummary | null;
   loadingManifest: boolean;
   busyDllOp: { kind: SwappableDllKind; op: "swap" | "restore" } | null;
+  downloadsByTask: Record<string, DownloadProgressEvent>;
   dlssPreset: DlssPresetStatus | null;
   savingPreset: boolean;
   onRefreshManifest: () => void;
@@ -49,6 +52,7 @@ export function DlssSwapperTab({
   manifest,
   loadingManifest,
   busyDllOp,
+  downloadsByTask,
   dlssPreset,
   savingPreset,
   onRefreshManifest,
@@ -177,12 +181,13 @@ export function DlssSwapperTab({
               chosenRecord &&
               dll.md5Hash &&
               chosenRecord.md5Hash.toUpperCase() === dll.md5Hash.toUpperCase();
+            const rowProgress = isSwappingThis
+              ? downloadsByTask[`dlssSwap:${dll.kind}`] ?? null
+              : null;
 
             return (
-              <div
-                key={dll.kind}
-                className="py-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-              >
+              <div key={dll.kind} className="py-5 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="text-[15px] font-medium text-[#ededed]">
@@ -276,6 +281,11 @@ export function DlssSwapperTab({
                     </button>
                   )}
                 </div>
+                </div>
+
+                {rowProgress && (
+                  <DownloadProgressBar t={t} progress={rowProgress} compact />
+                )}
               </div>
             );
           })}

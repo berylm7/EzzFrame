@@ -36,6 +36,8 @@ import type {
 
 export const api = {
   getBootstrapState: () => invoke<BootstrapState>("get_bootstrap_state"),
+  markWhatsNewSeen: (version: string) =>
+    invoke<void>("mark_whats_new_seen", { version }),
   setLanguage: (language: "ar" | "en") =>
     invoke<void>("set_language", { language }),
   importPackage: (zipPath: string) =>

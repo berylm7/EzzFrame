@@ -1,9 +1,11 @@
 import type { Dictionary } from "../i18n";
 import type {
+  DownloadProgressEvent,
   GpuFamily,
   OptiScalerConfig,
   OptiScalerGameStatus,
 } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface OptiScalerTabProps {
   t: Dictionary;
@@ -11,6 +13,7 @@ interface OptiScalerTabProps {
   status: OptiScalerGameStatus | null;
   config: OptiScalerConfig;
   busy: string | null;
+  downloadProgress: DownloadProgressEvent | null;
   onChangeConfig: (next: OptiScalerConfig) => void;
   onInstall: () => void;
   onUninstall: () => void;
@@ -23,6 +26,7 @@ export function OptiScalerTab({
   status,
   config,
   busy,
+  downloadProgress,
   onChangeConfig,
   onInstall,
   onUninstall,
@@ -265,6 +269,10 @@ export function OptiScalerTab({
                 ? t.applyConfigAction
                 : t.optiInstallAction}
           </button>
+
+          {busy === "optiInstall" && downloadProgress && (
+            <DownloadProgressBar t={t} progress={downloadProgress} compact />
+          )}
 
           {isInstalled && (
             <button

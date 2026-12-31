@@ -222,6 +222,8 @@ export interface LogDiagnostics {
 export interface BootstrapState {
   system: SystemReadiness;
   language: "ar" | "en";
+  appVersion: string;
+  lastSeenAppVersion: string | null;
   activePackageId: string | null;
   packages: PackageInfo[];
   detectedDownloadZips: string[];
@@ -229,10 +231,32 @@ export interface BootstrapState {
   games: GameEntry[];
 }
 
+export interface DownloadProgressEvent {
+  taskId: string;
+  label: string;
+  stage:
+    | "connecting"
+    | "downloading"
+    | "retrying"
+    | "verifying"
+    | "extracting"
+    | "done"
+    | "error"
+    | string;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+  speedBps: number;
+  attempt: number;
+  maxAttempts: number;
+  detail?: string | null;
+}
+
 export interface AutoUpdateResult {
   status: "up_to_date" | "updated" | "offline";
   version: string | null;
   package: PackageInfo | null;
+  error?: string | null;
 }
 
 export interface AppUpdateInfo {

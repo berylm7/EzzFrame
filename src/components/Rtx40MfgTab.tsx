@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Play } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type { MfgUnlockerGameStatus } from "../types";
+import type { DownloadProgressEvent, MfgUnlockerGameStatus } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface Rtx40MfgTabProps {
   t: Dictionary;
@@ -9,6 +10,7 @@ interface Rtx40MfgTabProps {
   status: MfgUnlockerGameStatus | null;
   selectedProxy: string;
   busy: string | null;
+  downloadProgress: DownloadProgressEvent | null;
   onChangeProxy: (proxy: string) => void;
   onInstall: () => void;
   onUninstall: () => void;
@@ -42,6 +44,7 @@ export function Rtx40MfgTab({
   status,
   selectedProxy,
   busy,
+  downloadProgress,
   onChangeProxy,
   onInstall,
   onUninstall,
@@ -318,6 +321,10 @@ export function Rtx40MfgTab({
               <Play className="w-4 h-4" strokeWidth={1.75} />
               <span>{t.launchGame}</span>
             </button>
+          )}
+
+          {busy === "mfgInstall" && downloadProgress && (
+            <DownloadProgressBar t={t} progress={downloadProgress} compact />
           )}
 
           {isInstalled && (

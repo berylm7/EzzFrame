@@ -1,14 +1,15 @@
 use crate::analyzer::detect_anticheat_for_game;
+use crate::http::download_file_with_progress;
 use crate::installer::is_game_exe_running;
 use crate::models::{
-    AppError, BackupRecord, GameEntry, GameSource, GpuFamily, GraphicsApi, OptiScalerConfig,
-    OptiScalerGameStatus, OptiScalerManifest, OptiScalerPackageInfo,
+    AppError, BackupRecord, DownloadProgressEvent, GameEntry, GameSource, GpuFamily, GraphicsApi,
+    OptiScalerConfig, OptiScalerGameStatus, OptiScalerManifest, OptiScalerPackageInfo,
 };
 use crate::packages::normalize_release_tag;
 use serde::Deserialize;
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const OPTISCALER_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/optiscaler/OptiScaler/releases/latest";
@@ -75,36 +76,16 @@ pub fn fetch_latest_optiscaler_release() -> Result<OptiScalerReleaseAsset, AppEr
 }
 
 pub fn download_optiscaler_archive(url: &str, dest_path: &Path) -> Result<(), AppError> {
-    if !url.trim().starts_with("https://") {
-        return Err(AppError::Validation(
-            "OptiScaler download URL must use https://".into(),
-        ));
-    }
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = dest_path.with_extension("part");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(300))
-        .build();
-    let resp = agent
-        .get(url)
-        .set("User-Agent", "EzzFrame/1.4")
-        .call()
-        .map_err(|e| AppError::Validation(format!("OptiScaler download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut out = File::create(&tmp)?;
-    let res = std::io::copy(&mut reader, &mut out);
-    drop(out);
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(AppError::Io(e));
-    }
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(dest_path);
-    }
-    std::fs::rename(&tmp, dest_path)?;
-    Ok(())
+    download_optiscaler_archive_with_progress(url, dest_path, "OptiScaler", None)
+}
+
+pub fn download_optiscaler_archive_with_progress(
+    url: &str,
+    dest_path: &Path,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(), AppError> {
+    download_file_with_progress(url, dest_path, "optiscaler", label, None, 3, on_progress)
 }
 
 fn safe_rel_entry(raw: &str) -> Result<PathBuf, AppError> {

@@ -156,6 +156,14 @@ export interface Dictionary {
   appUpdateAvailable: string;
   appUpdateNow: string;
   appUpdating: string;
+  dlStageConnecting: string;
+  dlStageDownloading: string;
+  dlStageRetrying: string;
+  dlStageVerifying: string;
+  dlStageExtracting: string;
+  whatsNewTitle: string;
+  whatsNewSubtitle: string;
+  whatsNewDismiss: string;
   hagsFixBanner: string;
   hagsFixButton: string;
   dlss4PresetTitle: string;
@@ -555,7 +563,15 @@ export const dict: Record<Lang, Dictionary> = {
     engineSyncingHint: "جاري تجهيز أحدث إصدار من محرك Frame Gen تلقائياً...",
     toastEngineAutoUpdated: "تم تحديث محرك Frame Gen تلقائياً إلى الإصدار",
     toastEngineOfflineNeeded:
-      "تعذر تحميل محرك Frame Gen بدون إنترنت — اتصل بالإنترنت لمرة واحدة ليتم تحميله تلقائياً.",
+      "تعذر تحميل محرك Frame Gen — تأكد من الاتصال بالإنترنت أو جرّب تشغيل Cloudflare WARP إذا كان GitHub بطيئاً أو محجوباً.",
+    dlStageConnecting: "جاري الاتصال بالسيرفر...",
+    dlStageDownloading: "جاري التحميل...",
+    dlStageRetrying: "انقطع الاتصال — جاري إعادة المحاولة",
+    dlStageVerifying: "جاري التحقق من سلامة الملف...",
+    dlStageExtracting: "جاري فك الضغط والتجهيز...",
+    whatsNewTitle: "ما الجديد في هذا التحديث",
+    whatsNewSubtitle: "أهم الإضافات والتحسينات التي وصلت في الإصدار",
+    whatsNewDismiss: "فهمت، متابعة",
     supportButton: "دعم المطور",
     discordButton: "ديسكورد",
     discordTooltip: "انضم لسيرفر الديسكورد للشكاوى والمشاكل وطلبات الألعاب",
@@ -1007,7 +1023,15 @@ export const dict: Record<Lang, Dictionary> = {
     engineSyncingHint: "Fetching latest Frame Gen engine automatically...",
     toastEngineAutoUpdated: "Frame Gen engine updated automatically to",
     toastEngineOfflineNeeded:
-      "Could not fetch Frame Gen engine offline — connect once so EzzFrame can download it automatically.",
+      "Could not download Frame Gen engine — check your internet connection or try Cloudflare WARP if GitHub is throttled.",
+    dlStageConnecting: "Connecting to server...",
+    dlStageDownloading: "Downloading...",
+    dlStageRetrying: "Connection interrupted — retrying",
+    dlStageVerifying: "Verifying file integrity...",
+    dlStageExtracting: "Extracting files...",
+    whatsNewTitle: "What's New in This Update",
+    whatsNewSubtitle: "Key additions and improvements in version",
+    whatsNewDismiss: "Got it, continue",
     supportButton: "Support Developer",
     discordButton: "Discord",
     discordTooltip: "Join our Discord server for support, bug reports & game requests",

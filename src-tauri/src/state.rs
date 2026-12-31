@@ -38,6 +38,8 @@ pub struct AppState {
     pub last_mfg_unlocker_check_ts: u64,
     #[serde(default)]
     pub game_mods: HashMap<String, Vec<InstalledGameMod>>,
+    #[serde(default)]
+    pub last_seen_app_version: Option<String>,
 }
 
 impl Default for AppState {
@@ -61,6 +63,7 @@ impl Default for AppState {
             mfg_unlocker_manifests: HashMap::new(),
             last_mfg_unlocker_check_ts: 0,
             game_mods: HashMap::new(),
+            last_seen_app_version: None,
         }
     }
 }

@@ -2,6 +2,7 @@ pub mod analyzer;
 pub mod arabic_patches;
 pub mod dlss_swapper;
 pub mod game_mods;
+pub mod http;
 pub mod ini;
 pub mod installer;
 pub mod logs;
@@ -22,7 +23,7 @@ use crate::arabic_patches::{
 };
 use crate::dlss_swapper::{
     ensure_cached_dll, fetch_or_load_manifest, resolve_authoritative_record, restore_game_dll,
-    scan_game_swappable_dlls, swap_game_dll, validate_swappable_target_path,
+    scan_game_swappable_dlls, swap_game_dll_with_progress, validate_swappable_target_path,
 };
 use crate::game_mods::{
     build_game_mod_status, build_mod_catalog_games, install_local_mod_for_game,
@@ -35,19 +36,19 @@ use crate::installer::{
 };
 use crate::logs::inspect_game_log;
 use crate::mfg_unlocker::{
-    build_mfg_unlocker_status, download_mfg_unlocker_archive, extract_mfg_unlocker_archive,
-    fetch_latest_mfg_unlocker_release, fetch_sha256sums, install_mfg_unlocker,
-    uninstall_mfg_unlocker,
+    build_mfg_unlocker_status, download_mfg_unlocker_archive_with_progress,
+    extract_mfg_unlocker_archive, fetch_latest_mfg_unlocker_release, fetch_sha256sums,
+    install_mfg_unlocker, uninstall_mfg_unlocker,
 };
 use crate::models::{
     AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
     ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
-    DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, GameAnalysis, GameArtwork,
-    GameEntry, GameModStatus, GameSwappableDll, IniConfig, LogDiagnostics, ManifestDllRecord,
-    MfgUnlockerGameStatus, MfgUnlockerPackageInfo, ModCatalogGame, OptiScalerConfig,
-    OptiScalerGameStatus,
-    OptiScalerPackageInfo, PackageCapabilities, PackageInfo, ResolvedSavePath, RestoreAllSummary,
-    SaveFileCatalog, SaveFileManifest, SwappableDllKind, SystemReadiness,
+    DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, DownloadProgressEvent, GameAnalysis,
+    GameArtwork, GameEntry, GameModStatus, GameSwappableDll, IniConfig, LogDiagnostics,
+    ManifestDllRecord, MfgUnlockerGameStatus, MfgUnlockerPackageInfo, ModCatalogGame,
+    OptiScalerConfig, OptiScalerGameStatus, OptiScalerPackageInfo, PackageCapabilities,
+    PackageInfo, ResolvedSavePath, RestoreAllSummary, SaveFileCatalog, SaveFileManifest,
+    SwappableDllKind, SystemReadiness,
 };
 use crate::save_files::{
     download_and_verify_catalog_save, export_save_folder_to_zip, fetch_or_load_save_catalog,
@@ -59,12 +60,13 @@ use crate::nvapi_drs::{
     set_game_dlss_preset,
 };
 use crate::optiscaler::{
-    build_optiscaler_status, download_optiscaler_archive, extract_optiscaler_archive,
-    fetch_latest_optiscaler_release, install_optiscaler, uninstall_optiscaler,
+    build_optiscaler_status, download_optiscaler_archive_with_progress,
+    extract_optiscaler_archive, fetch_latest_optiscaler_release, install_optiscaler,
+    uninstall_optiscaler,
 };
 use crate::packages::{
-    check_app_update, detect_download_zips, download_release_zip, fetch_latest_github_release,
-    import_package_zip, should_update_engine,
+    check_app_update, detect_download_zips, download_release_zip_with_progress,
+    fetch_latest_github_release, import_package_zip, should_update_engine,
 };
 use crate::scanner::{
     create_manual_game_entry, deduplicate_games, load_game_artwork, scan_all_games,
@@ -75,13 +77,47 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::async_runtime::Mutex as AsyncMutex;
+use tauri::{Emitter, State};
+
+#[derive(Default)]
+pub struct SyncLocks {
+    pub engine: AsyncMutex<()>,
+    pub optiscaler: AsyncMutex<()>,
+    pub mfg_unlocker: AsyncMutex<()>,
+}
+
+fn emit_download_stage(
+    app: &tauri::AppHandle,
+    task_id: &str,
+    label: &str,
+    stage: &str,
+    detail: Option<String>,
+) {
+    let _ = app.emit(
+        "download-progress",
+        DownloadProgressEvent {
+            task_id: task_id.to_string(),
+            label: label.to_string(),
+            stage: stage.to_string(),
+            downloaded_bytes: 0,
+            total_bytes: None,
+            percent: if stage == "done" { Some(100.0) } else { None },
+            speed_bps: 0,
+            attempt: 1,
+            max_attempts: 3,
+            detail,
+        },
+    );
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BootstrapState {
     pub system: SystemReadiness,
     pub language: String,
+    pub app_version: String,
+    pub last_seen_app_version: Option<String>,
     pub active_package_id: Option<String>,
     pub packages: Vec<PackageInfo>,
     pub detected_download_zips: Vec<String>,
@@ -247,12 +283,31 @@ fn get_bootstrap_state(ctx: State<'_, Mutex<ManagerContext>>) -> Result<Bootstra
     Ok(BootstrapState {
         system,
         language: guard.state.language.clone(),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        last_seen_app_version: guard.state.last_seen_app_version.clone(),
         active_package_id: guard.state.active_package_id.clone(),
         packages: guard.state.packages.clone(),
         detected_download_zips: detected,
         custom_scan_dirs: guard.state.custom_scan_dirs.clone(),
         games: guard.games_cache.clone(),
     })
+}
+
+#[tauri::command]
+fn mark_whats_new_seen(
+    version: String,
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<(), AppError> {
+    let mut guard = ctx
+        .lock()
+        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+    let trimmed = version.trim();
+    guard.state.last_seen_app_version = if trimmed.is_empty() {
+        Some(env!("CARGO_PKG_VERSION").to_string())
+    } else {
+        Some(trimmed.to_string())
+    };
+    guard.save()
 }
 
 #[tauri::command]
@@ -986,6 +1041,7 @@ async fn install_app_update_cmd(
 
     // Always resolve authoritative update asset URL from official GitHub release API
     let current = env!("CARGO_PKG_VERSION").to_string();
+    let app_bg = app.clone();
     let dest = tauri::async_runtime::spawn_blocking(move || -> Result<PathBuf, AppError> {
         let info = check_app_update(&current);
         let url = info.download_url.ok_or_else(|| {
@@ -1012,9 +1068,28 @@ async fn install_app_update_cmd(
         } else {
             "EzzFrame-setup.exe".into()
         };
-        let dest = updates_dir.join(filename);
-        download_release_zip(&url, &dest)?;
-        Ok(dest)
+        let dest = updates_dir.join(&filename);
+        let app_for_progress = app_bg.clone();
+        let mut emit_cb = move |ev: DownloadProgressEvent| {
+            let _ = app_for_progress.emit("download-progress", ev);
+        };
+        let dl_res = download_release_zip_with_progress(
+            &url,
+            &dest,
+            "appUpdate",
+            &format!("EzzFrame v{}", info.latest_version.as_deref().unwrap_or("update")),
+            Some(&mut emit_cb),
+        );
+        match dl_res {
+            Ok(()) => {
+                emit_download_stage(&app_bg, "appUpdate", &filename, "done", None);
+                Ok(dest)
+            }
+            Err(e) => {
+                emit_download_stage(&app_bg, "appUpdate", &filename, "error", Some(e.to_string()));
+                Err(e)
+            }
+        }
     })
     .await
     .map_err(|e| AppError::Validation(format!("Update download task failed: {e}")))??;
@@ -1313,6 +1388,7 @@ fn scan_game_dlss_dlls(
 
 #[tauri::command]
 async fn swap_game_dlss_cmd(
+    app: tauri::AppHandle,
     game_id: String,
     target_path: String,
     record: ManifestDllRecord,
@@ -1334,7 +1410,21 @@ async fn swap_game_dlss_cmd(
             verified_record.kind,
         )?;
 
-        match swap_game_dll(
+        let kind_key = match verified_record.kind {
+            SwappableDllKind::Dlss => "dlss",
+            SwappableDllKind::DlssG => "dlssG",
+            SwappableDllKind::DlssD => "dlssD",
+            SwappableDllKind::Xess => "xess",
+            SwappableDllKind::Fsr31Dx12 => "fsr31Dx12",
+        };
+        let task_id = format!("dlssSwap:{kind_key}");
+        let label = format!("{} v{}", verified_record.kind.filename(), verified_record.version);
+        let app_for_cb = app.clone();
+        let mut emit_cb = move |ev: DownloadProgressEvent| {
+            let _ = app_for_cb.emit("download-progress", ev);
+        };
+
+        let swap_res = match swap_game_dll_with_progress(
             &game.name,
             Path::new(&game.root_dir),
             Path::new(&game.exe_path),
@@ -1343,16 +1433,28 @@ async fn swap_game_dlss_cmd(
             &verified_record,
             &cache_dir,
             &backups_dir,
+            Some(&mut emit_cb),
         ) {
-            Ok(()) => {}
+            Ok(()) => Ok(()),
             Err(AppError::AccessDenied(_)) => {
                 let src = ensure_cached_dll(&verified_record, &cache_dir)?;
                 dispatch_elevated_operation(ElevatedOperation::SwapDll {
                     src_path: src,
                     dst_path: dst,
-                })?;
+                })
+                .map(|_| ())
             }
-            Err(e) => return Err(e),
+            Err(e) => Err(e),
+        };
+
+        match swap_res {
+            Ok(()) => {
+                emit_download_stage(&app, &task_id, &label, "done", None);
+            }
+            Err(e) => {
+                emit_download_stage(&app, &task_id, &label, "error", Some(e.to_string()));
+                return Err(e);
+            }
         }
 
         Ok(scan_game_swappable_dlls(
@@ -1411,23 +1513,30 @@ async fn restore_game_dlss_cmd(
 
 #[tauri::command]
 async fn auto_sync_engine_package(
+    app: tauri::AppHandle,
     force: bool,
     ctx: State<'_, Mutex<ManagerContext>>,
+    locks: State<'_, SyncLocks>,
 ) -> Result<AutoUpdateResult, AppError> {
+    // Serialize concurrent engine sync calls (e.g. startup auto-sync + user clicking Activate)
+    let _sync_guard = locks.engine.lock().await;
+
     const CHECK_COOLDOWN_SECS: u64 = 6 * 3600;
     let now_ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let (data_dir, active_version, last_check_ts, has_any_package) = {
+    let (data_dir, active_pkg, active_version, last_check_ts, has_any_package) = {
         let guard = ctx
             .lock()
             .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-        let active_ver = guard.active_package().map(|p| p.version);
+        let active = guard.active_package();
+        let active_ver = active.as_ref().map(|p| p.version.clone());
         let has_pkg = !guard.state.packages.is_empty();
         (
             guard.data_dir.clone(),
+            active,
             active_ver,
             guard.state.last_engine_check_ts,
             has_pkg,
@@ -1438,36 +1547,81 @@ async fn auto_sync_engine_package(
         return Ok(AutoUpdateResult {
             status: "up_to_date".into(),
             version: active_version,
-            package: None,
+            package: active_pkg,
+            error: None,
+        });
+    }
+
+    // If a previous serialized call just fetched the package seconds ago, reuse it immediately
+    if force && has_any_package && now_ts.saturating_sub(last_check_ts) < 60 {
+        return Ok(AutoUpdateResult {
+            status: "up_to_date".into(),
+            version: active_version,
+            package: active_pkg,
+            error: None,
         });
     }
 
     let pkgs_dir = data_dir.join("packages");
     let cache_dir = data_dir.join("cache").join("engine");
     let active_ver_bg = active_version.clone();
+    let app_bg = app.clone();
 
     let bg_outcome = tauri::async_runtime::spawn_blocking(move || {
+        emit_download_stage(&app_bg, "engine", "dlssg_for_sm86", "connecting", None);
         match fetch_latest_github_release() {
             Ok(release) => {
                 if !should_update_engine(active_ver_bg.as_deref(), &release.tag) {
+                    emit_download_stage(&app_bg, "engine", "dlssg_for_sm86", "done", None);
                     return Ok((false, Some(release.tag), None));
                 }
+                let label = format!("dlssg_for_sm86 v{}", release.tag);
                 let tmp_zip = cache_dir.join(&release.asset_name);
-                download_release_zip(&release.download_url, &tmp_zip)?;
+                let app_for_cb = app_bg.clone();
+                let mut emit_cb = move |ev: DownloadProgressEvent| {
+                    let _ = app_for_cb.emit("download-progress", ev);
+                };
+                if let Err(e) = download_release_zip_with_progress(
+                    &release.download_url,
+                    &tmp_zip,
+                    "engine",
+                    &label,
+                    Some(&mut emit_cb),
+                ) {
+                    emit_download_stage(&app_bg, "engine", &label, "error", Some(e.to_string()));
+                    return Err(e);
+                }
+                emit_download_stage(&app_bg, "engine", &label, "extracting", None);
                 let imported = import_package_zip(&tmp_zip, &pkgs_dir);
                 let _ = std::fs::remove_file(&tmp_zip);
-                let (info, hashes) = imported?;
-                Ok((true, Some(info.version.clone()), Some((info, hashes))))
+                match imported {
+                    Ok((info, hashes)) => {
+                        emit_download_stage(&app_bg, "engine", &label, "done", None);
+                        Ok((true, Some(info.version.clone()), Some((info, hashes))))
+                    }
+                    Err(e) => {
+                        emit_download_stage(&app_bg, "engine", &label, "error", Some(e.to_string()));
+                        Err(e)
+                    }
+                }
             }
             Err(net_err) => {
                 // Offline fallback on first run: silently import a local archive if present in Downloads
                 if !has_any_package {
                     for local_zip in detect_download_zips(&default_download_search_dirs()) {
                         if let Ok((info, hashes)) = import_package_zip(&local_zip, &pkgs_dir) {
+                            emit_download_stage(&app_bg, "engine", "dlssg_for_sm86", "done", None);
                             return Ok((true, Some(info.version.clone()), Some((info, hashes))));
                         }
                     }
                 }
+                emit_download_stage(
+                    &app_bg,
+                    "engine",
+                    "dlssg_for_sm86",
+                    "error",
+                    Some(net_err.to_string()),
+                );
                 Err(net_err)
             }
         }
@@ -1491,6 +1645,7 @@ async fn auto_sync_engine_package(
                 status: "updated".into(),
                 version: ver,
                 package: Some(info),
+                error: None,
             })
         }
         Ok((_, ver, _)) => {
@@ -1502,22 +1657,28 @@ async fn auto_sync_engine_package(
             Ok(AutoUpdateResult {
                 status: "up_to_date".into(),
                 version: ver.or(active_version),
-                package: None,
+                package: active_pkg,
+                error: None,
             })
         }
-        Err(_) => Ok(AutoUpdateResult {
+        Err(err) => Ok(AutoUpdateResult {
             status: "offline".into(),
             version: active_version,
             package: None,
+            error: Some(err.to_string()),
         }),
     }
 }
 
 #[tauri::command]
 async fn auto_sync_optiscaler_cmd(
+    app: tauri::AppHandle,
     force: bool,
     ctx: State<'_, Mutex<ManagerContext>>,
+    locks: State<'_, SyncLocks>,
 ) -> Result<Option<OptiScalerPackageInfo>, AppError> {
+    let _sync_guard = locks.optiscaler.lock().await;
+
     const CHECK_COOLDOWN_SECS: u64 = 12 * 3600;
     let now_ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1547,22 +1708,54 @@ async fn auto_sync_optiscaler_cmd(
     let current_ver = current_pkg.as_ref().map(|p| p.version.clone());
     let opti_root = data_dir.join("optiscaler");
     let cache_dir = data_dir.join("cache").join("optiscaler");
+    let app_bg = app.clone();
 
     let fetched = tauri::async_runtime::spawn_blocking(move || {
-        let release = fetch_latest_optiscaler_release()?;
+        emit_download_stage(&app_bg, "optiscaler", "OptiScaler", "connecting", None);
+        let release = match fetch_latest_optiscaler_release() {
+            Ok(r) => r,
+            Err(e) => {
+                emit_download_stage(&app_bg, "optiscaler", "OptiScaler", "error", Some(e.to_string()));
+                return Err(e);
+            }
+        };
         if has_valid
             && current_ver
                 .as_deref()
                 .map(|v| v.eq_ignore_ascii_case(&release.tag))
                 .unwrap_or(false)
         {
+            emit_download_stage(&app_bg, "optiscaler", "OptiScaler", "done", None);
             return Ok(None);
         }
+        let label = format!("OptiScaler v{}", release.tag);
         let archive_path = cache_dir.join(&release.asset_name);
-        download_optiscaler_archive(&release.download_url, &archive_path)?;
+        let app_for_cb = app_bg.clone();
+        let mut emit_cb = move |ev: DownloadProgressEvent| {
+            let _ = app_for_cb.emit("download-progress", ev);
+        };
+        if let Err(e) = download_optiscaler_archive_with_progress(
+            &release.download_url,
+            &archive_path,
+            &label,
+            Some(&mut emit_cb),
+        ) {
+            emit_download_stage(&app_bg, "optiscaler", &label, "error", Some(e.to_string()));
+            return Err(e);
+        }
+        emit_download_stage(&app_bg, "optiscaler", &label, "extracting", None);
         let extracted = extract_optiscaler_archive(&archive_path, &opti_root, &release.tag);
         let _ = std::fs::remove_file(&archive_path);
-        extracted.map(Some)
+        match extracted {
+            Ok(info) => {
+                emit_download_stage(&app_bg, "optiscaler", &label, "done", None);
+                Ok(Some(info))
+            }
+            Err(e) => {
+                emit_download_stage(&app_bg, "optiscaler", &label, "error", Some(e.to_string()));
+                Err(e)
+            }
+        }
     })
     .await
     .map_err(|e| AppError::Validation(format!("OptiScaler sync task failed: {e}")))?;
@@ -1619,14 +1812,16 @@ fn get_optiscaler_status_cmd(
 
 #[tauri::command]
 async fn install_optiscaler_cmd(
+    app: tauri::AppHandle,
     game_id: String,
     config: OptiScalerConfig,
     ctx: State<'_, Mutex<ManagerContext>>,
+    locks: State<'_, SyncLocks>,
 ) -> Result<OptiScalerGameStatus, AppError> {
     // Ensure OptiScaler v0.9.5+ package is downloaded & cached first
-    let pkg = match auto_sync_optiscaler_cmd(false, ctx.clone()).await? {
+    let pkg = match auto_sync_optiscaler_cmd(app.clone(), false, ctx.clone(), locks.clone()).await? {
         Some(p) if Path::new(&p.root_dir).join("OptiScaler.dll").is_file() => p,
-        _ => auto_sync_optiscaler_cmd(true, ctx.clone())
+        _ => auto_sync_optiscaler_cmd(app.clone(), true, ctx.clone(), locks.clone())
             .await?
             .ok_or_else(|| {
                 AppError::Validation(
@@ -1729,9 +1924,13 @@ fn uninstall_optiscaler_cmd(
 
 #[tauri::command]
 async fn auto_sync_mfg_unlocker_cmd(
+    app: tauri::AppHandle,
     force: bool,
     ctx: State<'_, Mutex<ManagerContext>>,
+    locks: State<'_, SyncLocks>,
 ) -> Result<Option<MfgUnlockerPackageInfo>, AppError> {
+    let _sync_guard = locks.mfg_unlocker.lock().await;
+
     const CHECK_COOLDOWN_SECS: u64 = 12 * 3600;
     let now_ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1761,24 +1960,59 @@ async fn auto_sync_mfg_unlocker_cmd(
     let current_ver = current_pkg.as_ref().map(|p| p.version.clone());
     let mfg_root = data_dir.join("mfg_unlocker");
     let cache_dir = data_dir.join("cache").join("mfg_unlocker");
+    let app_bg = app.clone();
 
     let fetched = tauri::async_runtime::spawn_blocking(move || {
-        let release = fetch_latest_mfg_unlocker_release()?;
+        emit_download_stage(&app_bg, "mfgUnlocker", "MFG Unlocker", "connecting", None);
+        let release = match fetch_latest_mfg_unlocker_release() {
+            Ok(r) => r,
+            Err(e) => {
+                emit_download_stage(
+                    &app_bg,
+                    "mfgUnlocker",
+                    "MFG Unlocker",
+                    "error",
+                    Some(e.to_string()),
+                );
+                return Err(e);
+            }
+        };
         if has_valid
             && current_ver
                 .as_deref()
                 .map(|v| v.eq_ignore_ascii_case(&release.tag))
                 .unwrap_or(false)
         {
+            emit_download_stage(&app_bg, "mfgUnlocker", "MFG Unlocker", "done", None);
             return Ok(None);
         }
-    // Fail closed if SHA256SUMS.txt is published by the release but cannot be fetched
-    let hashes = match release.sha256sums_url.as_deref() {
-        Some(u) => Some(fetch_sha256sums(u)?),
-        None => None,
-    };
+        let label = format!("MFG Unlocker v{}", release.tag);
+        // Fail closed if SHA256SUMS.txt is published by the release but cannot be fetched
+        let hashes = match release.sha256sums_url.as_deref() {
+            Some(u) => match fetch_sha256sums(u) {
+                Ok(h) => Some(h),
+                Err(e) => {
+                    emit_download_stage(&app_bg, "mfgUnlocker", &label, "error", Some(e.to_string()));
+                    return Err(e);
+                }
+            },
+            None => None,
+        };
         let archive_path = cache_dir.join(&release.asset_name);
-        download_mfg_unlocker_archive(&release.download_url, &archive_path)?;
+        let app_for_cb = app_bg.clone();
+        let mut emit_cb = move |ev: DownloadProgressEvent| {
+            let _ = app_for_cb.emit("download-progress", ev);
+        };
+        if let Err(e) = download_mfg_unlocker_archive_with_progress(
+            &release.download_url,
+            &archive_path,
+            &label,
+            Some(&mut emit_cb),
+        ) {
+            emit_download_stage(&app_bg, "mfgUnlocker", &label, "error", Some(e.to_string()));
+            return Err(e);
+        }
+        emit_download_stage(&app_bg, "mfgUnlocker", &label, "extracting", None);
         let extracted = extract_mfg_unlocker_archive(
             &archive_path,
             &mfg_root,
@@ -1786,7 +2020,16 @@ async fn auto_sync_mfg_unlocker_cmd(
             hashes.as_ref(),
         );
         let _ = std::fs::remove_file(&archive_path);
-        extracted.map(Some)
+        match extracted {
+            Ok(info) => {
+                emit_download_stage(&app_bg, "mfgUnlocker", &label, "done", None);
+                Ok(Some(info))
+            }
+            Err(e) => {
+                emit_download_stage(&app_bg, "mfgUnlocker", &label, "error", Some(e.to_string()));
+                Err(e)
+            }
+        }
     })
     .await
     .map_err(|e| AppError::Validation(format!("MFG Unlocker sync task failed: {e}")))?;
@@ -1841,13 +2084,15 @@ fn get_mfg_unlocker_status_cmd(
 
 #[tauri::command]
 async fn install_mfg_unlocker_cmd(
+    app: tauri::AppHandle,
     game_id: String,
     proxy_name: String,
     ctx: State<'_, Mutex<ManagerContext>>,
+    locks: State<'_, SyncLocks>,
 ) -> Result<MfgUnlockerGameStatus, AppError> {
-    let pkg = match auto_sync_mfg_unlocker_cmd(false, ctx.clone()).await? {
+    let pkg = match auto_sync_mfg_unlocker_cmd(app.clone(), false, ctx.clone(), locks.clone()).await? {
         Some(p) if Path::new(&p.dll_path).is_file() => p,
-        _ => auto_sync_mfg_unlocker_cmd(true, ctx.clone())
+        _ => auto_sync_mfg_unlocker_cmd(app.clone(), true, ctx.clone(), locks.clone())
             .await?
             .ok_or_else(|| {
                 AppError::Validation(
@@ -2504,8 +2749,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(ManagerContext::new()))
+        .manage(SyncLocks::default())
         .invoke_handler(tauri::generate_handler![
             get_bootstrap_state,
+            mark_whats_new_seen,
             set_language,
             import_package,
             set_active_package,

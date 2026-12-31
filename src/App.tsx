@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ArrowLeft, Play, Trash2 } from "lucide-react";
 import { api } from "./api";
@@ -9,6 +10,7 @@ import {
   type ArabicInstallNoteNotice,
 } from "./components/ArabicPatchesView";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
+import { DownloadProgressBar } from "./components/DownloadProgressBar";
 import { GameLibraryView } from "./components/GameLibraryView";
 import { LogDrawer } from "./components/LogDrawer";
 import { ModsSectionView } from "./components/ModsSectionView";
@@ -17,6 +19,7 @@ import { Rtx40MfgTab } from "./components/Rtx40MfgTab";
 import { SaveFilesView } from "./components/SaveFilesView";
 import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
+import { WhatsNewModal } from "./components/WhatsNewModal";
 import { dict, type Lang } from "./i18n";
 import type {
   AppUpdateInfo,
@@ -29,6 +32,7 @@ import type {
   DlssMfgDriverStatus,
   DlssPresetOverride,
   DlssPresetStatus,
+  DownloadProgressEvent,
   GameAnalysis,
   GameArtwork,
   GameEntry,
@@ -179,8 +183,12 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
   const [syncingEngine, setSyncingEngine] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [downloadsByTask, setDownloadsByTask] = useState<
+    Record<string, DownloadProgressEvent>
+  >({});
   const [dragging, setDragging] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [logDiag, setLogDiag] = useState<LogDiagnostics | null>(null);
   const [toast, setToast] = useState<{
     kind: "ok" | "err";
@@ -198,6 +206,7 @@ export default function App() {
   const langRef = useRef<Lang>(lang);
   const toastTimerRef = useRef<number | null>(null);
   const engineSyncedRef = useRef(false);
+  const whatsNewCheckedRef = useRef(false);
 
   useEffect(() => {
     activeGameIdRef.current = activeGameId;
@@ -342,6 +351,54 @@ export default function App() {
   }, [loadBootstrap]);
 
   // Silent background auto-update for dlssg_for_sm86 (only on RTX 20/30/50 where it's used)
+  // Live download progress listener from Rust backend
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    listen<DownloadProgressEvent>("download-progress", (event) => {
+      if (disposed) return;
+      const ev = event.payload;
+      setDownloadsByTask((prev) => {
+        if (ev.stage === "done" || ev.stage === "error") {
+          if (!(ev.taskId in prev)) return prev;
+          const next = { ...prev };
+          delete next[ev.taskId];
+          return next;
+        }
+        return { ...prev, [ev.taskId]: ev };
+      });
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  // Show one-time "What's New" modal on first launch of a new app version
+  useEffect(() => {
+    if (!boot || whatsNewCheckedRef.current) return;
+    whatsNewCheckedRef.current = true;
+    if (boot.appVersion && boot.lastSeenAppVersion !== boot.appVersion) {
+      setShowWhatsNew(true);
+    }
+  }, [boot]);
+
+  const handleDismissWhatsNew = useCallback(() => {
+    setShowWhatsNew(false);
+    if (!boot?.appVersion) return;
+    const ver = boot.appVersion;
+    setBoot((prev) => (prev ? { ...prev, lastSeenAppVersion: ver } : prev));
+    api.markWhatsNewSeen(ver).catch(() => {});
+  }, [boot?.appVersion]);
+
   useEffect(() => {
     if (!boot || engineSyncedRef.current) return;
     if (
@@ -834,7 +891,10 @@ export default function App() {
         if (res.status === "updated" || res.package) {
           await loadBootstrap();
         } else {
-          pushToast("err", t.toastEngineOfflineNeeded);
+          const msg = res.error
+            ? `${t.toastEngineOfflineNeeded} (${res.error})`
+            : t.toastEngineOfflineNeeded;
+          pushToast("err", msg);
           return;
         }
       } catch (e) {
@@ -1632,22 +1692,31 @@ export default function App() {
 
       {/* App self-update bar (shown ONLY when a newer GitHub release exists) */}
       {appUpdate?.available && appUpdate.latestVersion && (
-        <div className="px-6 py-2 bg-[#1a1a1c] border-b border-white/[0.08] flex items-center justify-between gap-4 flex-wrap">
-          <span className="text-[13px] text-[#ededed]">
-            {t.appUpdateAvailable} (
-            <bdi dir="ltr" className="font-mono-data text-[#76b900]">
-              v{appUpdate.latestVersion}
-            </bdi>
-            )
-          </span>
-          <button
-            type="button"
-            disabled={updatingApp}
-            onClick={() => void handleInstallAppUpdate()}
-            className="h-7 px-3 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-50 text-[#0c1106] text-[12px] font-semibold cursor-pointer shrink-0"
-          >
-            {updatingApp ? t.appUpdating : t.appUpdateNow}
-          </button>
+        <div className="px-6 py-2 bg-[#1a1a1c] border-b border-white/[0.08] space-y-2">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <span className="text-[13px] text-[#ededed]">
+              {t.appUpdateAvailable} (
+              <bdi dir="ltr" className="font-mono-data text-[#76b900]">
+                v{appUpdate.latestVersion}
+              </bdi>
+              )
+            </span>
+            <button
+              type="button"
+              disabled={updatingApp}
+              onClick={() => void handleInstallAppUpdate()}
+              className="h-7 px-3 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-50 text-[#0c1106] text-[12px] font-semibold cursor-pointer shrink-0"
+            >
+              {updatingApp ? t.appUpdating : t.appUpdateNow}
+            </button>
+          </div>
+          {updatingApp && downloadsByTask["appUpdate"] && (
+            <DownloadProgressBar
+              t={t}
+              progress={downloadsByTask["appUpdate"]}
+              compact
+            />
+          )}
         </div>
       )}
 
@@ -1670,8 +1739,17 @@ export default function App() {
 
       {/* Shown ONLY on first-ever launch while silently fetching engine in background */}
       {!activePackage && syncingEngine && (
-        <div className="px-6 py-2 bg-[#1a1a1c] border-b border-white/[0.08] text-[13px] text-[#a1a1a6]">
-          {t.engineSyncingHint}
+        <div className="px-6 py-2.5 bg-[#1a1a1c] border-b border-white/[0.08] space-y-2">
+          <div className="text-[13px] text-[#a1a1a6]">
+            {t.engineSyncingHint}
+          </div>
+          {downloadsByTask["engine"] && (
+            <DownloadProgressBar
+              t={t}
+              progress={downloadsByTask["engine"]}
+              compact
+            />
+          )}
         </div>
       )}
 
@@ -1956,6 +2034,7 @@ export default function App() {
                     status={optiStatuses[selectedGame.id] ?? null}
                     config={optiConfig}
                     busy={busyAction}
+                    downloadProgress={downloadsByTask["optiscaler"] ?? null}
                     onChangeConfig={setOptiConfig}
                     onInstall={() => void handleInstallOptiScaler()}
                     onUninstall={() => void handleUninstallOptiScaler()}
@@ -1970,6 +2049,7 @@ export default function App() {
                     manifest={manifest}
                     loadingManifest={loadingManifest}
                     busyDllOp={busyDllOp}
+                    downloadsByTask={downloadsByTask}
                     dlssPreset={dlssPresets[selectedGame.id] ?? null}
                     savingPreset={savingPreset}
                     onRefreshManifest={() => void loadManifest(true)}
@@ -1986,6 +2066,7 @@ export default function App() {
                     status={mfgStatuses[selectedGame.id] ?? null}
                     selectedProxy={mfgProxy}
                     busy={busyAction}
+                    downloadProgress={downloadsByTask["mfgUnlocker"] ?? null}
                     onChangeProxy={setMfgProxy}
                     onInstall={() => void handleInstallMfgUnlocker()}
                     onUninstall={() => void handleUninstallMfgUnlocker()}
@@ -2264,6 +2345,15 @@ export default function App() {
                                 : t.installAction}
                         </button>
 
+                        {(busyAction === "install" || syncingEngine) &&
+                          downloadsByTask["engine"] && (
+                            <DownloadProgressBar
+                              t={t}
+                              progress={downloadsByTask["engine"]}
+                              compact
+                            />
+                          )}
+
                         {selectedAnalysis.installed && (
                           <button
                             type="button"
@@ -2359,6 +2449,15 @@ export default function App() {
               : t.dropOverlaySub}
           </div>
         </div>
+      )}
+
+      {showWhatsNew && boot?.appVersion && (
+        <WhatsNewModal
+          t={t}
+          lang={lang}
+          appVersion={boot.appVersion}
+          onDismiss={handleDismissWhatsNew}
+        />
       )}
 
       {showSupport && (
