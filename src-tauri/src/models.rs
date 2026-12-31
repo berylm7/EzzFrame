@@ -727,6 +727,39 @@ pub struct ModPrerequisiteStatus {
     pub drop_hint_ar: Option<String>,
     #[serde(default)]
     pub drop_hint_en: Option<String>,
+    #[serde(default)]
+    pub use_case_ar: Option<String>,
+    #[serde(default)]
+    pub use_case_en: Option<String>,
+    #[serde(default)]
+    pub source_kind: String,
+    #[serde(default)]
+    pub is_shared_tool: bool,
+    #[serde(default)]
+    pub launch_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModArchiveInspection {
+    pub file_path: String,
+    pub display_name: String,
+    pub detected_kind: String,
+    #[serde(default)]
+    pub detected_engine_id: Option<String>,
+    #[serde(default)]
+    pub detected_engine_name: Option<String>,
+    pub mod_format_label_ar: String,
+    pub mod_format_label_en: String,
+    #[serde(default)]
+    pub required_prerequisites: Vec<ModPrerequisiteStatus>,
+    #[serde(default)]
+    pub missing_prerequisites: Vec<ModPrerequisiteStatus>,
+    pub can_install_directly: bool,
+    #[serde(default)]
+    pub warning_ar: Option<String>,
+    #[serde(default)]
+    pub warning_en: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -16,6 +16,7 @@ import type {
   GameArtwork,
   GameEntry,
   GameModStatus,
+  ModArchiveInspection,
   ModCatalogGame,
 } from "../types";
 
@@ -28,6 +29,7 @@ interface ModsSectionViewProps {
   analyses: Record<string, GameAnalysis>;
   modStatuses: Record<string, GameModStatus>;
   selectedGameId: string | null;
+  pendingInspection?: { gameId: string; inspection: ModArchiveInspection } | null;
   resetSignal?: number;
   scanning: boolean;
   busyOp: string | null;
@@ -38,6 +40,9 @@ interface ModsSectionViewProps {
   onOpenDiscord: () => void;
   onPickAndInstallMod: (gameId: string) => void;
   onInstallPrerequisite: (gameId: string, prerequisiteId: string) => void;
+  onLaunchTool: (toolPath: string) => void;
+  onConfirmPendingInstall: (gameId: string, filePath: string) => void;
+  onDismissPendingInspection: () => void;
   onUninstallMod: (gameId: string, modId: string) => void;
   onOpenFolder: (path: string) => void;
   onLaunchGame: (game: GameEntry) => void;
@@ -62,6 +67,7 @@ export function ModsSectionView({
   analyses,
   modStatuses,
   selectedGameId,
+  pendingInspection = null,
   resetSignal = 0,
   scanning,
   busyOp,
@@ -72,6 +78,9 @@ export function ModsSectionView({
   onOpenDiscord,
   onPickAndInstallMod,
   onInstallPrerequisite,
+  onLaunchTool,
+  onConfirmPendingInstall,
+  onDismissPendingInspection,
   onUninstallMod,
   onOpenFolder,
   onLaunchGame,
@@ -380,11 +389,21 @@ export function ModsSectionView({
                 lang={lang}
                 status={status}
                 busyOp={busyOp}
+                pendingInspection={
+                  pendingInspection?.gameId === selectedGame.id
+                    ? pendingInspection.inspection
+                    : null
+                }
                 onOpenNexus={onOpenNexus}
                 onPickAndInstallMod={() => onPickAndInstallMod(selectedGame.id)}
                 onInstallPrerequisite={(pid) =>
                   onInstallPrerequisite(selectedGame.id, pid)
                 }
+                onLaunchTool={onLaunchTool}
+                onConfirmPendingInstall={(fp) =>
+                  onConfirmPendingInstall(selectedGame.id, fp)
+                }
+                onDismissPendingInspection={onDismissPendingInspection}
                 onUninstallMod={(modId) =>
                   onUninstallMod(selectedGame.id, modId)
                 }
@@ -519,13 +538,15 @@ export function ModsSectionView({
                           lang === "ar"
                             ? req.descriptionAr
                             : req.descriptionEn;
+                        const useCase =
+                          lang === "ar" ? req.useCaseAr : req.useCaseEn;
                         return (
                           <div
                             key={req.id}
                             className="py-4 flex items-start justify-between gap-4 flex-wrap"
                           >
-                            <div className="space-y-1 min-w-0 flex-1">
-                              <div className="flex items-center gap-2.5 flex-wrap">
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <bdi
                                   dir="ltr"
                                   className="text-[15px] font-medium text-[#ededed]"
@@ -543,7 +564,17 @@ export function ModsSectionView({
                                     ? t.modsAutoInstallBadge
                                     : t.modsManualDropBadge}
                                 </span>
+                                {req.isSharedTool && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#76b900]/10 border border-[#76b900]/25 text-[11px] font-medium text-[#b8e968]">
+                                    {t.modsSharedToolBadge}
+                                  </span>
+                                )}
                               </div>
+                              {useCase && (
+                                <div className="text-[12px] font-medium text-[#c8c8ce] leading-[1.5]">
+                                  {useCase}
+                                </div>
+                              )}
                               <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
                                 {desc}
                               </p>

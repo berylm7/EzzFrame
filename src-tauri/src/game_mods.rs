@@ -1,9 +1,12 @@
 use crate::analyzer::detect_anticheat_for_game;
 use crate::arabic_patches::detect_ue_paks_mods_dir;
 use crate::installer::is_game_exe_running;
+use crate::mod_engines_db::{
+    is_single_file_standalone_tool_exe, load_db, shared_tool_dir, ModEngineDb,
+};
 use crate::models::{
-    AppError, BackupRecord, GameEntry, GameModStatus, InstalledGameMod, ModCatalogGame,
-    ModPrerequisiteStatus,
+    AppError, BackupRecord, GameEntry, GameModStatus, InstalledGameMod, ModArchiveInspection,
+    ModCatalogGame, ModPrerequisiteStatus,
 };
 use crate::packages::normalize_release_tag;
 use serde::Deserialize;
@@ -259,6 +262,15 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
         steam_app_ids: &["1446780"],
         name_tokens: &["monster hunter rise"],
         exe_names: &["monsterhunterrise.exe"],
+    },
+    CuratedGameDef {
+        profile_id: "sf6",
+        display_name: "Street Fighter 6",
+        nexus_domain: "streetfighter6",
+        kind: ProfileKind::ReEngine("SF6.zip"),
+        steam_app_ids: &["1364780"],
+        name_tokens: &["street fighter 6"],
+        exe_names: &["streetfighter6.exe"],
     },
     CuratedGameDef {
         profile_id: "hogwartslegacy",
@@ -2156,7 +2168,10 @@ enum AssetMatcher {
 impl AssetMatcher {
     fn matches(&self, asset_name: &str) -> bool {
         let low = asset_name.to_ascii_lowercase();
-        let is_supported = low.ends_with(".zip") || low.ends_with(".7z") || low.ends_with(".dll");
+        let is_supported = low.ends_with(".zip")
+            || low.ends_with(".7z")
+            || low.ends_with(".dll")
+            || low.ends_with(".exe");
         if !is_supported {
             return false;
         }
@@ -2680,24 +2695,37 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
             }],
             BethesdaGame::Fallout76 => Vec::new(),
         },
-        ProfileKind::ReEngine(asset_name) => vec![PrereqDef {
-            id: "reframework",
-            name: "REFramework",
-            description_ar: "المشغّل الرسمي المفتوح المصدر لمودات محرك RE Engine (.lua و natives)",
-            description_en: "Official open-source mod loader for RE Engine games (.lua & natives)",
-            official_url: "https://github.com/praydog/REFramework/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "praydog/REFramework",
-                asset_match: AssetMatcher::ExactOrFallback(asset_name, "REFramework.zip"),
-                extract_only_file: Some("dinput8.dll"),
-                create_subdirs: &["reframework/autorun"],
-                install_target: InstallTarget::GameRoot,
-                unwrap_single_root: false,
+        ProfileKind::ReEngine(asset_name) => vec![
+            PrereqDef {
+                id: "reframework",
+                name: "REFramework",
+                description_ar: "المشغّل المفتوح المصدر لمودات السكربتات (.lua) والـ Loose File Loader — يُثبّت بضغطة زر من GitHub",
+                description_en: "Open-source loader for .lua script mods, plugins & Loose File Loader — 1-click install from GitHub",
+                official_url: "https://github.com/praydog/REFramework/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "praydog/REFramework",
+                    asset_match: AssetMatcher::ExactOrFallback(asset_name, "REFramework.zip"),
+                    extract_only_file: Some("dinput8.dll"),
+                    create_subdirs: &["reframework/autorun"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_reframework,
             },
-            detect_fn: detect_reframework,
-        }],
+            PrereqDef {
+                id: "fluffy-mod-manager",
+                name: "Fluffy Mod Manager",
+                description_ar: "مدير المودات الرسمي لمودات الملابس والشخصيات والملفات (modinfo.ini / natives) — يُثبّت مرة واحدة ويعمل مع جميع ألعاب RE Engine",
+                description_en: "Standard mod manager for outfit, skin, character & asset packs (modinfo.ini / natives) — installed once and shared across all RE Engine games",
+                official_url: "https://www.fluffyquack.com/",
+                drop_hint_ar: Some("حمّل Fluffy Mod Manager (.zip) من الموقع الرسمي أو Nexus Mods ثم اسحبه هنا — سيتعرف عليه EzzFrame ويثبّته تلقائياً ويُظهر زر تشغيله"),
+                drop_hint_en: Some("Download Fluffy Mod Manager (.zip) from the official site or Nexus Mods and drop it here — EzzFrame installs it automatically and lets you launch it directly"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_fluffy_mm,
+            },
+        ],
         ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => vec![PrereqDef {
             id: "ue4ss",
             name: "UE4SS (اختياري لمودات السكربتات)",
@@ -3246,13 +3274,31 @@ fn prereqs_for_profile(kind: ProfileKind) -> Vec<PrereqDef> {
         ProfileKind::SleepingDogsModLoader => vec![PrereqDef {
             id: "sleepingdogs-modloader",
             name: "Sleeping Dogs ModLoader",
-            description_ar: "المشغّل المفتوح المصدر لمودات Sleeping Dogs: Definitive Edition",
-            description_en: "Open-source mod loader for Sleeping Dogs: Definitive Edition",
+            description_ar: "المشغّل المفتوح المصدر لمودات Sleeping Dogs: Definitive Edition — يُثبّت بضغطة زر من GitHub",
+            description_en: "Open-source mod loader for Sleeping Dogs: Definitive Edition — 1-click install from GitHub",
             official_url: "https://github.com/UNITY51/SleepingDogs-ModLoader/releases",
-            drop_hint_ar: Some("حمّل SDModLoader.exe من GitHub وضعه في مجلد اللعبة لتفعيل المودات"),
-            drop_hint_en: Some("Download SDModLoader.exe from GitHub into the game folder to manage mods"),
-            spec: PrereqDownloadSpec::ManualDrop,
+            drop_hint_ar: None,
+            drop_hint_en: None,
+            spec: PrereqDownloadSpec::GitHubZip {
+                repo: "UNITY51/SleepingDogs-ModLoader",
+                asset_match: AssetMatcher::ExactOrFallback("SDModLoader.exe", "SDModLoader.exe"),
+                extract_only_file: None,
+                create_subdirs: &[],
+                install_target: InstallTarget::GameRoot,
+                unwrap_single_root: false,
+            },
             detect_fn: detect_sleepingdogs_loader,
+        }],
+        ProfileKind::CapcomNativePc => vec![PrereqDef {
+            id: "fluffy-mod-manager",
+            name: "Fluffy Mod Manager (اختياري لحزم Fluffy)",
+            description_ar: "مودات nativePC/ العادية تعمل مباشرة بدون أداة. ثبّت Fluffy فقط للمودات المعبّأة بملف modinfo.ini",
+            description_en: "Standard nativePC/ mods work directly. Install Fluffy only for modinfo.ini Fluffy packages",
+            official_url: "https://www.fluffyquack.com/",
+            drop_hint_ar: Some("حمّل Fluffy Mod Manager من الموقع الرسمي واسحبه هنا ليتعرف عليه EzzFrame ويجهّزه لجميع ألعاب Capcom"),
+            drop_hint_en: Some("Download Fluffy Mod Manager from the official site and drop it here — EzzFrame configures it for all Capcom games"),
+            spec: PrereqDownloadSpec::ManualDrop,
+            detect_fn: detect_fluffy_mm,
         }],
         ProfileKind::FluffyManaged(label) => vec![PrereqDef {
             id: "fluffy-mod-manager",
@@ -3366,11 +3412,11 @@ fn profile_kind_meta(kind: ProfileKind) -> ProfileKindMeta {
         ProfileKind::ReEngine(_) => ProfileKindMeta {
             engine_label: "RE Engine",
             supported_extensions: &[".zip", ".7z", ".rar", ".lua"],
-            default_destination_hint: "reframework/autorun • natives/",
+            default_destination_hint: "reframework/autorun • Fluffy Mods • natives/",
             online_warning_ar: None,
             online_warning_en: None,
-            guide_note_ar: "ثبّت REFramework بضغطة زر بالأسفل، ثم اسحب أي مود (.lua أو أرشيف reframework/natives) هنا لتثبيته تلقائياً.",
-            guide_note_en: "Install REFramework with 1 click below, then drop any .lua script or reframework/natives archive here.",
+            guide_note_ar: "لمودات السكربتات (.lua) ثبّت REFramework بضغطة زر بالأسفل. ولمودات الملابس والشخصيات (modinfo.ini / natives) حمّل Fluffy Mod Manager واسحبه هنا مرة واحدة — سيتعرف عليه EzzFrame ويوجه موداته تلقائياً.",
+            guide_note_en: "Install REFramework with 1 click for .lua script mods. For outfit/character packs (modinfo.ini / natives), download Fluffy Mod Manager once and drop it here — EzzFrame installs and routes its mods automatically.",
         },
         ProfileKind::UnrealEngine => ProfileKindMeta {
             engine_label: "Unreal Engine",
@@ -3918,26 +3964,61 @@ pub fn profile_allows_offline_mods(kind: ProfileKind) -> bool {
     )
 }
 
+fn enrich_prereq_status(
+    def: &PrereqDef,
+    db: &ModEngineDb,
+    installed: bool,
+    managed_by_frameshift: bool,
+    version: Option<String>,
+    launch_path: Option<PathBuf>,
+) -> ModPrerequisiteStatus {
+    let auto_installable = matches!(def.spec, PrereqDownloadSpec::GitHubZip { .. });
+    let meta = db.get_engine(def.id);
+    let source_kind = meta
+        .map(|m| m.source_kind.clone())
+        .unwrap_or_else(|| {
+            if auto_installable {
+                "github".to_string()
+            } else if def.official_url.to_ascii_lowercase().contains("nexusmods.com") {
+                "nexus".to_string()
+            } else {
+                "official".to_string()
+            }
+        });
+
+    ModPrerequisiteStatus {
+        id: def.id.to_string(),
+        name: def.name.to_string(),
+        description_ar: def.description_ar.to_string(),
+        description_en: def.description_en.to_string(),
+        installed,
+        managed_by_frameshift,
+        auto_installable,
+        official_url: def.official_url.to_string(),
+        version,
+        drop_hint_ar: def.drop_hint_ar.map(str::to_string),
+        drop_hint_en: def.drop_hint_en.map(str::to_string),
+        use_case_ar: meta.map(|m| m.use_case_ar.clone()),
+        use_case_en: meta.map(|m| m.use_case_en.clone()),
+        source_kind,
+        is_shared_tool: meta.map(|m| m.is_shared_tool).unwrap_or(false),
+        launch_path: launch_path.map(|p| p.to_string_lossy().to_string()),
+    }
+}
+
 pub fn build_mod_catalog_games() -> Vec<ModCatalogGame> {
+    build_mod_catalog_games_with_data_dir(None)
+}
+
+pub fn build_mod_catalog_games_with_data_dir(data_dir: Option<&Path>) -> Vec<ModCatalogGame> {
+    let db = load_db(data_dir);
     CURATED_GAMES
         .iter()
         .map(|def| {
             let meta = profile_kind_meta(def.kind);
             let prerequisites = prereqs_for_profile(def.kind)
                 .into_iter()
-                .map(|p| ModPrerequisiteStatus {
-                    id: p.id.to_string(),
-                    name: p.name.to_string(),
-                    description_ar: p.description_ar.to_string(),
-                    description_en: p.description_en.to_string(),
-                    installed: false,
-                    managed_by_frameshift: false,
-                    auto_installable: matches!(p.spec, PrereqDownloadSpec::GitHubZip { .. }),
-                    official_url: p.official_url.to_string(),
-                    version: None,
-                    drop_hint_ar: p.drop_hint_ar.map(str::to_string),
-                    drop_hint_en: p.drop_hint_en.map(str::to_string),
-                })
+                .map(|p| enrich_prereq_status(&p, &db, false, false, None, None))
                 .collect();
 
             ModCatalogGame {
@@ -3962,6 +4043,15 @@ pub fn build_game_mod_status(
     game: &GameEntry,
     installed_mods: &[InstalledGameMod],
 ) -> GameModStatus {
+    build_game_mod_status_with_data_dir(game, installed_mods, None)
+}
+
+pub fn build_game_mod_status_with_data_dir(
+    game: &GameEntry,
+    installed_mods: &[InstalledGameMod],
+    data_dir: Option<&Path>,
+) -> GameModStatus {
+    let db = load_db(data_dir);
     let profile = resolve_game_mod_profile(game);
     let root = Path::new(&game.root_dir);
     let exe_dir = Path::new(&game.exe_path).parent().unwrap_or(root);
@@ -3973,20 +4063,21 @@ pub fn build_game_mod_status(
             let managed = installed_mods
                 .iter()
                 .find(|m| m.prerequisite_id.as_deref() == Some(def.id));
-            let installed = (def.detect_fn)(root, exe_dir) || managed.is_some();
-            ModPrerequisiteStatus {
-                id: def.id.to_string(),
-                name: def.name.to_string(),
-                description_ar: def.description_ar.to_string(),
-                description_en: def.description_en.to_string(),
+            let shared_fluffy_found =
+                def.id == "fluffy-mod-manager" && db.find_fluffy_install_dir(root, data_dir).is_some();
+            let launch_path = db.resolve_launch_path(def.id, root, exe_dir, data_dir);
+            let installed = (def.detect_fn)(root, exe_dir)
+                || shared_fluffy_found
+                || launch_path.is_some()
+                || managed.is_some();
+            enrich_prereq_status(
+                &def,
+                &db,
                 installed,
-                managed_by_frameshift: managed.is_some(),
-                auto_installable: matches!(def.spec, PrereqDownloadSpec::GitHubZip { .. }),
-                official_url: def.official_url.to_string(),
-                version: managed.and_then(|m| m.version.clone()),
-                drop_hint_ar: def.drop_hint_ar.map(str::to_string),
-                drop_hint_en: def.drop_hint_en.map(str::to_string),
-            }
+                managed.is_some() || shared_fluffy_found,
+                managed.and_then(|m| m.version.clone()),
+                launch_path,
+            )
         })
         .collect();
 
@@ -4240,7 +4331,27 @@ fn stage_source_file(src_file: &Path, staging_dir: &Path) -> Result<(), AppError
                 "OpenIV (.oiv) packages patch game .rpf archives directly and cannot be safely installed by file copy. Please use OpenIV for .oiv mods.".into(),
             ));
         }
-        "exe" | "msi" | "bat" | "cmd" | "ps1" | "vbs" | "scr" => {
+        "exe" => {
+            let fname = src_file
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if is_single_file_standalone_tool_exe(fname) {
+                std::fs::copy(src_file, staging_dir.join(fname))?;
+            } else {
+                let db = load_db(None);
+                if let Some(eng) = db.detect_single_exe_engine(fname) {
+                    return Err(AppError::Validation(format!(
+                        "Detected '{}', which needs its companion files. Please drop the full downloaded archive (.zip/.7z/.rar) or the entire extracted folder instead of only '{fname}'.",
+                        eng.name
+                    )));
+                }
+                return Err(AppError::Validation(
+                    "Executable installers and scripts (.exe/.bat/.ps1) are blocked for your safety. Please drop a mod archive (.zip/.7z/.rar) or mod file (.pak/.asi/.lua).".into(),
+                ));
+            }
+        }
+        "msi" | "bat" | "cmd" | "ps1" | "vbs" | "scr" => {
             return Err(AppError::Validation(
                 "Executable installers and scripts (.exe/.bat/.ps1) are blocked for your safety. Please drop a mod archive (.zip/.7z/.rar) or mod file (.pak/.asi/.lua).".into(),
             ));
@@ -4804,13 +4915,82 @@ fn has_ext(rel: &Path, ext: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn find_file_parent(files: &[PathBuf], filename: &str) -> Option<PathBuf> {
+    files.iter().find_map(|f| {
+        let matched = f
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|n| n.eq_ignore_ascii_case(filename))
+            .unwrap_or(false);
+        if matched {
+            Some(f.parent().map(Path::to_path_buf).unwrap_or_default())
+        } else {
+            None
+        }
+    })
+}
+
+fn find_dir_parent(files: &[PathBuf], dir_name_lower: &str) -> Option<PathBuf> {
+    for f in files {
+        let comps: Vec<_> = f.components().collect();
+        // Exclude last component (filename); check directory components only
+        if comps.len() < 2 {
+            continue;
+        }
+        for i in 0..comps.len() - 1 {
+            let name = comps[i].as_os_str().to_string_lossy().to_ascii_lowercase();
+            if name == dir_name_lower {
+                let mut prefix = PathBuf::new();
+                for c in &comps[..i] {
+                    prefix.push(c.as_os_str());
+                }
+                return Some(prefix);
+            }
+        }
+    }
+    None
+}
+
+fn map_from_prefix(
+    effective_root: &Path,
+    files: &[PathBuf],
+    prefix: &Path,
+    dest_base: PathBuf,
+    label: String,
+) -> RoutePlan {
+    let copies: Vec<PlannedCopy> = files
+        .iter()
+        .filter_map(|rel| {
+            let stripped = if prefix.as_os_str().is_empty() {
+                rel.as_path()
+            } else {
+                rel.strip_prefix(prefix).ok()?
+            };
+            Some(PlannedCopy {
+                src: effective_root.join(rel),
+                dest: dest_base.join(stripped),
+            })
+        })
+        .collect();
+    RoutePlan {
+        copies,
+        route_label: label,
+        target_dir: dest_base,
+        detected_prereq_id: None,
+        override_name: None,
+    }
+}
+
 fn plan_mod_routing(
     effective_root: &Path,
     game_root: &Path,
     exe_dir: &Path,
     kind: ProfileKind,
+    profile_id: &str,
     mod_slug: &str,
     allow_executables: bool,
+    data_dir: Option<&Path>,
+    db: &ModEngineDb,
 ) -> Result<RoutePlan, AppError> {
     let all_files = collect_staged_files(effective_root);
     if all_files.is_empty() {
@@ -4863,6 +5043,253 @@ fn plan_mod_routing(
             override_name: Some(override_name.to_string()),
         }
     };
+
+    // Universal Mod Engine / Manager drop detection from mod_engines_db.json
+    if let Some(engine) = db.detect_dropped_engine(&all_files) {
+        let allowed_refs: Vec<&str> = engine
+            .allowlisted_drop_exes
+            .iter()
+            .map(String::as_str)
+            .collect();
+        match engine.id.as_str() {
+            "fluffy-mod-manager" => {
+                let dest_base = data_dir
+                    .map(|dd| shared_tool_dir(dd, "fluffy-mod-manager"))
+                    .unwrap_or_else(|| game_root.join("FluffyModManager"));
+                // If Modmanager.exe is nested inside a subfolder, strip that wrapper prefix
+                let pkg_prefix = find_file_parent(&all_files, "Modmanager.exe").unwrap_or_default();
+                let copies = all_files
+                    .iter()
+                    .filter(|f| {
+                        if !is_dangerous_script_or_installer(f) {
+                            return true;
+                        }
+                        let fname = f.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                        allowed_refs.iter().any(|a| fname.eq_ignore_ascii_case(a))
+                    })
+                    .filter_map(|rel| {
+                        let stripped = if pkg_prefix.as_os_str().is_empty() {
+                            rel.as_path()
+                        } else {
+                            rel.strip_prefix(&pkg_prefix).ok()?
+                        };
+                        Some(PlannedCopy {
+                            src: effective_root.join(rel),
+                            dest: dest_base.join(stripped),
+                        })
+                    })
+                    .collect();
+                return Ok(RoutePlan {
+                    copies,
+                    route_label: "Fluffy Mod Manager (Shared Tool)".into(),
+                    target_dir: dest_base,
+                    detected_prereq_id: Some("fluffy-mod-manager".into()),
+                    override_name: Some("Fluffy Mod Manager".into()),
+                });
+            }
+            "overstrike" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Overstrike"),
+                    "Overstrike Mod Manager",
+                    "overstrike",
+                    "Overstrike Mod Manager",
+                ));
+            }
+            "frosty-mm" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("FrostyModManager"),
+                    "Frosty Mod Manager",
+                    "frosty-mm",
+                    "Frosty Mod Manager",
+                ));
+            }
+            "reloaded-ii" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Reloaded-II"),
+                    "Reloaded-II Mod Loader",
+                    "reloaded-ii",
+                    "Reloaded-II Mod Loader",
+                ));
+            }
+            "hitman-smf" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Simple Mod Framework"),
+                    "Simple Mod Framework",
+                    "hitman-smf",
+                    "Simple Mod Framework (SMF)",
+                ));
+            }
+            "shroudforge" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("ShroudForge"),
+                    "ShroudForge Mod Loader",
+                    "shroudforge",
+                    "ShroudForge Mod Loader",
+                ));
+            }
+            "uxm-selective" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("UXM"),
+                    "UXM Selective Unpack",
+                    "uxm-selective",
+                    "UXM Selective Unpack",
+                ));
+            }
+            "mafia-toolkit" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("MafiaToolkit"),
+                    "MafiaToolkit",
+                    "mafia-toolkit",
+                    "MafiaToolkit",
+                ));
+            }
+            "sleepingdogs-modloader" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "Sleeping Dogs ModLoader",
+                    "sleepingdogs-modloader",
+                    "Sleeping Dogs ModLoader",
+                ));
+            }
+            "srmm" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    exe_dir,
+                    "Shin Ryu Mod Manager",
+                    "srmm",
+                    "Shin Ryu Mod Manager (SRMM)",
+                ));
+            }
+            "modengine2" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    exe_dir,
+                    "Mod Engine 2",
+                    "modengine2",
+                    "Mod Engine 2",
+                ));
+            }
+            "hades-modimporter" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("Content"),
+                    "Hades Mod Importer",
+                    "hades-modimporter",
+                    "Hades Mod Importer",
+                ));
+            }
+            "snakebite" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("SnakeBite"),
+                    "SnakeBite Mod Manager",
+                    "snakebite",
+                    "SnakeBite Mod Manager",
+                ));
+            }
+            "me3tweaks" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    &game_root.join("ME3Tweaks"),
+                    "ME3Tweaks Mod Manager",
+                    "me3tweaks",
+                    "ME3Tweaks Mod Manager",
+                ));
+            }
+            "reframework" if matches!(kind, ProfileKind::ReEngine(_)) && has_named("dinput8.dll") => {
+                let dinput = all_files.iter().find(|f| {
+                    f.file_name()
+                        .and_then(|s| s.to_str())
+                        .map(|n| n.eq_ignore_ascii_case("dinput8.dll"))
+                        .unwrap_or(false)
+                });
+                if let Some(rel) = dinput {
+                    return Ok(RoutePlan {
+                        copies: vec![PlannedCopy {
+                            src: effective_root.join(rel),
+                            dest: game_root.join("dinput8.dll"),
+                        }],
+                        route_label: "REFramework (Game Root)".into(),
+                        target_dir: game_root.to_path_buf(),
+                        detected_prereq_id: Some("reframework".into()),
+                        override_name: Some("REFramework".into()),
+                    });
+                }
+            }
+            "ue4ss" if matches!(kind, ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    exe_dir,
+                    "UE4SS (Win64)",
+                    "ue4ss",
+                    "UE4SS",
+                ));
+            }
+            "bepinex5" if matches!(kind, ProfileKind::UnityBepInEx) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "BepInEx 5 (Game Root)",
+                    "bepinex5",
+                    "BepInEx 5 (x64)",
+                ));
+            }
+            "red4ext" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "RED4ext (Cyberpunk Root)",
+                    "red4ext",
+                    "RED4ext",
+                ));
+            }
+            "cet" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "Cyber Engine Tweaks",
+                    "cet",
+                    "Cyber Engine Tweaks (CET)",
+                ));
+            }
+            "archivexl" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "ArchiveXL",
+                    "archivexl",
+                    "ArchiveXL",
+                ));
+            }
+            "tweakxl" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "TweakXL",
+                    "tweakxl",
+                    "TweakXL",
+                ));
+            }
+            "redscript" if matches!(kind, ProfileKind::Cyberpunk2077) => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    game_root,
+                    "redscript",
+                    "redscript",
+                    "redscript",
+                ));
+            }
+            _ => {}
+        }
+    }
 
     match kind {
         ProfileKind::Bethesda(BethesdaGame::SkyrimSe) if has_named("skse64_loader.exe") => {
@@ -5225,15 +5652,86 @@ fn plan_mod_routing(
         }
 
         ProfileKind::ReEngine(_) => {
-            if top_dirs.contains("reframework") || top_dirs.contains("natives") {
-                return Ok(map_all_to(game_root.to_path_buf(), "RE Engine Root"));
+            let modinfo_parent = find_file_parent(&safe_files, "modinfo.ini");
+            let natives_parent = find_dir_parent(&safe_files, "natives");
+            let reframework_parent = find_dir_parent(&safe_files, "reframework");
+            let has_lua = safe_files.iter().any(|f| has_ext(f, "lua"));
+            let has_pak = safe_files.iter().any(|f| has_ext(f, "pak"));
+
+            // 1. If this is a Fluffy Mod Manager package (modinfo.ini or natives/ or .pak)
+            // and Fluffy Mod Manager is installed, place it directly into Fluffy's Games/<Game>/Mods/<mod_slug>/
+            let is_fluffy_payload =
+                modinfo_parent.is_some() || natives_parent.is_some() || (has_pak && !has_lua);
+            if is_fluffy_payload {
+                if let (Some(fluffy_dir), Some(fluffy_game)) = (
+                    db.find_fluffy_install_dir(game_root, data_dir),
+                    db.fluffy_game_folder(profile_id),
+                ) {
+                    let pkg_prefix = modinfo_parent
+                        .clone()
+                        .or_else(|| natives_parent.clone())
+                        .unwrap_or_default();
+                    let dest_base = fluffy_dir
+                        .join("Games")
+                        .join(fluffy_game)
+                        .join("Mods")
+                        .join(mod_slug);
+                    let label = format!("Fluffy Mod Manager (Games/{fluffy_game}/Mods)");
+                    return Ok(map_from_prefix(
+                        effective_root,
+                        &safe_files,
+                        &pkg_prefix,
+                        dest_base,
+                        label,
+                    ));
+                }
             }
-            if safe_files.iter().any(|f| has_ext(f, "lua")) {
+
+            // 2. REFramework folder or Lua script
+            if let Some(rf_prefix) = reframework_parent {
+                return Ok(map_from_prefix(
+                    effective_root,
+                    &safe_files,
+                    &rf_prefix,
+                    game_root.to_path_buf(),
+                    "REFramework (reframework/)".into(),
+                ));
+            }
+            if has_lua && natives_parent.is_none() && modinfo_parent.is_none() {
                 return Ok(map_all_to(
                     game_root.join("reframework").join("autorun"),
                     "REFramework (autorun/)",
                 ));
             }
+
+            // 3. Nested or root natives/ loose files fallback (for REFramework Loose File Loader)
+            if let Some(nat_prefix) = natives_parent {
+                let natives_only: Vec<PathBuf> = safe_files
+                    .iter()
+                    .filter(|rel| {
+                        let stripped = if nat_prefix.as_os_str().is_empty() {
+                            rel.as_path()
+                        } else {
+                            match rel.strip_prefix(&nat_prefix) {
+                                Ok(s) => s,
+                                Err(_) => return false,
+                            }
+                        };
+                        first_component_lower(stripped).as_deref() == Some("natives")
+                    })
+                    .cloned()
+                    .collect();
+                if !natives_only.is_empty() {
+                    return Ok(map_from_prefix(
+                        effective_root,
+                        &natives_only,
+                        &nat_prefix,
+                        game_root.to_path_buf(),
+                        "RE Engine (natives/ — Loose File Loader)".into(),
+                    ));
+                }
+            }
+
             Ok(map_all_to(game_root.to_path_buf(), "RE Engine Root"))
         }
 
@@ -5916,6 +6414,26 @@ fn plan_mod_routing(
         }
 
         ProfileKind::CapcomNativePc => {
+            if let Some(modinfo_parent) = find_file_parent(&safe_files, "modinfo.ini") {
+                if let (Some(fluffy_dir), Some(fluffy_game)) = (
+                    db.find_fluffy_install_dir(game_root, data_dir),
+                    db.fluffy_game_folder(profile_id),
+                ) {
+                    let dest_base = fluffy_dir
+                        .join("Games")
+                        .join(fluffy_game)
+                        .join("Mods")
+                        .join(mod_slug);
+                    let label = format!("Fluffy Mod Manager (Games/{fluffy_game}/Mods)");
+                    return Ok(map_from_prefix(
+                        effective_root,
+                        &safe_files,
+                        &modinfo_parent,
+                        dest_base,
+                        label,
+                    ));
+                }
+            }
             if top_dirs.contains("nativepc") {
                 return Ok(map_all_to(game_root.to_path_buf(), "nativePC/"));
             }
@@ -5963,12 +6481,36 @@ fn plan_mod_routing(
             ))
         }
 
+        ProfileKind::FluffyManaged(_) => {
+            if let (Some(fluffy_dir), Some(fluffy_game)) = (
+                db.find_fluffy_install_dir(game_root, data_dir),
+                db.fluffy_game_folder(profile_id),
+            ) {
+                let pkg_prefix = find_file_parent(&safe_files, "modinfo.ini").unwrap_or_default();
+                let dest_base = fluffy_dir
+                    .join("Games")
+                    .join(fluffy_game)
+                    .join("Mods")
+                    .join(mod_slug);
+                let label = format!("Fluffy Mod Manager (Games/{fluffy_game}/Mods)");
+                return Ok(map_from_prefix(
+                    effective_root,
+                    &safe_files,
+                    &pkg_prefix,
+                    dest_base,
+                    label,
+                ));
+            }
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
+
         ProfileKind::StarWarsOutlaws
         | ProfileKind::EnshroudedShroudForge
         | ProfileKind::DarkSoulsRemasteredUxm
         | ProfileKind::MafiaToolkit
-        | ProfileKind::SleepingDogsModLoader
-        | ProfileKind::FluffyManaged(_) => Ok(map_all_to(game_root.to_path_buf(), "Game Root")),
+        | ProfileKind::SleepingDogsModLoader => {
+            Ok(map_all_to(game_root.to_path_buf(), "Game Root"))
+        }
 
         ProfileKind::DeusExModHook => {
             if top_dirs.contains("mods") {
@@ -6167,6 +6709,7 @@ pub fn install_local_mod_for_game(
         return Err(e);
     }
 
+    let db = load_db(Some(data_dir));
     let exe_dir = exe_path.parent().unwrap_or(game_root);
     let effective_root = unwrap_staging_root(&staging_dir, profile.kind);
     let plan = match plan_mod_routing(
@@ -6174,8 +6717,11 @@ pub fn install_local_mod_for_game(
         game_root,
         exe_dir,
         profile.kind,
+        &profile.profile_id,
         &mod_slug,
         false,
+        Some(data_dir),
+        &db,
     ) {
         Ok(p) => p,
         Err(e) => {
@@ -6200,10 +6746,22 @@ pub fn install_local_mod_for_game(
     let _ = std::fs::remove_dir_all(&staging_dir);
     let (installed_files, backups) = copy_res?;
 
-    if plan.detected_prereq_id.as_deref() == Some("sekiro-mod-engine") {
-        ensure_sekiro_modengine_ini(exe_dir);
-    } else if plan.detected_prereq_id.as_deref() == Some("nioh-mod-enabler") {
-        let _ = std::fs::create_dir_all(exe_dir.join("Mods"));
+    match plan.detected_prereq_id.as_deref() {
+        Some("sekiro-mod-engine") => ensure_sekiro_modengine_ini(exe_dir),
+        Some("nioh-mod-enabler") => {
+            let _ = std::fs::create_dir_all(exe_dir.join("Mods"));
+        }
+        Some("reframework") => {
+            let _ = std::fs::create_dir_all(game_root.join("reframework").join("autorun"));
+        }
+        Some("fluffy-mod-manager") => {
+            if let Some(fg) = db.fluffy_game_folder(&profile.profile_id) {
+                let _ = std::fs::create_dir_all(
+                    plan.target_dir.join("Games").join(fg).join("Mods"),
+                );
+            }
+        }
+        _ => {}
     }
 
     let source_filename = src_file
@@ -6226,6 +6784,803 @@ pub fn install_local_mod_for_game(
         installed_files,
         backups,
     })
+}
+
+fn synthetic_prereq_from_db(
+    db: &ModEngineDb,
+    engine_id: &str,
+    game_root: &Path,
+    exe_dir: &Path,
+    data_dir: Option<&Path>,
+) -> Option<ModPrerequisiteStatus> {
+    let meta = db.get_engine(engine_id)?;
+    let launch_path = db.resolve_launch_path(engine_id, game_root, exe_dir, data_dir);
+    let installed = (engine_id == "fluffy-mod-manager"
+        && db.find_fluffy_install_dir(game_root, data_dir).is_some())
+        || launch_path.is_some();
+    Some(ModPrerequisiteStatus {
+        id: meta.id.clone(),
+        name: meta.name.clone(),
+        description_ar: meta.use_case_ar.clone(),
+        description_en: meta.use_case_en.clone(),
+        installed,
+        managed_by_frameshift: installed,
+        auto_installable: false,
+        official_url: meta.official_url.clone(),
+        version: None,
+        drop_hint_ar: Some(
+            "حمّل الأداة من الرابط الرسمي واسحبها هنا ليتعرف عليها EzzFrame تلقائياً".into(),
+        ),
+        drop_hint_en: Some(
+            "Download the tool from its official page and drop it here — EzzFrame will install it automatically".into(),
+        ),
+        use_case_ar: Some(meta.use_case_ar.clone()),
+        use_case_en: Some(meta.use_case_en.clone()),
+        source_kind: meta.source_kind.clone(),
+        is_shared_tool: meta.is_shared_tool,
+        launch_path: launch_path.map(|p| p.to_string_lossy().to_string()),
+    })
+}
+
+/// Inspects a mod archive or folder before installation so the UI can detect
+/// whether it is a Mod Engine itself or a game mod that needs specific
+/// prerequisites (e.g., Fluffy Mod Manager vs REFramework on RE3, UE4SS vs .pak
+/// on Unreal, ArchiveXL/CET on Cyberpunk, SKSE64 on Skyrim, etc.).
+pub fn inspect_local_mod_for_game(
+    game: &GameEntry,
+    src_file: &Path,
+    data_dir: &Path,
+    installed_mods: &[InstalledGameMod],
+) -> Result<ModArchiveInspection, AppError> {
+    let game_root = Path::new(&game.root_dir);
+    let exe_path = Path::new(&game.exe_path);
+    let exe_dir = exe_path.parent().unwrap_or(game_root);
+
+    if !src_file.is_file() && !src_file.is_dir() {
+        return Err(AppError::NotFound(format!(
+            "Mod file or folder not found: {}",
+            src_file.display()
+        )));
+    }
+
+    let db = load_db(Some(data_dir));
+    let profile = resolve_game_mod_profile(game);
+    let status = build_game_mod_status_with_data_dir(game, installed_mods, Some(data_dir));
+    let display_name = clean_display_name(src_file);
+    let file_path_str = src_file.to_string_lossy().to_string();
+
+    // Quick check for blocked single-file extensions before staging
+    if src_file.is_file() {
+        let ext = src_file
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ext == "oiv" {
+            return Ok(ModArchiveInspection {
+                file_path: file_path_str,
+                display_name,
+                detected_kind: "game_mod".into(),
+                detected_engine_id: None,
+                detected_engine_name: None,
+                mod_format_label_ar: "حزمة OpenIV (.oiv)".into(),
+                mod_format_label_en: "OpenIV Package (.oiv)".into(),
+                required_prerequisites: Vec::new(),
+                missing_prerequisites: Vec::new(),
+                can_install_directly: false,
+                warning_ar: Some(
+                    "ملفات .oiv تعدل أرشيفات .rpf الداخلية مباشرة وتحتاج برنامج OpenIV لتثبيتها بأمان.".into(),
+                ),
+                warning_en: Some(
+                    "OpenIV (.oiv) packages patch .rpf archives directly and must be installed using OpenIV.".into(),
+                ),
+            });
+        }
+        if matches!(ext.as_str(), "exe" | "msi" | "bat" | "cmd" | "ps1" | "vbs" | "scr") {
+            let fname = src_file
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if ext == "exe" && is_single_file_standalone_tool_exe(fname) {
+                if let Some(eng) = db.detect_single_exe_engine(fname) {
+                    return Ok(ModArchiveInspection {
+                        file_path: file_path_str,
+                        display_name,
+                        detected_kind: "mod_engine".into(),
+                        detected_engine_id: Some(eng.id.clone()),
+                        detected_engine_name: Some(eng.name.clone()),
+                        mod_format_label_ar: format!("أداة / مشغّل مودات: {}", eng.name),
+                        mod_format_label_en: format!("Mod Engine / Loader: {}", eng.name),
+                        required_prerequisites: Vec::new(),
+                        missing_prerequisites: Vec::new(),
+                        can_install_directly: true,
+                        warning_ar: None,
+                        warning_en: None,
+                    });
+                }
+            }
+            if ext == "exe" {
+                if let Some(eng) = db.detect_single_exe_engine(fname) {
+                    return Ok(ModArchiveInspection {
+                        file_path: file_path_str,
+                        display_name,
+                        detected_kind: "game_mod".into(),
+                        detected_engine_id: Some(eng.id.clone()),
+                        detected_engine_name: Some(eng.name.clone()),
+                        mod_format_label_ar: format!("ملف تنفيذي لأداة {}", eng.name),
+                        mod_format_label_en: format!("{} executable", eng.name),
+                        required_prerequisites: Vec::new(),
+                        missing_prerequisites: Vec::new(),
+                        can_install_directly: false,
+                        warning_ar: Some(format!(
+                            "تم التعرف على {}! لكن هذه الأداة تحتاج ملفاتها المرافقة لتعمل. اسحب ملف الأرشيف المضغوط (.zip/.7z/.rar) كاملاً أو مجلد الأداة كاملاً بدلاً من {} وحده.",
+                            eng.name, fname
+                        )),
+                        warning_en: Some(format!(
+                            "{} detected! This tool requires its companion files to work. Please drop the full downloaded archive (.zip/.7z/.rar) or extracted folder instead of {} alone.",
+                            eng.name, fname
+                        )),
+                    });
+                }
+            }
+            return Ok(ModArchiveInspection {
+                file_path: file_path_str,
+                display_name,
+                detected_kind: "game_mod".into(),
+                detected_engine_id: None,
+                detected_engine_name: None,
+                mod_format_label_ar: "ملف تنفيذي غير مدعوم مباشرة".into(),
+                mod_format_label_en: "Unsupported direct executable".into(),
+                required_prerequisites: Vec::new(),
+                missing_prerequisites: Vec::new(),
+                can_install_directly: false,
+                warning_ar: Some(
+                    "لحمايتك، يمنع EzzFrame تثبيت ملفات .exe/.bat المباشرة. اسحب الأرشيف المضغوط (.zip/.7z/.rar) أو مجلد الأداة كاملاً.".into(),
+                ),
+                warning_en: Some(
+                    "For your safety, direct .exe/.bat files are blocked. Drop the original archive (.zip/.7z/.rar) or extracted folder instead.".into(),
+                ),
+            });
+        }
+    }
+
+    let ts = now_ts_string();
+    let staging_dir = data_dir
+        .join("tmp")
+        .join(format!("mod_inspect_{}_{ts}", slugify(&display_name)));
+    let stage_res = if src_file.is_dir() {
+        stage_source_directory(src_file, &staging_dir)
+    } else {
+        stage_source_file(src_file, &staging_dir)
+    };
+    if let Err(e) = stage_res {
+        let _ = std::fs::remove_dir_all(&staging_dir);
+        return Err(e);
+    }
+
+    let effective_root = unwrap_staging_root(&staging_dir, profile.kind);
+    let all_files = collect_staged_files(&effective_root);
+    let _ = std::fs::remove_dir_all(&staging_dir);
+
+    if all_files.is_empty() {
+        return Ok(ModArchiveInspection {
+            file_path: file_path_str,
+            display_name,
+            detected_kind: "game_mod".into(),
+            detected_engine_id: None,
+            detected_engine_name: None,
+            mod_format_label_ar: "أرشيف فارغ".into(),
+            mod_format_label_en: "Empty archive".into(),
+            required_prerequisites: Vec::new(),
+            missing_prerequisites: Vec::new(),
+            can_install_directly: false,
+            warning_ar: Some("الملف أو المجلد المختار لا يحتوي على ملفات مود صالحة.".into()),
+            warning_en: Some("The selected archive or folder contains no installable files.".into()),
+        });
+    }
+
+    if all_files.iter().any(|f| has_ext(f, "oiv")) {
+        return Ok(ModArchiveInspection {
+            file_path: file_path_str,
+            display_name,
+            detected_kind: "game_mod".into(),
+            detected_engine_id: None,
+            detected_engine_name: None,
+            mod_format_label_ar: "حزمة OpenIV (.oiv)".into(),
+            mod_format_label_en: "OpenIV Package (.oiv)".into(),
+            required_prerequisites: Vec::new(),
+            missing_prerequisites: Vec::new(),
+            can_install_directly: false,
+            warning_ar: Some(
+                "هذا الأرشيف يحتوي على ملف .oiv يحتاج برنامج OpenIV لتثبيته بأمان.".into(),
+            ),
+            warning_en: Some(
+                "This archive contains an OpenIV (.oiv) package that must be installed with OpenIV.".into(),
+            ),
+        });
+    }
+
+    let has_named = |target: &str| {
+        all_files.iter().any(|f| {
+            f.file_name()
+                .and_then(|s| s.to_str())
+                .map(|n| n.eq_ignore_ascii_case(target))
+                .unwrap_or(false)
+        })
+    };
+
+    // 1. Check if the dropped file IS a Mod Engine / Loader itself
+    let detected_engine: Option<(String, String)> =
+        if let Some(eng) = db.detect_dropped_engine(&all_files) {
+            Some((eng.id.clone(), eng.name.clone()))
+        } else if matches!(profile.kind, ProfileKind::ReEngine(_))
+            && has_named("dinput8.dll")
+            && find_dir_parent(&all_files, "natives").is_none()
+        {
+            Some(("reframework".into(), "REFramework".into()))
+        } else if matches!(profile.kind, ProfileKind::SekiroModEngine)
+            && has_named("dinput8.dll")
+            && has_named("modengine.ini")
+        {
+            Some(("sekiro-mod-engine".into(), "Sekiro Mod Engine".into()))
+        } else if matches!(profile.kind, ProfileKind::NiohModEnabler)
+            && has_named("d3d11.dll")
+            && has_named("d3dx.ini")
+        {
+            Some(("nioh-mod-enabler".into(), "Nioh Mod Enabler (3DMigoto)".into()))
+        } else {
+            None
+        };
+
+    if let Some((eng_id, eng_name)) = detected_engine {
+        return Ok(ModArchiveInspection {
+            file_path: file_path_str,
+            display_name,
+            detected_kind: "mod_engine".into(),
+            detected_engine_id: Some(eng_id),
+            detected_engine_name: Some(eng_name.clone()),
+            mod_format_label_ar: format!("أداة / مشغّل مودات: {eng_name}"),
+            mod_format_label_en: format!("Mod Engine / Loader: {eng_name}"),
+            required_prerequisites: Vec::new(),
+            missing_prerequisites: Vec::new(),
+            can_install_directly: true,
+            warning_ar: None,
+            warning_en: None,
+        });
+    }
+
+    // Check if archive only has unknown executables (would be blocked by install)
+    let safe_files: Vec<PathBuf> = all_files
+        .iter()
+        .filter(|f| !is_dangerous_script_or_installer(f))
+        .cloned()
+        .collect();
+    if safe_files.is_empty() {
+        return Ok(ModArchiveInspection {
+            file_path: file_path_str,
+            display_name,
+            detected_kind: "game_mod".into(),
+            detected_engine_id: None,
+            detected_engine_name: None,
+            mod_format_label_ar: "مثبّت تنفيذي خارجي (.exe/.bat)".into(),
+            mod_format_label_en: "External executable installer (.exe/.bat)".into(),
+            required_prerequisites: Vec::new(),
+            missing_prerequisites: Vec::new(),
+            can_install_directly: false,
+            warning_ar: Some(
+                "هذا الأرشيف يحتوي فقط على ملفات تنفيذية غير معروفة ولا يحتوي ملفات مود قابلة للتثبيت. يمنع EzzFrame المثبّتات المجهولة لحمايتك.".into(),
+            ),
+            warning_en: Some(
+                "This archive only contains unrecognized executable installers and no installable mod files. EzzFrame blocks untrusted installers for your safety.".into(),
+            ),
+        });
+    }
+
+    // 2. Analyze mod archive content signatures to determine exact format & required engines
+    let has_modinfo = find_file_parent(&safe_files, "modinfo.ini").is_some();
+    let has_natives = find_dir_parent(&safe_files, "natives").is_some();
+    let has_reframework_dir = find_dir_parent(&safe_files, "reframework").is_some();
+    let has_ue4ss_dir = find_dir_parent(&safe_files, "ue4ss").is_some();
+    let has_bepinex_dir = find_dir_parent(&safe_files, "bepinex").is_some();
+    let has_fomod = find_dir_parent(&safe_files, "fomod").is_some();
+    let has_lua = safe_files.iter().any(|f| has_ext(f, "lua"));
+    let has_main_lua = safe_files.iter().any(|f| {
+        f.file_name()
+            .and_then(|s| s.to_str())
+            .map(|n| n.eq_ignore_ascii_case("main.lua"))
+            .unwrap_or(false)
+    });
+    let has_pak = safe_files
+        .iter()
+        .any(|f| has_ext(f, "pak") || has_ext(f, "ucas") || has_ext(f, "utoc"));
+    let has_asi = safe_files.iter().any(|f| has_ext(f, "asi"));
+    let has_dll = safe_files.iter().any(|f| has_ext(f, "dll"));
+    let has_cs_vb = safe_files
+        .iter()
+        .any(|f| has_ext(f, "cs") || has_ext(f, "vb"));
+    let has_dcx = safe_files.iter().any(|f| has_ext(f, "dcx"));
+    let has_fbmod = safe_files.iter().any(|f| has_ext(f, "fbmod"));
+    let has_mgsv = safe_files.iter().any(|f| has_ext(f, "mgsv"));
+    let has_tmod = safe_files.iter().any(|f| has_ext(f, "tmod"));
+    let has_jar = safe_files.iter().any(|f| has_ext(f, "jar"));
+    let has_xl = safe_files.iter().any(|f| has_ext(f, "xl"));
+    let has_reds = safe_files.iter().any(|f| has_ext(f, "reds"));
+    let has_yaml = safe_files
+        .iter()
+        .any(|f| has_ext(f, "yaml") || has_ext(f, "yml"));
+    let has_insomniac = safe_files
+        .iter()
+        .any(|f| has_ext(f, "stage") || has_ext(f, "smpcmod") || has_ext(f, "suit"));
+
+    let mut req_ids: Vec<&str> = Vec::new();
+    let mut format_ar = String::from("أرشيف مود قياسي");
+    let mut format_en = String::from("Standard mod archive");
+    let mut warning_ar: Option<String> = None;
+    let mut warning_en: Option<String> = None;
+
+    match profile.kind {
+        ProfileKind::ReEngine(_) => {
+            if has_modinfo || has_natives {
+                req_ids.push("fluffy-mod-manager");
+                if has_reframework_dir || has_lua {
+                    req_ids.push("reframework");
+                    format_ar = "حزمة Fluffy + سكربت REFramework".into();
+                    format_en = "Fluffy Mod Manager package + REFramework script".into();
+                } else if has_modinfo {
+                    format_ar = "حزمة مود بصيغة Fluffy Mod Manager (modinfo.ini)".into();
+                    format_en = "Fluffy Mod Manager package (modinfo.ini)".into();
+                } else {
+                    format_ar = "مود ملفات RE Engine (natives/)".into();
+                    format_en = "RE Engine asset mod (natives/)".into();
+                }
+
+                let fluffy_ready = db.find_fluffy_install_dir(game_root, Some(data_dir)).is_some();
+                if fluffy_ready {
+                    if let Some(fg) = db.fluffy_game_folder(&profile.profile_id) {
+                        warning_ar = Some(format!(
+                            "سيتم وضع المود تلقائياً داخل Fluffy Mod Manager (Games/{fg}/Mods) — بعد التثبيت اضغط «تشغيل الأداة» وفعّله من القائمة."
+                        ));
+                        warning_en = Some(format!(
+                            "This mod will be placed inside Fluffy Mod Manager (Games/{fg}/Mods) — click Launch after install to toggle it on."
+                        ));
+                    }
+                } else if has_natives {
+                    warning_ar = Some(
+                        "هذا المود مصمم لـ Fluffy Mod Manager. حمّل Fluffy من الرابط بالأسفل واسحبه هنا أولاً، أو اضغط «تثبيت على أي حال» لوضعه في natives/ (يحتاج تفعيل Loose File Loader في REFramework).".into(),
+                    );
+                    warning_en = Some(
+                        "This mod is packaged for Fluffy Mod Manager. Download & drop Fluffy below first, or click Install Anyway to extract natives/ directly (requires REFramework Loose File Loader).".into(),
+                    );
+                }
+            } else if has_reframework_dir || has_lua {
+                req_ids.push("reframework");
+                format_ar = "سكربت / إضافة REFramework (.lua)".into();
+                format_en = "REFramework script / plugin (.lua)".into();
+            } else if has_pak {
+                req_ids.push("fluffy-mod-manager");
+                format_ar = "حزمة RE Engine (.pak)".into();
+                format_en = "RE Engine package (.pak)".into();
+            }
+        }
+        ProfileKind::FluffyManaged(_) => {
+            req_ids.push("fluffy-mod-manager");
+            format_ar = if has_modinfo {
+                "حزمة مود بصيغة Fluffy Mod Manager (modinfo.ini)".into()
+            } else {
+                "حزمة مود للعبة (Fluffy Mod Manager)".into()
+            };
+            format_en = if has_modinfo {
+                "Fluffy Mod Manager package (modinfo.ini)".into()
+            } else {
+                "Game mod package (Fluffy Mod Manager)".into()
+            };
+        }
+        ProfileKind::CapcomNativePc => {
+            if has_modinfo {
+                req_ids.push("fluffy-mod-manager");
+                format_ar = "حزمة مود بصيغة Fluffy Mod Manager (modinfo.ini)".into();
+                format_en = "Fluffy Mod Manager package (modinfo.ini)".into();
+            } else {
+                format_ar = "مود ملفات Capcom (nativePC/)".into();
+                format_en = "Capcom asset mod (nativePC/)".into();
+            }
+        }
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => {
+            if has_ue4ss_dir || has_main_lua {
+                req_ids.push("ue4ss");
+                format_ar = "مود سكربت Unreal Engine (UE4SS / Lua)".into();
+                format_en = "Unreal Engine script mod (UE4SS / Lua)".into();
+            } else if has_pak {
+                format_ar = "حزمة Unreal Engine (.pak — يعمل مباشرة)".into();
+                format_en = "Unreal Engine package (.pak — native)".into();
+            }
+        }
+        ProfileKind::UnityBepInEx => {
+            req_ids.push("bepinex5");
+            format_ar = "إضافة Unity (BepInEx)".into();
+            format_en = "Unity plugin mod (BepInEx)".into();
+        }
+        ProfileKind::Cyberpunk2077 => {
+            let mut tags: Vec<&str> = Vec::new();
+            if find_dir_parent(&safe_files, "red4ext").is_some() {
+                req_ids.push("red4ext");
+                tags.push("RED4ext");
+            }
+            if find_dir_parent(&safe_files, "cyber_engine_tweaks").is_some() || has_lua {
+                req_ids.push("cet");
+                tags.push("CET");
+            }
+            if has_reds || find_dir_parent(&safe_files, "scripts").is_some() {
+                req_ids.push("redscript");
+                tags.push("redscript");
+            }
+            if has_xl {
+                req_ids.push("red4ext");
+                req_ids.push("archivexl");
+                tags.push("ArchiveXL");
+            }
+            if has_yaml || find_dir_parent(&safe_files, "tweaks").is_some() {
+                req_ids.push("red4ext");
+                req_ids.push("tweakxl");
+                tags.push("TweakXL");
+            }
+            if tags.is_empty() {
+                format_ar = "مود أرشيف Cyberpunk 2077 (.archive)".into();
+                format_en = "Cyberpunk 2077 archive mod (.archive)".into();
+            } else {
+                let joined = tags.join(" + ");
+                format_ar = format!("مود Cyberpunk 2077 ({joined})");
+                format_en = format!("Cyberpunk 2077 mod ({joined})");
+            }
+        }
+        ProfileKind::Rdr2 => {
+            let is_lml = find_dir_parent(&safe_files, "lml").is_some()
+                || find_file_parent(&safe_files, "install.xml").is_some()
+                || find_dir_parent(&safe_files, "stream").is_some();
+            if is_lml {
+                req_ids.push("ultimate-asi-loader");
+                req_ids.push("lml-rdr2");
+                format_ar = "حزمة Lenny's Mod Loader (LML)".into();
+                format_en = "Lenny's Mod Loader package (LML)".into();
+            }
+            if has_asi {
+                req_ids.push("ultimate-asi-loader");
+                req_ids.push("scripthook-rdr2");
+                if !is_lml {
+                    format_ar = "مود سكربت RDR2 (.asi)".into();
+                    format_en = "RDR2 script plugin (.asi)".into();
+                }
+            }
+        }
+        ProfileKind::Gta5 => {
+            if has_cs_vb || find_dir_parent(&safe_files, "scripts").is_some() {
+                req_ids.push("scripthook-v");
+                req_ids.push("scripthookv-dotnet");
+                format_ar = "مود سكربت GTA V (scripts/ .cs/.dll)".into();
+                format_en = "GTA V ScriptHookVDotNet mod (scripts/)".into();
+            } else if has_asi {
+                req_ids.push("scripthook-v");
+                format_ar = "إضافة GTA V (.asi)".into();
+                format_en = "GTA V ASI plugin (.asi)".into();
+            }
+        }
+        ProfileKind::Bethesda(bg) => {
+            if find_dir_parent(&safe_files, "skse").is_some()
+                && matches!(bg, BethesdaGame::SkyrimSe)
+            {
+                req_ids.push("skse64");
+                format_ar = "مود SKSE64 (Skyrim SE)".into();
+                format_en = "SKSE64 plugin mod (Skyrim SE)".into();
+            } else if find_dir_parent(&safe_files, "f4se").is_some()
+                && matches!(bg, BethesdaGame::Fallout4)
+            {
+                req_ids.push("f4se");
+                format_ar = "مود F4SE (Fallout 4)".into();
+                format_en = "F4SE plugin mod (Fallout 4)".into();
+            } else if find_dir_parent(&safe_files, "sfse").is_some()
+                && matches!(bg, BethesdaGame::Starfield)
+            {
+                req_ids.push("sfse");
+                format_ar = "مود SFSE (Starfield)".into();
+                format_en = "SFSE plugin mod (Starfield)".into();
+            } else if find_dir_parent(&safe_files, "nvse").is_some()
+                && matches!(bg, BethesdaGame::FalloutNv)
+            {
+                req_ids.push("xnvse");
+                format_ar = "مود xNVSE (Fallout: New Vegas)".into();
+                format_en = "xNVSE plugin mod (Fallout: New Vegas)".into();
+            } else {
+                format_ar = "مود ملفات Data/ (.esp / .esm / .ba2)".into();
+                format_en = "Bethesda Data/ mod (.esp / .esm / .ba2)".into();
+            }
+        }
+        ProfileKind::FromSoftModEngine2(title) => {
+            if matches!(title, FromSoftTitle::EldenRing) && has_dll && !has_dcx {
+                req_ids.push("elden-mod-loader");
+                format_ar = "إضافة Elden Ring (.dll)".into();
+                format_en = "Elden Ring DLL plugin (.dll)".into();
+            } else {
+                req_ids.push("modengine2");
+                format_ar = "مود ملفات FromSoftware (Mod Engine 2)".into();
+                format_en = "FromSoftware asset mod (Mod Engine 2)".into();
+            }
+        }
+        ProfileKind::SekiroModEngine => {
+            req_ids.push("sekiro-mod-engine");
+            format_ar = "مود Sekiro (mods/ .dcx)".into();
+            format_en = "Sekiro mod (mods/ .dcx)".into();
+        }
+        ProfileKind::InsomniacOverstrike => {
+            if has_insomniac {
+                req_ids.push("overstrike");
+                format_ar = "مود بدلة/شخصية Spider-Man (Overstrike)".into();
+                format_en = "Spider-Man suit/asset mod (Overstrike)".into();
+            }
+        }
+        ProfileKind::FrostyModManager => {
+            if has_fbmod {
+                req_ids.push("frosty-mm");
+                format_ar = "حزمة Frostbite (.fbmod — Frosty)".into();
+                format_en = "Frostbite package (.fbmod — Frosty)".into();
+            }
+        }
+        ProfileKind::DragonEngineSrmm => {
+            req_ids.push("srmm");
+            format_ar = "مود Dragon Engine (SRMM)".into();
+            format_en = "Dragon Engine mod (SRMM)".into();
+        }
+        ProfileKind::PersonaReloaded => {
+            req_ids.push("reloaded-ii");
+            format_ar = "مود Reloaded-II".into();
+            format_en = "Reloaded-II mod package".into();
+        }
+        ProfileKind::HitmanSmf => {
+            req_ids.push("hitman-smf");
+            format_ar = "حزمة Simple Mod Framework (HITMAN)".into();
+            format_en = "Simple Mod Framework pack (HITMAN)".into();
+        }
+        ProfileKind::MgsvSnakeBite => {
+            if has_mgsv {
+                req_ids.push("snakebite");
+                format_ar = "حزمة SnakeBite (.mgsv)".into();
+                format_en = "SnakeBite package (.mgsv)".into();
+            }
+        }
+        ProfileKind::MassEffectTweaks => {
+            req_ids.push("me3tweaks");
+            format_ar = "حزمة ME3Tweaks".into();
+            format_en = "ME3Tweaks mod package".into();
+        }
+        ProfileKind::StardewSmapi => {
+            req_ids.push("smapi");
+            format_ar = "مود Stardew Valley (SMAPI)".into();
+            format_en = "Stardew Valley mod (SMAPI)".into();
+        }
+        ProfileKind::DoomEternal => {
+            req_ids.push("eternal-mod-injector");
+            format_ar = "مود DOOM Eternal (EternalModInjector)".into();
+            format_en = "DOOM Eternal mod (EternalModInjector)".into();
+        }
+        ProfileKind::NiohModEnabler => {
+            req_ids.push("nioh-mod-enabler");
+            format_ar = "مود Nioh (3DMigoto)".into();
+            format_en = "Nioh 3DMigoto mod".into();
+        }
+        ProfileKind::AlanWake2 => {
+            req_ids.push("aw2-mod-loader");
+            format_ar = "مود ملفات Alan Wake 2 (data/)".into();
+            format_en = "Alan Wake 2 loose file mod (data/)".into();
+        }
+        ProfileKind::ControlNorthlight => {
+            if find_dir_parent(&safe_files, "data_pc").is_some() {
+                req_ids.push("control-loose-loader");
+                format_ar = "مود ملفات Control (data_pc/)".into();
+                format_en = "Control loose file mod (data_pc/)".into();
+            } else if has_asi {
+                req_ids.push("ultimate-asi-loader-x64");
+                format_ar = "إضافة ASI (.asi)".into();
+                format_en = "ASI plugin (.asi)".into();
+            }
+        }
+        ProfileKind::BorderlandsWillow2 => {
+            req_ids.push("willow2-sdk");
+            format_ar = "مود Willow2 PythonSDK".into();
+            format_en = "Willow2 PythonSDK mod".into();
+        }
+        ProfileKind::Hades1 => {
+            req_ids.push("hades-modimporter");
+            format_ar = "مود Hades (ModImporter)".into();
+            format_en = "Hades mod (ModImporter)".into();
+        }
+        ProfileKind::Hades2 => {
+            req_ids.push("hell2modding");
+            format_ar = "مود Hades II (Hell2Modding)".into();
+            format_en = "Hades II mod (Hell2Modding)".into();
+        }
+        ProfileKind::TerrariaTmod => {
+            if has_tmod {
+                req_ids.push("tmodloader");
+                format_ar = "مود Terraria (.tmod)".into();
+                format_en = "Terraria mod (.tmod)".into();
+            }
+        }
+        ProfileKind::SlayTheSpire => {
+            if has_jar {
+                req_ids.push("modthespire");
+                format_ar = "مود Slay the Spire (.jar)".into();
+                format_en = "Slay the Spire mod (.jar)".into();
+            }
+        }
+        ProfileKind::StarWarsOutlaws => {
+            req_ids.push("swo-modloader");
+        }
+        ProfileKind::EnshroudedShroudForge => {
+            req_ids.push("shroudforge");
+        }
+        ProfileKind::DarkSoulsRemasteredUxm => {
+            req_ids.push("uxm-selective");
+        }
+        ProfileKind::MafiaToolkit => {
+            req_ids.push("mafia-toolkit");
+        }
+        ProfileKind::DeusExModHook => {
+            req_ids.push("dxhr-modhook");
+        }
+        ProfileKind::SleepingDogsModLoader => {
+            req_ids.push("sleepingdogs-modloader");
+        }
+        ProfileKind::ShadowOfMordorLoader => {
+            req_ids.push("som-dll-loader");
+        }
+        ProfileKind::RockstarAsi { x64 } => {
+            if has_asi {
+                req_ids.push(if x64 {
+                    "ultimate-asi-loader-x64"
+                } else {
+                    "ultimate-asi-loader-x86"
+                });
+                format_ar = "إضافة ASI (.asi)".into();
+                format_en = "ASI plugin (.asi)".into();
+            }
+        }
+        ProfileKind::AsiLoaderX64 => {
+            if has_asi {
+                req_ids.push("ultimate-asi-loader-x64");
+                format_ar = "إضافة ASI (.asi)".into();
+                format_en = "ASI plugin (.asi)".into();
+            }
+        }
+        _ => {
+            // Universal signature fallback for ANY game (even Generic / custom games!)
+            if has_modinfo {
+                req_ids.push("fluffy-mod-manager");
+                format_ar = "حزمة مود بصيغة Fluffy Mod Manager (modinfo.ini)".into();
+                format_en = "Fluffy Mod Manager package (modinfo.ini)".into();
+            } else if has_reframework_dir {
+                req_ids.push("reframework");
+                format_ar = "مود REFramework".into();
+                format_en = "REFramework mod".into();
+            } else if has_bepinex_dir {
+                req_ids.push("bepinex5");
+                format_ar = "مود BepInEx (Unity)".into();
+                format_en = "BepInEx mod (Unity)".into();
+            } else if has_ue4ss_dir {
+                req_ids.push("ue4ss");
+                format_ar = "مود UE4SS (Unreal Engine)".into();
+                format_en = "UE4SS mod (Unreal Engine)".into();
+            } else if has_fbmod {
+                req_ids.push("frosty-mm");
+                format_ar = "حزمة Frostbite (.fbmod)".into();
+                format_en = "Frostbite mod (.fbmod)".into();
+            }
+        }
+    }
+
+    if has_fomod && warning_ar.is_none() {
+        warning_ar = Some(
+            "هذا الأرشيف يحتوي على معالج خيارات (FOMOD). سيثبّت EzzFrame الملفات الأساسية، لكن قد تحتاج لاختيار الخيارات يدوياً إذا كان المود متعدد الإصدارات.".into(),
+        );
+        warning_en = Some(
+            "This archive contains a FOMOD installer folder. EzzFrame can extract its files, though multi-option FOMOD mods may require manual selection.".into(),
+        );
+    }
+
+    // Deduplicate req_ids and resolve full ModPrerequisiteStatus entries
+    let mut seen_ids = HashSet::new();
+    let mut required_prerequisites = Vec::new();
+    for id in req_ids {
+        if !seen_ids.insert(id) {
+            continue;
+        }
+        if let Some(existing) = status.prerequisites.iter().find(|p| p.id == id) {
+            required_prerequisites.push(existing.clone());
+        } else if let Some(synth) =
+            synthetic_prereq_from_db(&db, id, game_root, exe_dir, Some(data_dir))
+        {
+            required_prerequisites.push(synth);
+        }
+    }
+
+    let missing_prerequisites: Vec<ModPrerequisiteStatus> = required_prerequisites
+        .iter()
+        .filter(|p| !p.installed)
+        .cloned()
+        .collect();
+
+    Ok(ModArchiveInspection {
+        file_path: file_path_str,
+        display_name,
+        detected_kind: "game_mod".into(),
+        detected_engine_id: None,
+        detected_engine_name: None,
+        mod_format_label_ar: format_ar,
+        mod_format_label_en: format_en,
+        required_prerequisites,
+        missing_prerequisites,
+        can_install_directly: true,
+        warning_ar,
+        warning_en,
+    })
+}
+
+/// Safely launches an installed external mod manager/tool (.exe/.bat/.cmd)
+/// after verifying it resides inside EzzFrame's tools directory or one of the
+/// user's registered game directories.
+pub fn launch_mod_tool(
+    tool_path: &Path,
+    data_dir: &Path,
+    allowed_game_roots: &[PathBuf],
+) -> Result<(), AppError> {
+    if !tool_path.is_file() {
+        return Err(AppError::NotFound(format!(
+            "Mod tool executable not found: {}",
+            tool_path.display()
+        )));
+    }
+    let ext = tool_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "exe" | "bat" | "cmd") {
+        return Err(AppError::Validation(
+            "Only verified .exe/.bat/.cmd mod tools can be launched.".into(),
+        ));
+    }
+
+    let canonical_tool = std::fs::canonicalize(tool_path).unwrap_or_else(|_| tool_path.to_path_buf());
+    let tools_root = data_dir.join("tools");
+    let canonical_tools = std::fs::canonicalize(&tools_root).unwrap_or(tools_root);
+
+    let mut allowed = canonical_tool.starts_with(&canonical_tools);
+    if !allowed {
+        for root in allowed_game_roots {
+            let canon_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+            if canonical_tool.starts_with(&canon_root) {
+                allowed = true;
+                break;
+            }
+        }
+    }
+    if !allowed {
+        return Err(AppError::Validation(
+            "Refused to launch an executable outside EzzFrame's tools or game directories.".into(),
+        ));
+    }
+
+    let work_dir = tool_path.parent().unwrap_or(data_dir);
+    if ext == "bat" || ext == "cmd" {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "start", ""])
+            .arg(tool_path)
+            .current_dir(work_dir);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn()?;
+    } else {
+        Command::new(tool_path).current_dir(work_dir).spawn()?;
+    }
+    Ok(())
 }
 
 fn fetch_github_release_asset(
@@ -6347,7 +7702,15 @@ pub fn install_prerequisite_for_game(
     let ts = now_ts_string();
     let mod_id = format!("prereq-{}-{ts}", def.id);
     let staging_dir = data_dir.join("tmp").join(format!("prereq_stage_{mod_id}"));
-    if let Err(e) = stage_source_file(&cache_zip, &staging_dir) {
+    let is_direct_exe = asset_name.to_ascii_lowercase().ends_with(".exe");
+    let stage_res = if is_direct_exe {
+        std::fs::create_dir_all(&staging_dir)
+            .and_then(|_| std::fs::copy(&cache_zip, staging_dir.join(&asset_name)).map(|_| ()))
+            .map_err(AppError::Io)
+    } else {
+        stage_source_file(&cache_zip, &staging_dir)
+    };
+    if let Err(e) = stage_res {
         let _ = std::fs::remove_dir_all(&staging_dir);
         return Err(e);
     }
@@ -7174,6 +8537,14 @@ mod tests {
         assert_eq!(by_id("tlou1").prerequisites[0].id, "fluffy-mod-manager");
         assert_eq!(by_id("unchartedlot").prerequisites[0].id, "fluffy-mod-manager");
         assert_eq!(by_id("sleepingdogs").prerequisites[0].id, "sleepingdogs-modloader");
+        assert!(by_id("sleepingdogs").prerequisites[0].auto_installable);
+        assert_eq!(by_id("re3").prerequisites.len(), 2);
+        assert_eq!(by_id("re3").prerequisites[0].id, "reframework");
+        assert!(by_id("re3").prerequisites[0].auto_installable);
+        assert_eq!(by_id("re3").prerequisites[1].id, "fluffy-mod-manager");
+        assert!(!by_id("re3").prerequisites[1].auto_installable);
+        assert!(by_id("re3").prerequisites[1].is_shared_tool);
+        assert_eq!(by_id("sf6").prerequisites.len(), 2);
         assert_eq!(by_id("shadowofmordor").prerequisites[0].id, "som-dll-loader");
         assert_eq!(by_id("bannerlord").install_destination_hint, "Modules/");
         assert_eq!(by_id("ghostoftsushima").install_destination_hint, "cache_pc/psarc/");
@@ -7184,5 +8555,152 @@ mod tests {
         assert_eq!(by_id("prey").install_destination_hint, "GameSDK/Precache/");
         assert!(by_id("ck3").install_destination_hint.contains("Paradox"));
         assert!(by_id("factorio").install_destination_hint.contains("AppData"));
+    }
+
+    #[test]
+    fn universal_mod_engine_db_fluffy_re3_and_archive_inspection_work() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // 1. Setup Resident Evil 3 and Resident Evil 2
+        let re3_root = tmp.path().join("ResidentEvil3");
+        let re3 = make_game("Resident Evil 3", &re3_root, "re3.exe", Some("952060"));
+        let re2_root = tmp.path().join("ResidentEvil2");
+        let re2 = make_game("Resident Evil 2", &re2_root, "re2.exe", Some("883710"));
+
+        // Initially neither REFramework nor Fluffy is installed
+        let st_before = build_game_mod_status_with_data_dir(&re3, &[], Some(&data_dir));
+        assert_eq!(st_before.prerequisites.len(), 2);
+        assert!(!st_before.prerequisites[0].installed);
+        assert!(!st_before.prerequisites[1].installed);
+        assert!(st_before.prerequisites[0].use_case_ar.is_some());
+        assert!(st_before.prerequisites[1].use_case_ar.is_some());
+
+        // 2. Inspect a Fluffy-packaged RE3 outfit mod BEFORE Fluffy is installed
+        let outfit_zip = tmp.path().join("Jill_Classic_Outfit.zip");
+        write_zip(
+            &outfit_zip,
+            &[
+                ("JillClassic/modinfo.ini", b"name=Jill Classic\n"),
+                ("JillClassic/natives/stm/character/jill.mesh.2008058288", b"MESH"),
+            ],
+        );
+        let insp_outfit = inspect_local_mod_for_game(&re3, &outfit_zip, &data_dir, &[]).unwrap();
+        assert_eq!(insp_outfit.detected_kind, "game_mod");
+        assert_eq!(insp_outfit.missing_prerequisites.len(), 1);
+        assert_eq!(insp_outfit.missing_prerequisites[0].id, "fluffy-mod-manager");
+        assert!(insp_outfit.can_install_directly);
+
+        // If installed anyway without Fluffy, nested natives/ unwraps cleanly to game_root/natives/
+        let loose_install = install_local_mod_for_game(&re3, &outfit_zip, &data_dir, &[]).unwrap();
+        assert!(re3_root.join("natives/stm/character/jill.mesh.2008058288").is_file());
+        uninstall_game_mod_entry(&loose_install, &re3_root, Path::new(&re3.exe_path), &[]).unwrap();
+
+        // 3. Inspect a REFramework Lua script mod BEFORE REFramework is installed
+        let lua_zip = tmp.path().join("FirstPersonCam.zip");
+        write_zip(&lua_zip, &[("fp_cam.lua", b"reframework.on_frame(function() end)")]);
+        let insp_lua = inspect_local_mod_for_game(&re3, &lua_zip, &data_dir, &[]).unwrap();
+        assert_eq!(insp_lua.missing_prerequisites.len(), 1);
+        assert_eq!(insp_lua.missing_prerequisites[0].id, "reframework");
+        assert!(insp_lua.missing_prerequisites[0].auto_installable);
+
+        // 4. Drop Fluffy Mod Manager (.zip with Modmanager.exe) onto RE3!
+        let fluffy_zip = tmp.path().join("modmanager.zip");
+        write_zip(
+            &fluffy_zip,
+            &[
+                ("FluffyModManager/Modmanager.exe", b"MZFLUFFY"),
+                ("FluffyModManager/7z.exe", b"MZ7Z"),
+                ("FluffyModManager/readme.txt", b"Fluffy"),
+            ],
+        );
+        let insp_fluffy = inspect_local_mod_for_game(&re3, &fluffy_zip, &data_dir, &[]).unwrap();
+        assert_eq!(insp_fluffy.detected_kind, "mod_engine");
+        assert_eq!(insp_fluffy.detected_engine_id.as_deref(), Some("fluffy-mod-manager"));
+        assert!(insp_fluffy.missing_prerequisites.is_empty());
+
+        let installed_fluffy = install_local_mod_for_game(&re3, &fluffy_zip, &data_dir, &[]).unwrap();
+        assert_eq!(installed_fluffy.prerequisite_id.as_deref(), Some("fluffy-mod-manager"));
+        assert!(data_dir.join("tools/fluffy-mod-manager/Modmanager.exe").is_file());
+        assert!(data_dir.join("tools/fluffy-mod-manager/Games/RE3R/Mods").is_dir());
+
+        // Fluffy is now Ready + Launchable on BOTH RE3 AND RE2 (shared!)
+        let st_re3_after = build_game_mod_status_with_data_dir(&re3, &[], Some(&data_dir));
+        assert!(st_re3_after.prerequisites[1].installed);
+        assert!(st_re3_after.prerequisites[1].launch_path.is_some());
+        let st_re2_after = build_game_mod_status_with_data_dir(&re2, &[], Some(&data_dir));
+        assert!(st_re2_after.prerequisites[1].installed);
+        assert!(st_re2_after.prerequisites[1].launch_path.is_some());
+
+        // 5. Now inspect & install the RE3 outfit mod — zero missing prereqs & routes straight into Fluffy!
+        let insp_outfit_ready = inspect_local_mod_for_game(&re3, &outfit_zip, &data_dir, &[]).unwrap();
+        assert!(insp_outfit_ready.missing_prerequisites.is_empty());
+        let installed_outfit = install_local_mod_for_game(&re3, &outfit_zip, &data_dir, &[]).unwrap();
+        assert!(installed_outfit.route_label.contains("Games/RE3R/Mods"));
+        assert!(data_dir
+            .join("tools/fluffy-mod-manager/Games/RE3R/Mods/jill-classic-outfit/modinfo.ini")
+            .is_file());
+        assert!(data_dir
+            .join("tools/fluffy-mod-manager/Games/RE3R/Mods/jill-classic-outfit/natives/stm/character/jill.mesh.2008058288")
+            .is_file());
+
+        // 6. Cyberpunk .xl inspection detects both red4ext + archivexl
+        let cp_root = tmp.path().join("Cyberpunk2077");
+        let cp = make_game("Cyberpunk 2077", &cp_root, "Cyberpunk2077.exe", Some("1091500"));
+        let xl_zip = tmp.path().join("CyberJacket.zip");
+        write_zip(
+            &xl_zip,
+            &[
+                ("archive/pc/mod/jacket.archive", b"ARC"),
+                ("archive/pc/mod/jacket.archive.xl", b"factories: []"),
+            ],
+        );
+        let insp_cp = inspect_local_mod_for_game(&cp, &xl_zip, &data_dir, &[]).unwrap();
+        let cp_missing_ids: Vec<&str> = insp_cp
+            .missing_prerequisites
+            .iter()
+            .map(|p| p.id.as_str())
+            .collect();
+        assert!(cp_missing_ids.contains(&"red4ext"));
+        assert!(cp_missing_ids.contains(&"archivexl"));
+
+        // 7. Generic unknown game still detects Fluffy modinfo.ini via universal DB fallback
+        let unk_root = tmp.path().join("SomeUnknownGame");
+        let unk = make_game("Some Unknown Game", &unk_root, "unknown.exe", None);
+        let insp_unk = inspect_local_mod_for_game(&unk, &outfit_zip, &data_dir, &[]).unwrap();
+        assert_eq!(insp_unk.required_prerequisites.len(), 1);
+        assert_eq!(insp_unk.required_prerequisites[0].id, "fluffy-mod-manager");
+
+        // 8. launch_mod_tool rejects executables outside tools/ and allowed game roots
+        let outside_exe = tmp.path().join("evil.exe");
+        std::fs::write(&outside_exe, b"MZ").unwrap();
+        assert!(launch_mod_tool(&outside_exe, &data_dir, &[re3_root.clone()]).is_err());
+
+        // 9. Single-file standalone SDModLoader.exe drop works, bare Modmanager.exe guides user to full archive, evil.exe blocked
+        let sd_root = tmp.path().join("SleepingDogs");
+        let sd = make_game("Sleeping Dogs: Definitive Edition", &sd_root, "sdhdship.exe", Some("307690"));
+        let sd_exe = tmp.path().join("SDModLoader.exe");
+        std::fs::write(&sd_exe, b"MZSD").unwrap();
+        let insp_sd = inspect_local_mod_for_game(&sd, &sd_exe, &data_dir, &[]).unwrap();
+        assert_eq!(insp_sd.detected_kind, "mod_engine");
+        assert!(insp_sd.can_install_directly);
+        let inst_sd = install_local_mod_for_game(&sd, &sd_exe, &data_dir, &[]).unwrap();
+        assert_eq!(inst_sd.prerequisite_id.as_deref(), Some("sleepingdogs-modloader"));
+        assert!(sd_root.join("SDModLoader.exe").is_file());
+
+        let bare_fluffy = tmp.path().join("Modmanager.exe");
+        std::fs::write(&bare_fluffy, b"MZFLUFFY").unwrap();
+        let insp_bare_fluffy = inspect_local_mod_for_game(&re3, &bare_fluffy, &data_dir, &[]).unwrap();
+        assert!(!insp_bare_fluffy.can_install_directly);
+        assert_eq!(insp_bare_fluffy.detected_engine_id.as_deref(), Some("fluffy-mod-manager"));
+        assert!(insp_bare_fluffy.warning_en.as_deref().unwrap().contains("companion files"));
+
+        let insp_evil = inspect_local_mod_for_game(&re3, &outside_exe, &data_dir, &[]).unwrap();
+        assert!(!insp_evil.can_install_directly);
+        assert!(insp_evil.detected_engine_id.is_none());
+
+        // 10. Remote DB JSON parser handles UTF-8 BOM and rejects empty engine list
+        let bom_json = "\u{FEFF}{\"schemaVersion\":2,\"engines\":[],\"fluffyGameFolders\":{}}";
+        assert!(crate::mod_engines_db::parse_mod_engines_db_json(bom_json).is_err());
     }
 }

@@ -16,6 +16,43 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.5.9",
+    items: [
+      {
+        titleAr: "قاعدة بيانات ذكية شاملة لأدوات ومحرّكات المودات",
+        detailAr:
+          "يتعرف التطبيق الآن تلقائياً على أكثر من 45 أداة ومشغّل مودات (مثل Fluffy Mod Manager و REFramework و UE4SS و BepInEx و Mod Engine 2 وغيرها) مع توضيح أي مود يحتاج أي أداة ومزامنة تلقائية لقاعدة البيانات أونلاين",
+        titleEn: "Universal Mod Engine Database with auto-sync",
+        detailEn:
+          "Recognizes 45+ mod engines and loaders (Fluffy Mod Manager, REFramework, UE4SS, BepInEx, Mod Engine 2, etc.), clearly explains which mods need which tool, and auto-syncs definitions online",
+      },
+      {
+        titleAr: "فحص ذكي للمودات قبل التثبيت",
+        detailAr:
+          "يفحص EzzFrame محتوى أرشيف المود تلقائياً (modinfo.ini، natives/، .lua، .xl، .pak، .asi، SKSE/F4SE/SFSE وغيرها) ويخبرك فوراً بالأداة الناقصة مع زر تثبيت تلقائي من GitHub أو الرابط الرسمي لـ Nexus Mods",
+        titleEn: "Smart pre-install mod inspection",
+        detailEn:
+          "Inspects mod archives before installation (modinfo.ini, natives/, .lua, .xl, .pak, .asi, SKSE/F4SE/SFSE, etc.) and surfaces missing tools with 1-click GitHub install or official Nexus links",
+      },
+      {
+        titleAr: "دعم كامل لـ Fluffy Mod Manager وألعاب RE Engine (ومنها RE3)",
+        detailAr:
+          "اسحب أرشيف Fluffy Mod Manager مرة واحدة ليُثبّت كأداة مشتركة لجميع ألعاب RE Engine و Capcom و PlayStation PC، مع زر «تشغيل الأداة» مباشرة وتوجيه مودات الملابس والشخصيات تلقائياً إلى Games/<Game>/Mods/",
+        titleEn: "Full Fluffy Mod Manager & RE Engine support",
+        detailEn:
+          "Drop Fluffy Mod Manager once to share it across all RE Engine, Capcom & PlayStation PC titles with direct Launch support and automatic routing into Games/<Game>/Mods/",
+      },
+      {
+        titleAr: "التعرف التلقائي عند سحب أدوات المودات وتشغيلها من التطبيق",
+        detailAr:
+          "إضافة دعم Street Fighter 6 وترقية Sleeping Dogs ModLoader للتحميل التلقائي من GitHub، مع التعرف الآمن على أدوات المودات عند سحبها وإظهار زر تشغيل مباشر للأدوات المستقلة",
+        titleEn: "Auto-recognition & direct launch for mod tools",
+        detailEn:
+          "Added Street Fighter 6 support, upgraded Sleeping Dogs ModLoader to 1-click GitHub install, safely recognizes dropped mod managers, and adds a direct Launch button for installed tools",
+      },
+    ],
+  },
+  {
     version: "1.5.8",
     items: [
       {

@@ -22,6 +22,7 @@ import type {
   LogDiagnostics,
   ManifestDllRecord,
   MfgUnlockerGameStatus,
+  ModArchiveInspection,
   ModCatalogGame,
   OptiScalerConfig,
   OptiScalerGameStatus,
@@ -117,8 +118,17 @@ export const api = {
   exportSaveFolder: (sourceDir: string, destZipPath: string) =>
     invoke<number>("export_save_folder_cmd", { sourceDir, destZipPath }),
   getModCatalog: () => invoke<ModCatalogGame[]>("get_mod_catalog_cmd"),
+  syncModEnginesDb: (forceRefresh: boolean) =>
+    invoke<number>("sync_mod_engines_db_cmd", { forceRefresh }),
   getGameModStatus: (gameId: string) =>
     invoke<GameModStatus>("get_game_mod_status_cmd", { gameId }),
+  inspectGameModFile: (gameId: string, filePath: string) =>
+    invoke<ModArchiveInspection>("inspect_game_mod_file_cmd", {
+      gameId,
+      filePath,
+    }),
+  launchModTool: (toolPath: string) =>
+    invoke<void>("launch_mod_tool_cmd", { toolPath }),
   installGameModFile: (gameId: string, filePath: string) =>
     invoke<GameModStatus>("install_game_mod_file_cmd", { gameId, filePath }),
   installModPrerequisite: (gameId: string, prerequisiteId: string) =>

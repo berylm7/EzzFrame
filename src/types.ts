@@ -445,6 +445,26 @@ export interface ModPrerequisiteStatus {
   version?: string | null;
   dropHintAr?: string | null;
   dropHintEn?: string | null;
+  useCaseAr?: string | null;
+  useCaseEn?: string | null;
+  sourceKind?: string;
+  isSharedTool?: boolean;
+  launchPath?: string | null;
+}
+
+export interface ModArchiveInspection {
+  filePath: string;
+  displayName: string;
+  detectedKind: "mod_engine" | "game_mod" | string;
+  detectedEngineId?: string | null;
+  detectedEngineName?: string | null;
+  modFormatLabelAr: string;
+  modFormatLabelEn: string;
+  requiredPrerequisites: ModPrerequisiteStatus[];
+  missingPrerequisites: ModPrerequisiteStatus[];
+  canInstallDirectly: boolean;
+  warningAr?: string | null;
+  warningEn?: string | null;
 }
 
 export interface InstalledGameMod {

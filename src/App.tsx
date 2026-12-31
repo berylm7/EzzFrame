@@ -42,6 +42,7 @@ import type {
   LogDiagnostics,
   ManifestDllRecord,
   MfgUnlockerGameStatus,
+  ModArchiveInspection,
   ModCatalogGame,
   OptiScalerConfig,
   OptiScalerGameStatus,
@@ -107,6 +108,14 @@ export default function App() {
     "library" | "arabic" | "saves" | "mods"
   >("library");
   const [activeModsGameId, setActiveModsGameId] = useState<string | null>(null);
+  const [pendingModInspection, setPendingModInspection] = useState<{
+    gameId: string;
+    inspection: ModArchiveInspection;
+  } | null>(null);
+  const pendingModInspectionRef = useRef<{
+    gameId: string;
+    inspection: ModArchiveInspection;
+  } | null>(null);
   const [modsResetTick, setModsResetTick] = useState(0);
   const [modCatalog, setModCatalog] = useState<ModCatalogGame[]>([]);
   const [arabicCatalog, setArabicCatalog] = useState<ArabicCatalog | null>(
@@ -438,6 +447,23 @@ export default function App() {
       });
   }, [boot, loadBootstrap, pushToast]);
 
+  // Silent startup sync for remote mod_engines_db.json (updates catalog & tool definitions cleanly without rebuilding app)
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .syncModEnginesDb(false)
+      .then(() => {
+        if (cancelled) return;
+        return api.getModCatalog().then((cat) => {
+          if (!cancelled) setModCatalog(cat);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Silent startup check for newer EzzFrame releases on GitHub (with auto-retry on network reconnect)
   useEffect(() => {
     let cancelled = false;
@@ -676,13 +702,70 @@ export default function App() {
     ]
   );
 
+  useEffect(() => {
+    pendingModInspectionRef.current = pendingModInspection;
+  }, [pendingModInspection]);
+
   const handleInstallGameModFile = useCallback(
-    async (gameId: string, filePath: string) => {
+    async (gameId: string, filePath: string, skipInspection = false) => {
       setBusyModOp("installFile");
       try {
+        let detectedKind: string | null = null;
+        let inspectWarn: string | null = null;
+
+        if (!skipInspection) {
+          const inspection = await api.inspectGameModFile(gameId, filePath);
+          detectedKind = inspection.detectedKind;
+          inspectWarn =
+            langRef.current === "ar"
+              ? inspection.warningAr ?? null
+              : inspection.warningEn ?? null;
+
+          if (
+            inspection.detectedKind !== "mod_engine" &&
+            (!inspection.canInstallDirectly ||
+              inspection.missingPrerequisites.length > 0)
+          ) {
+            setPendingModInspection({ gameId, inspection });
+            return;
+          }
+        }
+
         const updated = await api.installGameModFile(gameId, filePath);
         setGameModStatuses((prev) => ({ ...prev, [gameId]: updated }));
-        pushToast("ok", dict[langRef.current].toastModInstalled);
+
+        const currentPending = pendingModInspectionRef.current;
+        if (detectedKind === "mod_engine") {
+          pushToast("ok", dict[langRef.current].toastModEngineInstalled);
+          // Re-inspect any waiting mod so its requirements banner turns ready immediately
+          if (
+            currentPending &&
+            currentPending.gameId === gameId &&
+            currentPending.inspection.filePath !== filePath
+          ) {
+            try {
+              const refreshed = await api.inspectGameModFile(
+                gameId,
+                currentPending.inspection.filePath
+              );
+              setPendingModInspection({ gameId, inspection: refreshed });
+            } catch {
+              setPendingModInspection(null);
+            }
+          }
+        } else {
+          if (
+            currentPending &&
+            currentPending.gameId === gameId &&
+            currentPending.inspection.filePath === filePath
+          ) {
+            setPendingModInspection(null);
+          }
+          pushToast(
+            "ok",
+            inspectWarn ?? dict[langRef.current].toastModInstalled
+          );
+        }
       } catch (e) {
         pushToast("err", String(e));
       } finally {
@@ -703,8 +786,20 @@ export default function App() {
       return;
     }
     if (!filePath) return;
-    await handleInstallGameModFile(gid, filePath);
+    await handleInstallGameModFile(gid, filePath, false);
   };
+
+  const handleLaunchModTool = useCallback(
+    async (toolPath: string) => {
+      try {
+        await api.launchModTool(toolPath);
+        pushToast("ok", dict[langRef.current].toastModToolLaunched);
+      } catch (e) {
+        pushToast("err", String(e));
+      }
+    },
+    [pushToast]
+  );
 
   const handleInstallModPrerequisite = async (
     prerequisiteId: string,
@@ -717,6 +812,20 @@ export default function App() {
       const updated = await api.installModPrerequisite(gid, prerequisiteId);
       setGameModStatuses((prev) => ({ ...prev, [gid]: updated }));
       pushToast("ok", t.toastModPrereqInstalled);
+
+      // Re-inspect any pending mod so missing prerequisites immediately update
+      const currentPending = pendingModInspectionRef.current;
+      if (currentPending && currentPending.gameId === gid) {
+        try {
+          const refreshed = await api.inspectGameModFile(
+            gid,
+            currentPending.inspection.filePath
+          );
+          setPendingModInspection({ gameId: gid, inspection: refreshed });
+        } catch {
+          setPendingModInspection(null);
+        }
+      }
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -745,6 +854,9 @@ export default function App() {
   const handleSelectModsGame = useCallback(
     (gameId: string | null) => {
       setActiveModsGameId(gameId);
+      setPendingModInspection((prev) =>
+        prev && prev.gameId === gameId ? prev : null
+      );
       if (gameId) {
         api
           .getGameModStatus(gameId)
@@ -1833,6 +1945,7 @@ export default function App() {
           analyses={analyses}
           modStatuses={gameModStatuses}
           selectedGameId={activeModsGameId}
+          pendingInspection={pendingModInspection}
           resetSignal={modsResetTick}
           scanning={scanning}
           busyOp={busyModOp}
@@ -1851,6 +1964,11 @@ export default function App() {
           onInstallPrerequisite={(gid, pid) =>
             void handleInstallModPrerequisite(pid, gid)
           }
+          onLaunchTool={(toolPath) => void handleLaunchModTool(toolPath)}
+          onConfirmPendingInstall={(gid, fp) =>
+            void handleInstallGameModFile(gid, fp, true)
+          }
+          onDismissPendingInspection={() => setPendingModInspection(null)}
           onUninstallMod={(gid, mid) =>
             void handleUninstallGameModEntry(mid, gid)
           }

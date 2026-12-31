@@ -1,24 +1,45 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   ExternalLink,
   FolderOpen,
+  Play,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import type { Dictionary, Lang } from "../i18n";
-import type { GameModStatus } from "../types";
+import type {
+  GameModStatus,
+  ModArchiveInspection,
+  ModPrerequisiteStatus,
+} from "../types";
 
 interface GameModsTabProps {
   t: Dictionary;
   lang: Lang;
   status: GameModStatus | null;
   busyOp: string | null;
+  pendingInspection?: ModArchiveInspection | null;
   onOpenNexus: (url: string) => void;
   onPickAndInstallMod: () => void;
   onInstallPrerequisite: (prerequisiteId: string) => void;
+  onLaunchTool: (toolPath: string) => void;
+  onConfirmPendingInstall: (filePath: string) => void;
+  onDismissPendingInspection: () => void;
   onUninstallMod: (modId: string) => void;
   onOpenFolder: () => void;
+}
+
+function getSourceBadgeLabel(req: ModPrerequisiteStatus, t: Dictionary): string {
+  if (req.autoInstallable || req.sourceKind === "github") {
+    return t.modsSourceGitHubBadge;
+  }
+  if (req.sourceKind === "nexus") {
+    return t.modsSourceNexusBadge;
+  }
+  return t.modsSourceOfficialBadge;
 }
 
 export function GameModsTab({
@@ -26,9 +47,13 @@ export function GameModsTab({
   lang,
   status,
   busyOp,
+  pendingInspection = null,
   onOpenNexus,
   onPickAndInstallMod,
   onInstallPrerequisite,
+  onLaunchTool,
+  onConfirmPendingInstall,
+  onDismissPendingInspection,
   onUninstallMod,
   onOpenFolder,
 }: GameModsTabProps) {
@@ -42,6 +67,17 @@ export function GameModsTab({
   const nexusButtonLabel = status.nexusDirectMatch
     ? t.modsOpenNexusDirect
     : t.modsOpenNexusSearch;
+
+  const inspectFormat = pendingInspection
+    ? lang === "ar"
+      ? pendingInspection.modFormatLabelAr
+      : pendingInspection.modFormatLabelEn
+    : "";
+  const inspectWarning = pendingInspection
+    ? lang === "ar"
+      ? pendingInspection.warningAr
+      : pendingInspection.warningEn
+    : null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-8 items-start">
@@ -62,6 +98,201 @@ export function GameModsTab({
             </div>
           )}
         </header>
+
+        {/* Smart Pre-Install Mod Requirement Check Panel */}
+        {pendingInspection && (
+          <section
+            className={`p-4 rounded-xl border space-y-3.5 ${
+              !pendingInspection.canInstallDirectly
+                ? "bg-[#e5484d]/10 border-[#e5484d]/35"
+                : pendingInspection.missingPrerequisites.length > 0
+                  ? "bg-[#e0a346]/10 border-[#e0a346]/35"
+                  : "bg-[#4cc38a]/10 border-[#4cc38a]/35"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                {pendingInspection.canInstallDirectly &&
+                pendingInspection.missingPrerequisites.length === 0 ? (
+                  <CheckCircle2
+                    className="w-5 h-5 text-[#7ee0b0] shrink-0 mt-0.5"
+                    strokeWidth={1.8}
+                  />
+                ) : (
+                  <AlertTriangle
+                    className={`w-5 h-5 shrink-0 mt-0.5 ${
+                      !pendingInspection.canInstallDirectly
+                        ? "text-[#f29ca0]"
+                        : "text-[#f3ca82]"
+                    }`}
+                    strokeWidth={1.8}
+                  />
+                )}
+                <div className="space-y-1 min-w-0">
+                  <div className="text-[14px] font-semibold text-[#ededed]">
+                    {!pendingInspection.canInstallDirectly
+                      ? t.modsInspectBlockedTitle
+                      : t.modsInspectHeading}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-[12px]">
+                    <bdi className="font-medium text-[#ededed]">
+                      {pendingInspection.displayName}
+                    </bdi>
+                    <span className="text-white/25">•</span>
+                    <span className="text-[#a1a1a6]">
+                      {t.modsInspectFormatLabel}:
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white/[0.08] text-[#ededed] font-medium">
+                      {inspectFormat}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onDismissPendingInspection}
+                className="p-1 rounded-md text-[#a1a1a6] hover:text-[#ededed] hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                aria-label={t.modsInspectCancel}
+              >
+                <X className="w-4 h-4" strokeWidth={1.8} />
+              </button>
+            </div>
+
+            {inspectWarning && (
+              <p className="text-[13px] text-[#ededed]/85 leading-[1.65]">
+                {inspectWarning}
+              </p>
+            )}
+
+            {pendingInspection.canInstallDirectly &&
+            pendingInspection.missingPrerequisites.length > 0 ? (
+              <div className="space-y-2.5">
+                <p className="text-[13px] text-[#f3ca82] leading-[1.6]">
+                  {t.modsInspectMissingDesc}
+                </p>
+
+                <div className="divide-y divide-white/[0.08] rounded-lg bg-[#141415]/70 border border-white/[0.08] px-3.5">
+                  {pendingInspection.missingPrerequisites.map((req) => {
+                    const useCase =
+                      lang === "ar" ? req.useCaseAr : req.useCaseEn;
+                    const dropHint =
+                      lang === "ar" ? req.dropHintAr : req.dropHintEn;
+                    const isInstallingThis = busyOp === `prereq:${req.id}`;
+                    return (
+                      <div
+                        key={req.id}
+                        className="py-3 flex items-center justify-between gap-3 flex-wrap"
+                      >
+                        <div className="space-y-0.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <bdi
+                              dir="ltr"
+                              className="text-[14px] font-medium text-[#ededed]"
+                            >
+                              {req.name}
+                            </bdi>
+                            <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.1] text-[11px] text-[#a1a1a6]">
+                              {getSourceBadgeLabel(req, t)}
+                            </span>
+                          </div>
+                          {useCase && (
+                            <p className="text-[12px] text-[#a1a1a6] leading-[1.55]">
+                              {useCase}
+                            </p>
+                          )}
+                          {!req.autoInstallable && dropHint && (
+                            <p className="text-[12px] text-[#7e7e85] leading-[1.55]">
+                              {dropHint}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="shrink-0">
+                          {req.autoInstallable ? (
+                            <button
+                              type="button"
+                              disabled={busyOp !== null}
+                              onClick={() => onInstallPrerequisite(req.id)}
+                              className="h-8 px-3 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Download
+                                className="w-3.5 h-3.5"
+                                strokeWidth={2}
+                              />
+                              <span>
+                                {isInstallingThis
+                                  ? t.modsPrereqsInstalling
+                                  : t.modsPrereqsAutoInstall}
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenNexus(req.officialUrl)}
+                              className="h-8 px-3 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.12] text-[12px] font-medium text-[#ededed] flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <ExternalLink
+                                className="w-3.5 h-3.5"
+                                strokeWidth={1.75}
+                              />
+                              <span>{t.modsPrereqsDownloadOfficial}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2.5 pt-1 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={busyOp !== null}
+                    onClick={() =>
+                      onConfirmPendingInstall(pendingInspection.filePath)
+                    }
+                    className="h-8 px-3.5 rounded-lg bg-[#222225] hover:bg-[#2a2a2e] disabled:opacity-45 border border-white/[0.12] text-[12px] font-medium text-[#ededed] transition-colors cursor-pointer"
+                  >
+                    {t.modsInspectInstallAnyway}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDismissPendingInspection}
+                    className="h-8 px-3 rounded-lg text-[12px] text-[#a1a1a6] hover:text-[#ededed] transition-colors cursor-pointer"
+                  >
+                    {t.modsInspectCancel}
+                  </button>
+                </div>
+              </div>
+            ) : pendingInspection.canInstallDirectly ? (
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                <p className="text-[13px] text-[#7ee0b0] leading-[1.6]">
+                  {t.modsInspectReadyToInstall}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyOp !== null}
+                    onClick={() =>
+                      onConfirmPendingInstall(pendingInspection.filePath)
+                    }
+                    className="h-9 px-4 rounded-lg bg-[#76b900] hover:bg-[#85cf00] disabled:opacity-45 text-[#0c1106] text-[13px] font-semibold transition-colors cursor-pointer"
+                  >
+                    {t.modsInspectInstallNow}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDismissPendingInspection}
+                    className="h-9 px-3 rounded-lg text-[12px] text-[#a1a1a6] hover:text-[#ededed] transition-colors cursor-pointer"
+                  >
+                    {t.modsInspectCancel}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        )}
 
         {/* Simple 3-Step Guide */}
         <section className="space-y-3">
@@ -138,6 +369,8 @@ export function GameModsTab({
               {status.prerequisites.map((req) => {
                 const desc =
                   lang === "ar" ? req.descriptionAr : req.descriptionEn;
+                const useCase =
+                  lang === "ar" ? req.useCaseAr : req.useCaseEn;
                 const dropHint =
                   lang === "ar" ? req.dropHintAr : req.dropHintEn;
                 const isInstallingThis = busyOp === `prereq:${req.id}`;
@@ -147,8 +380,8 @@ export function GameModsTab({
                     key={req.id}
                     className="py-4 flex items-start justify-between gap-4 flex-wrap"
                   >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <bdi
                           dir="ltr"
                           className="text-[15px] font-medium text-[#ededed]"
@@ -176,7 +409,20 @@ export function GameModsTab({
                             {t.modsPrereqsMissingBadge}
                           </span>
                         )}
+                        <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.09] text-[11px] font-medium text-[#a1a1a6]">
+                          {getSourceBadgeLabel(req, t)}
+                        </span>
+                        {req.isSharedTool && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#76b900]/10 border border-[#76b900]/25 text-[11px] font-medium text-[#b8e968]">
+                            {t.modsSharedToolBadge}
+                          </span>
+                        )}
                       </div>
+                      {useCase && (
+                        <div className="text-[12px] font-medium text-[#c8c8ce] leading-[1.5]">
+                          {useCase}
+                        </div>
+                      )}
                       <p className="text-[13px] text-[#a1a1a6] leading-[1.6]">
                         {desc}
                       </p>
@@ -188,7 +434,17 @@ export function GameModsTab({
                     </div>
 
                     <div className="shrink-0 flex items-center gap-2">
-                      {!req.installed && req.autoInstallable ? (
+                      {req.installed && req.launchPath ? (
+                        <button
+                          type="button"
+                          disabled={busyOp !== null}
+                          onClick={() => onLaunchTool(req.launchPath!)}
+                          className="h-9 px-3.5 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-45 text-[#141415] text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" strokeWidth={2} />
+                          <span>{t.modsLaunchToolAction}</span>
+                        </button>
+                      ) : !req.installed && req.autoInstallable ? (
                         <button
                           type="button"
                           disabled={busyOp !== null}

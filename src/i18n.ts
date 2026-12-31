@@ -375,6 +375,21 @@ export interface Dictionary {
   modsUnsupportedBody: string;
   modsUnsupportedHint: string;
   modsUnsupportedDiscordAction: string;
+  modsLaunchToolAction: string;
+  modsSourceGitHubBadge: string;
+  modsSourceNexusBadge: string;
+  modsSourceOfficialBadge: string;
+  modsSharedToolBadge: string;
+  modsInspectHeading: string;
+  modsInspectFormatLabel: string;
+  modsInspectMissingDesc: string;
+  modsInspectReadyToInstall: string;
+  modsInspectInstallNow: string;
+  modsInspectInstallAnyway: string;
+  modsInspectCancel: string;
+  modsInspectBlockedTitle: string;
+  toastModToolLaunched: string;
+  toastModEngineInstalled: string;
 }
 
 export const dict: Record<Lang, Dictionary> = {
@@ -841,6 +856,23 @@ export const dict: Record<Lang, Dictionary> = {
     modsUnsupportedHint:
       "إذا كنت ترغب بطلب دعم هذه اللعبة في المودات أو لديك أي ملاحظة، تواصل معنا عبر سيرفر الديسكورد.",
     modsUnsupportedDiscordAction: "طلب الدعم عبر ديسكورد",
+    modsLaunchToolAction: "تشغيل الأداة",
+    modsSourceGitHubBadge: "GitHub • تلقائي",
+    modsSourceNexusBadge: "Nexus Mods • يدوي",
+    modsSourceOfficialBadge: "الموقع الرسمي • يدوي",
+    modsSharedToolBadge: "مشترك لجميع الألعاب المدعومة",
+    modsInspectHeading: "فحص متطلبات المود المختار",
+    modsInspectFormatLabel: "صيغة المود المرصودة",
+    modsInspectMissingDesc:
+      "هذا المود يحتاج الأداة التالية لتعمل بشكل صحيح (يمكنك تثبيتها هنا أو تحميلها من الرابط الرسمي وسحبها للتطبيق):",
+    modsInspectReadyToInstall:
+      "جميع متطلبات هذا المود أصبحت جاهزة الآن — يمكنك تثبيته بضغطة زر.",
+    modsInspectInstallNow: "تثبيت المود الآن",
+    modsInspectInstallAnyway: "تثبيت على أي حال",
+    modsInspectCancel: "إلغاء",
+    modsInspectBlockedTitle: "لا يمكن تثبيت هذا الملف مباشرة",
+    toastModToolLaunched: "تم تشغيل أداة المودات",
+    toastModEngineInstalled: "تم التعرف على أداة المودات وتثبيتها بنجاح",
   },
   en: {
     appName: "EzzFrame",
@@ -1300,5 +1332,22 @@ export const dict: Record<Lang, Dictionary> = {
     modsUnsupportedHint:
       "Want us to add mod support for this game or have feedback? Reach out on our Discord server.",
     modsUnsupportedDiscordAction: "Request on Discord",
+    modsLaunchToolAction: "Launch tool",
+    modsSourceGitHubBadge: "GitHub • 1-Click",
+    modsSourceNexusBadge: "Nexus Mods • Manual",
+    modsSourceOfficialBadge: "Official site • Manual",
+    modsSharedToolBadge: "Shared across games",
+    modsInspectHeading: "Mod Requirement Check",
+    modsInspectFormatLabel: "Detected format",
+    modsInspectMissingDesc:
+      "This mod requires the following tool(s) to work properly (install in 1 click or download from the official link and drop it here):",
+    modsInspectReadyToInstall:
+      "All requirements for this mod are now ready — click below to install it.",
+    modsInspectInstallNow: "Install mod now",
+    modsInspectInstallAnyway: "Install anyway",
+    modsInspectCancel: "Cancel",
+    modsInspectBlockedTitle: "Cannot install this file directly",
+    toastModToolLaunched: "Launched mod tool",
+    toastModEngineInstalled: "Mod engine detected and installed",
   },
 };
