@@ -51,6 +51,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Typecheck & build frontend
+        run: npm run build
+
       - name: Run Rust tests before building installer
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
