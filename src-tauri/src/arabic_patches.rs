@@ -4,6 +4,7 @@ use crate::models::{
     BackupRecord,
 };
 use crate::packages::sha256_file;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -577,6 +578,36 @@ fn unescape_tarib_text(raw: &str) -> String {
 }
 
 pub fn parse_tarib_config(raw: &str) -> TaribConfig {
+    // Strict allowlist of strictly passive metadata / display / detection keys in `config.ini`.
+    // Any non-empty key outside this list (e.g. `UeMerge`, `UeAesKey`, `RemoveDirs`, `IniFile`,
+    // `IniValues`, `KeepExisting`, `RuntimeFiles`, `RequireSizes`, `NeedFiles`, `OtherVersion*`,
+    // `Prereq*`, `Downloads`, `ListFileAdd`, `UnityPrefs*`, `Beth*`, `TwMerge`, `KleiModEnable`,
+    // `EmlCleanup`, etc.) marks `has_unsupported_hooks = true` so the verified `Tarib_Installer.exe`
+    // handles the installation properly.
+    const PASSIVE_META_KEYS: &[&str] = &[
+        "brand",
+        "gamename",
+        "subtitle",
+        "note",
+        "donemessage",
+        "donemessagemanual",
+        "steamappid",
+        "gogid",
+        "foldernames",
+        "checkfiles",
+        "checkfilesnoexe",
+        "processnames",
+        "siteslug",
+        "installsubdir",
+        "markerfile",
+        "modversion",
+        "supportreport",
+        "backuporiginals",
+        "ownedfolder",
+        "ownedfolders",
+        "ownedpaths",
+    ];
+
     let mut cfg = TaribConfig::default();
     let clean = raw.trim_start_matches('\u{FEFF}');
     for line in clean.lines() {
@@ -590,7 +621,14 @@ pub fn parse_tarib_config(raw: &str) -> TaribConfig {
         let key = k_raw.trim().to_ascii_lowercase();
         let val = v_raw.trim();
         match key.as_str() {
-            "installsubdir" => cfg.install_subdir = val.to_string(),
+            "installsubdir" => {
+                // Environment-variable or templated install paths (e.g. `%USERPROFILE%\AppData\...`)
+                // must be handled by the external installer rather than joined under `game_root`.
+                if val.contains('%') || val.contains('{') || val.contains(':') {
+                    cfg.has_unsupported_hooks = true;
+                }
+                cfg.install_subdir = val.to_string();
+            }
             "processnames" => {
                 cfg.process_names = val
                     .split(';')
@@ -611,22 +649,8 @@ pub fn parse_tarib_config(raw: &str) -> TaribConfig {
                     cfg.note = Some(text);
                 }
             }
-            "removedirs" | "iniedits" | "inifile" | "iniset" | "kleimodenable" | "emlcleanup" => {
-                if !val.is_empty() {
-                    cfg.has_unsupported_hooks = true;
-                }
-            }
             other => {
-                if !val.is_empty()
-                    && (other.contains("patch")
-                        || other.contains("xdelta")
-                        || other.contains("script")
-                        || other.contains("cleanup")
-                        || other.contains("remove")
-                        || other.contains("delete")
-                        || other.contains("ue3")
-                        || other.contains("ini"))
-                {
+                if !val.is_empty() && !PASSIVE_META_KEYS.contains(&other) {
                     cfg.has_unsupported_hooks = true;
                 }
             }
@@ -734,6 +758,9 @@ pub fn parse_tarib_container(
             config_span = Some((offset, size));
         } else if low == "payload.zip" {
             payload_span = Some((offset, size));
+        } else if low != "cover.jpg" && low != "logo.png" {
+            // Extra container payloads (such as `prereq.zip`) require the external installer
+            return Ok(None);
         }
     }
 
@@ -763,9 +790,16 @@ pub fn parse_tarib_container(
     Ok(Some((config, payload_zip_out.to_path_buf())))
 }
 
-/// Returns `true` when `payload.zip` contains only direct game files (no special binary-patcher
-/// folders like `tarib_ue3/` or delta patches like `.xdelta`).
+/// Returns `true` when `payload.zip` contains only direct game data files (no special
+/// binary-patcher folders like `tarib_ue/` or `_tarib_me3/`, no binary/delta patches like
+/// `.tarib_patch` / `.tarib` / `.tarib_append` / `.tpatch` / `.asrpatch` / `.xdelta`,
+/// no archive-injection paths like `core.psarc/`, and no runnable scripts/exes).
 pub fn is_payload_zip_native_eligible(payload_zip_path: &Path) -> Result<bool, AppError> {
+    const BLOCKED_NATIVE_EXTS: &[&str] = &[
+        ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".scr",
+        ".msi", ".com", ".pif", ".hta", ".reg", ".tpatch", ".asrpatch", ".patch", ".xdelta",
+        ".vcdiff", ".bps", ".ips",
+    ];
     let f = File::open(payload_zip_path)?;
     let mut archive = match zip::ZipArchive::new(f) {
         Ok(a) => a,
@@ -779,19 +813,196 @@ pub fn is_payload_zip_native_eligible(payload_zip_path: &Path) -> Result<bool, A
             continue;
         }
         let norm = rel.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
-        if norm.starts_with("tarib_")
-            || norm.ends_with(".xdelta")
-            || norm.ends_with(".vcdiff")
-            || norm.ends_with(".bps")
-            || norm.ends_with(".ips")
-        {
+        let parts: Vec<&str> = norm.split('/').filter(|s| !s.is_empty()).collect();
+        let dir_parts = if entry.is_dir() {
+            &parts[..]
+        } else {
+            &parts[..parts.len().saturating_sub(1)]
+        };
+
+        // Any special patcher directory (e.g. `tarib_ue/`, `tarib_unity/`, `tarib_ue3/`,
+        // `_tarib_me3/`, or archive-container dir like `core.psarc/`) requires the external installer
+        if dir_parts.iter().any(|d| {
+            d.starts_with("tarib_") || d.starts_with("_tarib") || d.ends_with(".psarc")
+        }) {
             return Ok(false);
         }
+
         if !entry.is_dir() {
+            let file_name = parts.last().copied().unwrap_or("");
+            let ext = file_name.rsplit_once('.').map(|(_, e)| format!(".{e}"));
+            if let Some(ref e) = ext {
+                if e == ".tarib"
+                    || e.starts_with(".tarib")
+                    || BLOCKED_NATIVE_EXTS.contains(&e.as_str())
+                {
+                    return Ok(false);
+                }
+            }
             file_count += 1;
         }
     }
     Ok(file_count > 0)
+}
+
+/// Computes the SHA-256 of the target installer `.exe` inside a ZIP archive purely in memory
+/// (without extracting or writing the `.exe` to disk).
+fn hash_zip_inner_exe(zip_path: &Path, specified_rel: Option<&str>) -> Result<String, AppError> {
+    let f = File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(f)?;
+
+    // Validate all archive paths up front against zip-slip
+    let mut entries_info: Vec<(usize, String, usize)> = Vec::new();
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let rel = safe_rel_path(entry.name())?;
+        if entry.is_dir() || rel.as_os_str().is_empty() {
+            continue;
+        }
+        let depth = rel.components().count();
+        let norm = rel.to_string_lossy().replace('\\', "/");
+        entries_info.push((i, norm, depth));
+    }
+
+    let target_idx = if let Some(raw) = specified_rel.map(str::trim).filter(|s| !s.is_empty()) {
+        let rel = safe_rel_path(raw)?;
+        let is_exe = rel
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false);
+        if !is_exe {
+            return Err(AppError::Validation(format!(
+                "installerExe must point to a .exe file: {raw}"
+            )));
+        }
+        let want = rel.to_string_lossy().replace('\\', "/");
+        entries_info
+            .iter()
+            .find(|(_, norm, _)| norm.eq_ignore_ascii_case(&want))
+            .map(|(i, _, _)| *i)
+            .ok_or_else(|| {
+                AppError::NotFound(format!(
+                    "Configured installer executable not found in archive: {raw}"
+                ))
+            })?
+    } else {
+        let exes: Vec<usize> = entries_info
+            .iter()
+            .filter(|(_, norm, depth)| {
+                *depth <= 3 && norm.to_ascii_lowercase().ends_with(".exe")
+            })
+            .map(|(i, _, _)| *i)
+            .collect();
+        if exes.len() == 1 {
+            exes[0]
+        } else if exes.is_empty() {
+            return Err(AppError::Validation(
+                "No .exe installer found inside the downloaded archive.".into(),
+            ));
+        } else {
+            return Err(AppError::Validation(
+                "Multiple .exe files found in archive — installerExe must be specified in manifest.json."
+                    .into(),
+            ));
+        }
+    };
+
+    let mut entry = archive.by_index(target_idx)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = entry.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex::encode_upper(hasher.finalize()))
+}
+
+fn short_hash(h: &str) -> &str {
+    h.get(..8).unwrap_or(h)
+}
+
+/// Verifies a downloaded external installer file/archive before extraction or launch.
+///
+/// - For direct `.exe` downloads: requires an exact SHA-256 match against `expected_exe_sha`
+///   and/or `expected_archive_sha`.
+/// - For `.zip` archives with a pinned `installerExeSha256`: verifies the inner `.exe` SHA-256
+///   directly in memory without writing the `.exe` to disk. This lets upstream `.tarib`
+///   translation data updates work seamlessly without breaking users, while still blocking any
+///   modified or tampered installer executable.
+/// - For `.zip` archives without `installerExeSha256`: enforces an exact outer archive SHA-256 match.
+fn verify_installer_download(
+    dl_path: &Path,
+    dl_lower: &str,
+    expected_archive_sha: Option<&str>,
+    expected_exe_sha: Option<&str>,
+    installer_exe: Option<&str>,
+) -> Result<String, AppError> {
+    let actual_archive_sha = sha256_file(dl_path)?;
+
+    if dl_lower.ends_with(".exe") {
+        let required = expected_exe_sha.or(expected_archive_sha).ok_or_else(|| {
+            AppError::Validation(
+                "External installer blocked: a valid 64-character SHA-256 checksum is mandatory."
+                    .into(),
+            )
+        })?;
+        if !actual_archive_sha.eq_ignore_ascii_case(required) {
+            return Err(AppError::Validation(format!(
+                "SHA-256 mismatch for external installer download — file deleted for your safety (expected {}..., got {}...).",
+                short_hash(required),
+                short_hash(&actual_archive_sha)
+            )));
+        }
+        if let (Some(exp_exe), Some(exp_arc)) = (expected_exe_sha, expected_archive_sha) {
+            if !exp_exe.eq_ignore_ascii_case(exp_arc)
+                && !actual_archive_sha.eq_ignore_ascii_case(exp_arc)
+            {
+                return Err(AppError::Validation(format!(
+                    "SHA-256 mismatch for external installer download — file deleted for your safety (expected {}..., got {}...).",
+                    short_hash(exp_arc),
+                    short_hash(&actual_archive_sha)
+                )));
+            }
+        }
+        return Ok(actual_archive_sha);
+    }
+
+    if dl_lower.ends_with(".zip") {
+        if let Some(exp_exe) = expected_exe_sha {
+            let actual_inner_exe_sha = hash_zip_inner_exe(dl_path, installer_exe)?;
+            if !actual_inner_exe_sha.eq_ignore_ascii_case(exp_exe) {
+                return Err(AppError::Validation(format!(
+                    "SHA-256 mismatch for installer executable inside archive — file deleted for your safety (expected {}..., got {}...).",
+                    short_hash(exp_exe),
+                    short_hash(&actual_inner_exe_sha)
+                )));
+            }
+            return Ok(actual_archive_sha);
+        }
+
+        let exp_arc = expected_archive_sha.ok_or_else(|| {
+            AppError::Validation(
+                "External installer blocked: a valid 64-character SHA-256 checksum is mandatory."
+                    .into(),
+            )
+        })?;
+        if !actual_archive_sha.eq_ignore_ascii_case(exp_arc) {
+            return Err(AppError::Validation(format!(
+                "SHA-256 mismatch for external installer download — file deleted for your safety (expected {}..., got {}...).",
+                short_hash(exp_arc),
+                short_hash(&actual_archive_sha)
+            )));
+        }
+        return Ok(actual_archive_sha);
+    }
+
+    Err(AppError::Validation(format!(
+        "Unsupported external installer container format: {dl_lower}"
+    )))
 }
 
 fn check_tarib_processes_running(process_names: &[String]) -> Option<String> {
@@ -888,6 +1099,21 @@ pub fn try_install_tarib_from_verified_zip(
         return Err(AppError::GameRunning(running));
     }
 
+    // If `InstallSubdir` points to a game subdirectory (e.g. `Split\Content\Paks`), ensure at
+    // least its top-level game folder exists inside `game_root`; otherwise fall back to the
+    // external installer so it can auto-locate or validate the exact game root.
+    let trimmed_sub = config.install_subdir.trim();
+    if !trimmed_sub.is_empty() {
+        if let Ok(rel_sub) = safe_rel_path(trimmed_sub) {
+            if let Some(first_comp) = rel_sub.components().next() {
+                if !game_root.join(first_comp).exists() {
+                    cleanup();
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
     let install_dir = resolve_arabic_install_dir(game_root, &config.install_subdir, false)
         .inspect_err(|_| cleanup())?;
 
@@ -952,26 +1178,36 @@ pub fn run_arabic_installer_from_catalog(
         }
     }
 
-    // Security gate 1: mandatory 64-hex SHA-256 hash pinning for external installers
-    let expected_sha = entry
-        .sha256
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| is_valid_sha256_hex(s))
-        .ok_or_else(|| {
-            AppError::Validation(
-                "External installer blocked: a valid 64-character SHA-256 checksum is mandatory."
-                    .into(),
-            )
-        })?;
-
-    if let Some(ref exe_sha) = entry.installer_exe_sha256 {
-        let t = exe_sha.trim();
-        if !t.is_empty() && !is_valid_sha256_hex(t) {
-            return Err(AppError::Validation(
-                "Invalid installerExeSha256 format in manifest.json.".into(),
-            ));
+    // Security gate 1: mandatory 64-hex SHA-256 hash pinning (either installerExeSha256 or archive sha256)
+    let expected_archive_sha = match entry.sha256.as_deref().map(str::trim) {
+        Some(t) if !t.is_empty() => {
+            if !is_valid_sha256_hex(t) {
+                return Err(AppError::Validation(
+                    "Invalid sha256 format in manifest.json.".into(),
+                ));
+            }
+            Some(t)
         }
+        _ => None,
+    };
+
+    let expected_exe_sha = match entry.installer_exe_sha256.as_deref().map(str::trim) {
+        Some(t) if !t.is_empty() => {
+            if !is_valid_sha256_hex(t) {
+                return Err(AppError::Validation(
+                    "Invalid installerExeSha256 format in manifest.json.".into(),
+                ));
+            }
+            Some(t)
+        }
+        _ => None,
+    };
+
+    if expected_archive_sha.is_none() && expected_exe_sha.is_none() {
+        return Err(AppError::Validation(
+            "External installer blocked: a valid 64-character SHA-256 checksum is mandatory."
+                .into(),
+        ));
     }
 
     let safe_key: String = entry
@@ -1002,18 +1238,25 @@ pub fn run_arabic_installer_from_catalog(
 
     download_patch_file(&entry.download_url, &dl_path)?;
 
-    // Security gate 2: verify exact archive/file SHA-256 before extracting
-    let actual_archive_sha = sha256_file(&dl_path)?;
-    if !actual_archive_sha.eq_ignore_ascii_case(expected_sha) {
-        let _ = std::fs::remove_file(&dl_path);
-        return Err(AppError::Validation(
-            "SHA-256 mismatch for external installer download — file deleted for your safety."
-                .into(),
-        ));
-    }
-
     // Stage into isolated temp directory (never into game folder)
     let dl_lower = dl_name.to_ascii_lowercase();
+
+    // Security gate 2: verify installer SHA-256 before extracting anything to disk.
+    // For ZIP packages with `installerExeSha256`, verifies the inner `.exe` in memory so upstream
+    // `.tarib` translation updates keep working seamlessly while rejecting any modified `.exe`.
+    let actual_archive_sha = match verify_installer_download(
+        &dl_path,
+        &dl_lower,
+        expected_archive_sha,
+        expected_exe_sha,
+        entry.installer_exe.as_deref(),
+    ) {
+        Ok(sha) => sha,
+        Err(e) => {
+            let _ = std::fs::remove_file(&dl_path);
+            return Err(e);
+        }
+    };
 
     // Fast, Defender-free path: if this installer ZIP contains a direct-extractable `.tarib`
     // (`TARIBDAT`) payload and we have the game folder, extract the localization files natively
@@ -1221,9 +1464,11 @@ pub fn install_arabic_patch_from_catalog(
             let actual = sha256_file(&tmp_file)?;
             if !actual.eq_ignore_ascii_case(trimmed_exp) {
                 let _ = std::fs::remove_file(&tmp_file);
-                return Err(AppError::Validation(
-                    "SHA-256 verification failed for Arabic patch archive".into(),
-                ));
+                return Err(AppError::Validation(format!(
+                    "SHA-256 verification failed for Arabic patch archive (expected {}..., got {}...).",
+                    short_hash(trimmed_exp),
+                    short_hash(&actual)
+                )));
             }
         }
     }
@@ -1663,5 +1908,138 @@ mod tests {
         oob.extend_from_slice(&128u64.to_le_bytes());
         std::fs::write(&bad_path, &oob).unwrap();
         assert!(parse_tarib_container(&bad_path, &pay_ini).unwrap().is_none());
+
+        // Case 4: executable/script inside payload.zip -> must NOT install natively
+        let tarib_exe = build_synthetic_tarib(
+            "InstallSubdir = \n",
+            &[("helper.bat", b"@echo off"), ("arabic.pak", b"DATA")],
+        );
+        let exe_tarib_path = tmp.path().join("with_bat.tarib");
+        let pay_bat = tmp.path().join("pay_bat.zip");
+        std::fs::write(&exe_tarib_path, &tarib_exe).unwrap();
+        let (_, bat_zip) = parse_tarib_container(&exe_tarib_path, &pay_bat)
+            .unwrap()
+            .unwrap();
+        assert!(!is_payload_zip_native_eligible(&bat_zip).unwrap());
+
+        // Case 5: .tarib_patch, nested .tarib, .tarib_append, .tpatch, .asrpatch, _tarib_me3/,
+        // and core.psarc/ payloads -> must ALL fall back to external installer
+        for sample_path in [
+            "oriwotw_Data/resources.assets.tarib_patch",
+            "metro/patch.tarib",
+            "base/strings.tarib_append",
+            "tlou2/loc.tpatch",
+            "se5/text.asrpatch",
+            "witcher/dialog.taribwt",
+            "dxhr/text.tarib_dxhr",
+            "fo76/strings.tarib_ba2",
+            "re4/old.tarib_delete",
+            "_tarib_me3/config.toml",
+            "core.psarc/fonts/DINPro-Medium.otf",
+        ] {
+            let tarib_bytes = build_synthetic_tarib("InstallSubdir = \n", &[(sample_path, b"PATCH")]);
+            let t_path = tmp.path().join("special.tarib");
+            let p_path = tmp.path().join("special_pay.zip");
+            std::fs::write(&t_path, &tarib_bytes).unwrap();
+            let (_, pay_zip) = parse_tarib_container(&t_path, &p_path).unwrap().unwrap();
+            assert!(
+                !is_payload_zip_native_eligible(&pay_zip).unwrap(),
+                "expected fallback for {sample_path}"
+            );
+        }
+
+        // Case 6: strict allowlist rejects unknown/hook config.ini keys and env-var InstallSubdir
+        for cfg_line in [
+            "UeMerge = Game\\Content\\Paks|en",
+            "KeepExisting = winhttp.dll",
+            "RequireSizes = common.arc=1234",
+            "ListFileAdd = Mods\\mod_order.txt|tarib_arabic",
+            "UnityPrefsKey = HKCU\\Software\\Test",
+            "InstallSubdir = %USERPROFILE%\\AppData\\LocalLow\\Game\\Mods",
+        ] {
+            let cfg = parse_tarib_config(cfg_line);
+            assert!(
+                cfg.has_unsupported_hooks,
+                "expected hook detection for: {cfg_line}"
+            );
+        }
+    }
+
+    #[test]
+    fn installer_zip_allows_updated_tarib_when_inner_exe_sha256_matches_and_blocks_tampered_exe() {
+        let tmp = tempdir().unwrap();
+        let exe_bytes = b"MZ_VERIFIED_TARIB_INSTALLER_BINARY_V1";
+        let expected_exe_sha = hex::encode_upper(Sha256::digest(exe_bytes));
+
+        // Build v1 installer ZIP and record its outer SHA-256
+        let zip_v1 = tmp.path().join("Tarib_Ori_v1.zip");
+        {
+            let f = File::create(&zip_v1).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("Tarib_Installer.exe", opts).unwrap();
+            w.write_all(exe_bytes).unwrap();
+            w.start_file("Ori.tarib", opts).unwrap();
+            w.write_all(b"TARIB_V1_TRANSLATION").unwrap();
+            w.finish().unwrap();
+        }
+        let v1_outer_sha = sha256_file(&zip_v1).unwrap();
+
+        // Build v2 installer ZIP: updated .tarib payload, SAME Tarib_Installer.exe
+        let zip_v2 = tmp.path().join("Tarib_Ori_v2.zip");
+        {
+            let f = File::create(&zip_v2).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("Tarib_Installer.exe", opts).unwrap();
+            w.write_all(exe_bytes).unwrap();
+            w.start_file("Ori.tarib", opts).unwrap();
+            w.write_all(b"TARIB_V2_UPDATED_TRANSLATION_CONTENT").unwrap();
+            w.finish().unwrap();
+        }
+        let v2_outer_sha = sha256_file(&zip_v2).unwrap();
+        assert_ne!(v1_outer_sha, v2_outer_sha);
+
+        // Must PASS when installerExeSha256 matches even though outer ZIP hash drifted
+        let verified_sha = verify_installer_download(
+            &zip_v2,
+            "tarib_ori_v2.zip",
+            Some(&v1_outer_sha),
+            Some(&expected_exe_sha),
+            Some("Tarib_Installer.exe"),
+        )
+        .unwrap();
+        assert_eq!(verified_sha, v2_outer_sha);
+
+        // Must FAIL when installerExeSha256 is NOT pinned and outer ZIP hash drifted
+        let strict_outer = verify_installer_download(
+            &zip_v2,
+            "tarib_ori_v2.zip",
+            Some(&v1_outer_sha),
+            None,
+            Some("Tarib_Installer.exe"),
+        );
+        assert!(matches!(strict_outer, Err(AppError::Validation(_))));
+
+        // Build tampered ZIP where Tarib_Installer.exe was modified -> MUST FAIL
+        let zip_tampered = tmp.path().join("Tarib_Ori_tampered.zip");
+        {
+            let f = File::create(&zip_tampered).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("Tarib_Installer.exe", opts).unwrap();
+            w.write_all(b"MZ_MODIFIED_EVIL_INSTALLER").unwrap();
+            w.start_file("Ori.tarib", opts).unwrap();
+            w.write_all(b"TARIB_V2_UPDATED_TRANSLATION_CONTENT").unwrap();
+            w.finish().unwrap();
+        }
+        let tampered_res = verify_installer_download(
+            &zip_tampered,
+            "tarib_ori_tampered.zip",
+            Some(&v1_outer_sha),
+            Some(&expected_exe_sha),
+            Some("Tarib_Installer.exe"),
+        );
+        assert!(matches!(tampered_res, Err(AppError::Validation(_))));
     }
 }

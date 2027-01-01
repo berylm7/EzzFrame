@@ -2622,6 +2622,7 @@ export default function App() {
 
       {toast && (
         <div
+          dir="auto"
           className={`fixed bottom-5 inset-x-0 mx-auto w-fit max-w-md z-50 px-4 py-2.5 rounded-xl border text-[14px] font-medium shadow-lg ${
             toast.kind === "ok"
               ? "bg-[#1a1a1c] border-[#4cc38a]/45 text-[#8ce0b7]"

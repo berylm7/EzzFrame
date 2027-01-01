@@ -16,6 +16,35 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.1",
+    items: [
+      {
+        titleAr: "إصلاح تثبيت جميع ألعاب التعريب التي تستخدم باتش ثنائي (مثل Ori و Metro Exodus و Sekiro)",
+        detailAr:
+          "فحص شامل لجميع الـ 277 لعبة في كتالوج التعريبات وإصلاح اكتشاف جميع صيغ الباتش والخطافات الخاصة (.tarib_patch و .tarib و .tarib_append و .tpatch و .asrpatch و UeMerge و RemoveDirs و IniValues و _tarib_me3 و %USERPROFILE%) لتعمل عبر المثبّت الموثّق تلقائياً بدل استخراج ملفات غير مطبّقة",
+        titleEn: "Fixed Arabic patch installation for all binary-patched games (Ori, Metro Exodus, Sekiro, etc.)",
+        detailEn:
+          "Audited all 277 Arabic catalog entries and switched native .tarib extraction to a strict allowlist so games using binary patches (.tarib_patch, .tarib, .tarib_append, .tpatch, .asrpatch), custom hooks (UeMerge, RemoveDirs, IniValues, _tarib_me3), or env-var paths automatically run the verified installer",
+      },
+      {
+        titleAr: "التحقق الذكي من بصمة المثبّت الداخلي لمنع توقف التحميل عند تحديث التعريبات",
+        detailAr:
+          "التحقق من بصمة SHA-256 لملف Tarib_Installer.exe بالذاكرة مباشرة دون فكّه على القرص، مما يسمح باستمرار التحميل تلقائياً عند تحديث ملف الترجمة .tarib مع حظر أي ملف تنفيذي معدّل أو غير موثوق",
+        titleEn: "Resilient in-memory installer EXE SHA-256 verification",
+        detailEn:
+          "Verifies the pinned inner installerExeSha256 directly in memory before extraction so upstream .tarib translation updates keep working immediately while blocking any modified or tampered executable",
+      },
+      {
+        titleAr: "تحسين رسائل الأخطاء واتجاه النص في الإشعارات",
+        detailAr:
+          "إصلاح اتجاه النص (RTL/LTR) في إشعارات الأخطاء وعرض تفاصيل أوضح عند عدم تطابق البصمة، مع فحص أمان إضافي يمنع استخراج السكربتات أو الملفات التنفيذية من المسار المباشر",
+        titleEn: "Improved error toast direction & native extraction hardening",
+        detailEn:
+          "Fixed bidirectional text alignment on toast alerts, added short expected/actual hash diagnostics on mismatch, and hardened native .tarib extraction against executable/script payloads",
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     items: [
       {
