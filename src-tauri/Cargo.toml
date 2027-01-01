@@ -3,6 +3,9 @@ name = "ezzframe"
 version = "1.6.0"
 description = "EzzFrame — DLSS Frame Generation, AMD FSR 4 (OptiScaler), DLSS Swapper, Arabic Patches & Save Files for PC"
 authors = ["berylm7"]
+license = "MIT"
+homepage = "https://berylm7.github.io/EzzFrame/"
+repository = "https://github.com/berylm7/EzzFrame"
 edition = "2021"
 
 [lib]

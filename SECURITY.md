@@ -50,6 +50,21 @@ Windows SmartScreen warns on unsigned `.exe` installers from independent open-so
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(application submitted / pending approval for official Windows release installers)*.
+
+### Team Roles
+
+- **Committers and reviewers:** [berylm7](https://github.com/berylm7) (Bashar Aldoss)
+- **Approvers:** [berylm7](https://github.com/berylm7) (Bashar Aldoss)
+
+### Privacy Policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. EzzFrame collects zero telemetry, zero analytics, and zero personal data — all HTTPS requests listed above are strictly initiated for checking updates, fetching official game cover artwork, or downloading user-requested open-source engines, mods, translations, and save files.
+
+---
+
 ## Reporting a Security Vulnerability (الإبلاغ عن ثغرة أمنية)
 
 If you discover a security vulnerability in EzzFrame, please report it responsibly:

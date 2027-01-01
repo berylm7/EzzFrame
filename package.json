@@ -2,6 +2,12 @@
   "name": "dlssg-manager",
   "private": true,
   "version": "1.6.0",
+  "license": "MIT",
+  "homepage": "https://berylm7.github.io/EzzFrame/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/berylm7/EzzFrame.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

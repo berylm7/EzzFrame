@@ -111,6 +111,16 @@ The compiled installer will be generated at `src-tauri\target\release\bundle\nsi
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(pending SignPath Foundation approval)*.
+
+- **Committers and reviewers:** [berylm7](https://github.com/berylm7) (Bashar Aldoss)
+- **Approvers:** [berylm7](https://github.com/berylm7) (Bashar Aldoss)
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [SECURITY.md](SECURITY.md) for the full policy.
+
+---
+
 ## Support
 
 EzzFrame is completely free and open source. If it helped you, you can support ongoing development:
