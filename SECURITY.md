@@ -65,6 +65,27 @@ This program will not transfer any information to other networked systems unless
 
 ---
 
+## Code Transparency: Process, Registry & `unsafe` Win32 FFI
+
+For independent security reviewers and automated audits, every potentially sensitive API usage in `src-tauri/src/` is documented below:
+
+| File | API / Pattern | Exact Purpose |
+| --- | --- | --- |
+| `arabic_patches.rs` | `Command::new` (`MpCmdRun.exe`, `CREATE_NO_WINDOW`) | Scans downloaded Arabic translation installers with **Windows Defender** before execution (never bypassed). |
+| `arabic_patches.rs` | `Command::new` (user-selected installer) | Launches the scanned translation installer only when explicitly requested by the user. |
+| `game_mods.rs` | `Command::new` (`7z`, `unrar`, `tar.exe`, `CREATE_NO_WINDOW`) | Extracts user-downloaded mod archives into a temp folder after Zip-Slip validation. |
+| `game_mods.rs` | `Command::new` (user-selected mod tool / `cmd`) | Launches a mod manager tool explicitly clicked by the user. |
+| `installer.rs` | `unsafe` (`ShellExecuteExW`, `WaitForSingleObject`, `CloseHandle`) | Launches an official engine installer/uninstaller requested by the user and waits for it to exit cleanly. |
+| `lib.rs` | `Command::new` (`explorer.exe`, app/installer launch) | Opens a game folder in Windows Explorer or launches the user-confirmed EzzFrame update installer. |
+| `lib.rs` | `unsafe` (`ShellExecuteW`) | Opens validated `https://` links in the user's default browser. |
+| `nvapi_drs.rs` | `unsafe` (`LoadLibrary` / `GetProcAddress` on NVIDIA `nvapi64.dll`) | Reads/applies official NVIDIA Driver Settings (DRS) for RTX 5000 native MFG and DLSS 4 preset overrides — zero DLL injection. |
+| `http.rs`, `save_files.rs`, `scanner.rs`, `system.rs` | `winreg::RegKey` (**read-only**) | Reads system proxy settings, installed game library paths (Steam/Epic/GOG/Xbox), and Windows HAGS status. **EzzFrame performs zero registry writes** (`set_value` / `delete_value` are never called). |
+| `scanner.rs` | `unsafe` (`GetDriveTypeW`) | Filters for fixed local drives when scanning for installed games. |
+
+All download helpers (`arabic_patches.rs`, `dlss_swapper.rs`, `http.rs`, `lib.rs`, `save_files.rs`) explicitly reject non-`https://` URLs.
+
+---
+
 ## Reporting a Security Vulnerability (الإبلاغ عن ثغرة أمنية)
 
 If you discover a security vulnerability in EzzFrame, please report it responsibly:
