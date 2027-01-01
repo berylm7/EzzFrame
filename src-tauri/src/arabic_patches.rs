@@ -293,7 +293,8 @@ fn extract_patch_file_to_dir(
     Ok((installed_files, backups))
 }
 
-pub fn install_arabic_patch_from_file(
+#[allow(clippy::too_many_arguments)]
+fn install_arabic_patch_from_file_inner(
     patch_key: &str,
     game_name: &str,
     game_root: &Path,
@@ -303,6 +304,7 @@ pub fn install_arabic_patch_from_file(
     version: &str,
     translator: &str,
     backups_dir: &Path,
+    check_anticheat: bool,
 ) -> Result<ArabicPatchManifest, AppError> {
     if !game_root.is_dir() {
         return Err(AppError::NotFound(format!(
@@ -310,9 +312,11 @@ pub fn install_arabic_patch_from_file(
             game_root.display()
         )));
     }
-    let ac = detect_anticheat_for_game(game_name, game_root, game_root);
-    if ac.detected {
-        return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+    if check_anticheat {
+        let ac = detect_anticheat_for_game(game_name, game_root, game_root);
+        if ac.detected {
+            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+        }
     }
 
     let is_single_pak = archive_type.eq_ignore_ascii_case("pak")
@@ -344,6 +348,32 @@ pub fn install_arabic_patch_from_file(
         modified_files: Vec::new(),
         steam_app_id: None,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn install_arabic_patch_from_file(
+    patch_key: &str,
+    game_name: &str,
+    game_root: &Path,
+    src_file: &Path,
+    archive_type: &str,
+    install_subdir: &str,
+    version: &str,
+    translator: &str,
+    backups_dir: &Path,
+) -> Result<ArabicPatchManifest, AppError> {
+    install_arabic_patch_from_file_inner(
+        patch_key,
+        game_name,
+        game_root,
+        src_file,
+        archive_type,
+        install_subdir,
+        version,
+        translator,
+        backups_dir,
+        true,
+    )
 }
 
 pub fn snapshot_game_files(game_root: &Path) -> HashMap<PathBuf, (u64, Option<SystemTime>)> {
@@ -563,6 +593,7 @@ fn extract_zip_to_staging(src_zip: &Path, staging_dir: &Path) -> Result<(), AppE
 #[derive(Debug, Default, Clone)]
 pub struct TaribConfig {
     pub install_subdir: String,
+    pub check_files: Vec<String>,
     pub process_names: Vec<String>,
     pub done_message: Option<String>,
     pub note: Option<String>,
@@ -628,6 +659,14 @@ pub fn parse_tarib_config(raw: &str) -> TaribConfig {
                     cfg.has_unsupported_hooks = true;
                 }
                 cfg.install_subdir = val.to_string();
+            }
+            "checkfiles" => {
+                cfg.check_files = val
+                    .split(';')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .collect();
             }
             "processnames" => {
                 cfg.process_names = val
@@ -1047,6 +1086,30 @@ pub fn try_install_tarib_from_verified_zip(
     work_dir: &Path,
     actual_archive_sha: &str,
 ) -> Result<Option<ArabicInstallerLaunchResult>, AppError> {
+    let mut prev_uninstalled = false;
+    try_install_tarib_from_verified_zip_with_prev(
+        dl_path,
+        entry,
+        game_root,
+        backups_dir,
+        work_dir,
+        actual_archive_sha,
+        None,
+        &mut prev_uninstalled,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_install_tarib_from_verified_zip_with_prev(
+    dl_path: &Path,
+    entry: &ArabicPatchEntry,
+    game_root: &Path,
+    backups_dir: &Path,
+    work_dir: &Path,
+    actual_archive_sha: &str,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+) -> Result<Option<ArabicInstallerLaunchResult>, AppError> {
     if !game_root.is_dir() {
         return Ok(None);
     }
@@ -1099,6 +1162,21 @@ pub fn try_install_tarib_from_verified_zip(
         return Err(AppError::GameRunning(running));
     }
 
+    // If `CheckFiles` is specified in `config.ini`, confirm at least one expected game file
+    // exists inside `game_root` before extracting natively; otherwise fall back to the external
+    // installer so it can auto-detect or prompt the user for the correct game folder.
+    if !config.check_files.is_empty() {
+        let any_found = config.check_files.iter().any(|cf| {
+            safe_rel_path(cf)
+                .map(|rel| !rel.as_os_str().is_empty() && game_root.join(&rel).exists())
+                .unwrap_or(false)
+        });
+        if !any_found {
+            cleanup();
+            return Ok(None);
+        }
+    }
+
     // If `InstallSubdir` points to a game subdirectory (e.g. `Split\Content\Paks`), ensure at
     // least its top-level game folder exists inside `game_root`; otherwise fall back to the
     // external installer so it can auto-locate or validate the exact game root.
@@ -1116,6 +1194,14 @@ pub fn try_install_tarib_from_verified_zip(
 
     let install_dir = resolve_arabic_install_dir(game_root, &config.install_subdir, false)
         .inspect_err(|_| cleanup())?;
+
+    // Only uninstall a previous version AFTER download, verification, and target folder checks pass.
+    if let Some(prev) = existing_manifest {
+        if !*prev_uninstalled {
+            uninstall_arabic_patch(prev).inspect_err(|_| cleanup())?;
+            *prev_uninstalled = true;
+        }
+    }
 
     let safe_key: String = entry
         .id
@@ -1165,17 +1251,29 @@ pub fn run_arabic_installer_from_catalog(
     backups_dir: &Path,
     cache_dir: &Path,
 ) -> Result<ArabicInstallerLaunchResult, AppError> {
+    let mut prev_uninstalled = false;
+    run_arabic_installer_from_catalog_with_prev(
+        entry,
+        game_root,
+        backups_dir,
+        cache_dir,
+        None,
+        &mut prev_uninstalled,
+    )
+}
+
+pub fn run_arabic_installer_from_catalog_with_prev(
+    entry: &ArabicPatchEntry,
+    game_root: Option<&Path>,
+    backups_dir: &Path,
+    cache_dir: &Path,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+) -> Result<ArabicInstallerLaunchResult, AppError> {
     if !is_installer_archive_type(&entry.archive_type) {
         return Err(AppError::Validation(
             "This entry is not marked as an external installer.".into(),
         ));
-    }
-
-    if let Some(root) = game_root {
-        let ac = detect_anticheat_for_game(&entry.name, root, root);
-        if ac.detected {
-            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
-        }
     }
 
     // Security gate 1: mandatory 64-hex SHA-256 hash pinning (either installerExeSha256 or archive sha256)
@@ -1263,13 +1361,15 @@ pub fn run_arabic_installer_from_catalog(
     // in Rust WITHOUT ever extracting or executing `Tarib_Installer.exe`.
     if dl_lower.ends_with(".zip") {
         if let Some(root) = game_root.filter(|r| r.is_dir()) {
-            match try_install_tarib_from_verified_zip(
+            match try_install_tarib_from_verified_zip_with_prev(
                 &dl_path,
                 entry,
                 root,
                 backups_dir,
                 &work_dir,
                 &actual_archive_sha,
+                existing_manifest,
+                prev_uninstalled,
             ) {
                 Ok(Some(native_result)) => {
                     let _ = std::fs::remove_file(&dl_path);
@@ -1351,6 +1451,17 @@ pub fn run_arabic_installer_from_catalog(
         }
     };
 
+    // All security gates passed — remove any previously tracked patch right before launching
+    if let Some(prev) = existing_manifest {
+        if !*prev_uninstalled {
+            if let Err(e) = uninstall_arabic_patch(prev) {
+                let _ = std::fs::remove_dir_all(&staged_dir);
+                return Err(e);
+            }
+            *prev_uninstalled = true;
+        }
+    }
+
     // Snapshot game folder right before launching external installer so we can track & uninstall added files
     let before_snap = game_root
         .filter(|r| r.is_dir())
@@ -1418,15 +1529,30 @@ pub fn install_arabic_patch_from_catalog(
     backups_dir: &Path,
     cache_dir: &Path,
 ) -> Result<ArabicPatchManifest, AppError> {
+    let mut prev_uninstalled = false;
+    install_arabic_patch_from_catalog_with_prev(
+        entry,
+        game_root,
+        backups_dir,
+        cache_dir,
+        None,
+        &mut prev_uninstalled,
+    )
+}
+
+pub fn install_arabic_patch_from_catalog_with_prev(
+    entry: &ArabicPatchEntry,
+    game_root: &Path,
+    backups_dir: &Path,
+    cache_dir: &Path,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+) -> Result<ArabicPatchManifest, AppError> {
     if is_installer_archive_type(&entry.archive_type) {
         return Err(AppError::Validation(
             "This entry uses an external installer (.exe) and cannot be extracted directly into the game folder."
                 .into(),
         ));
-    }
-    let ac = detect_anticheat_for_game(&entry.name, game_root, game_root);
-    if ac.detected {
-        return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
 
     let ext = if !entry.archive_type.trim().is_empty() {
@@ -1473,7 +1599,18 @@ pub fn install_arabic_patch_from_catalog(
         }
     }
 
-    let res = install_arabic_patch_from_file(
+    // Only uninstall the previous patch AFTER download & SHA-256 verification succeed
+    if let Some(prev) = existing_manifest {
+        if !*prev_uninstalled {
+            if let Err(e) = uninstall_arabic_patch(prev) {
+                let _ = std::fs::remove_file(&tmp_file);
+                return Err(e);
+            }
+            *prev_uninstalled = true;
+        }
+    }
+
+    let res = install_arabic_patch_from_file_inner(
         &entry.id,
         &entry.name,
         game_root,
@@ -1483,6 +1620,7 @@ pub fn install_arabic_patch_from_catalog(
         &entry.version,
         &entry.translator,
         backups_dir,
+        false,
     );
     let _ = std::fs::remove_file(&tmp_file);
     res
@@ -2041,5 +2179,137 @@ mod tests {
             Some("Tarib_Installer.exe"),
         );
         assert!(matches!(tampered_res, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn tarib_native_validates_checkfiles_and_falls_back_on_wrong_folder() {
+        let tmp = tempdir().unwrap();
+        let wrong_dir = tmp.path().join("WrongFolder");
+        let right_dir = tmp.path().join("RightGame");
+        std::fs::create_dir_all(&wrong_dir).unwrap();
+        std::fs::create_dir_all(right_dir.join("game")).unwrap();
+        std::fs::write(right_dir.join("game").join("HaloInfinite.exe"), b"EXE").unwrap();
+
+        let tarib_bytes = build_synthetic_tarib(
+            "Brand = تعريبات\nCheckFiles = game\\HaloInfinite.exe\nInstallSubdir = \n",
+            &[("arabic.pak", b"ARABIC_DATA")],
+        );
+        let outer_zip = tmp.path().join("Tarib_Halo_Installer.zip");
+        {
+            let f = File::create(&outer_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("Tarib_Installer.exe", opts).unwrap();
+            w.write_all(b"MZ_FAKE").unwrap();
+            w.start_file("Tarib_Halo_Installer.tarib", opts).unwrap();
+            w.write_all(&tarib_bytes).unwrap();
+            w.finish().unwrap();
+        }
+        let entry = ArabicPatchEntry {
+            id: "halo-infinite".into(),
+            name: "Halo Infinite".into(),
+            steam_app_id: Some("1240440".into()),
+            cover_url: None,
+            translator: "IBRAHIM ALOBAIDI".into(),
+            source_url: None,
+            version: "1.0".into(),
+            notes: "".into(),
+            download_url: "https://ta3reebat.net/Tarib_Halo_Installer.zip".into(),
+            sha256: Some("0".repeat(64)),
+            install_subdir: "".into(),
+            archive_type: "installer".into(),
+            installer_exe: Some("Tarib_Installer.exe".into()),
+            installer_exe_sha256: None,
+        };
+
+        let work_dir = tmp.path().join("work");
+        let backups_dir = tmp.path().join("backups");
+        std::fs::create_dir_all(&work_dir).unwrap();
+
+        // Wrong folder (missing CheckFiles) -> returns Ok(None) and writes nothing
+        let wrong_res = try_install_tarib_from_verified_zip(
+            &outer_zip,
+            &entry,
+            &wrong_dir,
+            &backups_dir,
+            &work_dir,
+            &"b".repeat(64),
+        )
+        .unwrap();
+        assert!(wrong_res.is_none());
+        assert!(!wrong_dir.join("arabic.pak").exists());
+
+        // Right folder (CheckFiles present) -> installs natively
+        let right_res = try_install_tarib_from_verified_zip(
+            &outer_zip,
+            &entry,
+            &right_dir,
+            &backups_dir,
+            &work_dir,
+            &"b".repeat(64),
+        )
+        .unwrap()
+        .expect("should install natively when CheckFiles matches");
+        assert_eq!(right_res.install_mode, "native_tarib");
+        assert_eq!(std::fs::read(right_dir.join("arabic.pak")).unwrap(), b"ARABIC_DATA");
+    }
+
+    #[test]
+    fn failed_reinstall_preserves_previous_manifest_files_and_catalog_allows_campaign_ac() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("Halo Infinite");
+        let eac_dir = game_root.join("EasyAntiCheat");
+        std::fs::create_dir_all(&eac_dir).unwrap();
+        std::fs::write(eac_dir.join("EasyAntiCheat_EOS_Setup.exe"), b"stub").unwrap();
+        let prev_file = game_root.join("existing_arabic.pak");
+        std::fs::write(&prev_file, b"PREV_PATCH").unwrap();
+
+        let prev_manifest = ArabicPatchManifest {
+            patch_key: "halo-infinite".into(),
+            game_name: "Halo Infinite".into(),
+            game_root: game_root.to_string_lossy().to_string(),
+            install_dir: game_root.to_string_lossy().to_string(),
+            version: "1.0".into(),
+            translator: "IBRAHIM ALOBAIDI".into(),
+            installed_files: vec![prev_file.to_string_lossy().to_string()],
+            backups: Vec::new(),
+            modified_files: Vec::new(),
+            steam_app_id: Some("1240440".into()),
+        };
+
+        // Entry without SHA-256 must fail with Validation (NOT AntiCheatBlocked!)
+        // and must NOT uninstall prev_manifest before failing.
+        let entry = ArabicPatchEntry {
+            id: "halo-infinite".into(),
+            name: "Halo Infinite".into(),
+            steam_app_id: Some("1240440".into()),
+            cover_url: None,
+            translator: "IBRAHIM ALOBAIDI".into(),
+            source_url: None,
+            version: "1.1".into(),
+            notes: "".into(),
+            download_url: "https://ta3reebat.net/Tarib_Halo_Installer.zip".into(),
+            sha256: None,
+            install_subdir: "".into(),
+            archive_type: "installer".into(),
+            installer_exe: Some("Tarib_Installer.exe".into()),
+            installer_exe_sha256: None,
+        };
+
+        let mut prev_uninstalled = false;
+        let err = run_arabic_installer_from_catalog_with_prev(
+            &entry,
+            Some(&game_root),
+            &tmp.path().join("backups"),
+            &tmp.path().join("cache"),
+            Some(&prev_manifest),
+            &mut prev_uninstalled,
+        )
+        .unwrap_err();
+
+        // Must reach SHA-256 validation instead of being blocked by AntiCheatBlocked
+        assert!(matches!(err, AppError::Validation(_)));
+        assert!(!prev_uninstalled);
+        assert!(prev_file.exists(), "previous patch must stay intact when reinstall fails early");
     }
 }

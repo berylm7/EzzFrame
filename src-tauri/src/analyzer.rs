@@ -302,7 +302,7 @@ pub fn detect_anticheat_for_game(
         (&["rustclient", "rust.exe"], "EasyAntiCheat"),
         (&["ea sports fc", "fifa ", "fc24", "fc25", "fc26", "battlefield", "bf2042", "madden"], "EA Anti-Cheat"),
         (&["helldivers 2", "helldivers2"], "nProtect GameGuard"),
-        (&["the finals", "dead by daylight", "deadbydaylight", "fall guys", "fallguys", "elden ring", "eldenring", "lost ark", "for honor", "the division", "chivalry 2", "squad", "hell let loose", "insurgency", "paladins", "smite", "new world", "war thunder", "haloinfinite", "halo infinite", "hunt: showdown", "huntgame"], "EasyAntiCheat"),
+        (&["the finals", "dead by daylight", "deadbydaylight", "fall guys", "fallguys", "elden ring", "eldenring", "lost ark", "for honor", "the division", "chivalry 2", "hell let loose", "insurgency", "paladins", "war thunder", "haloinfinite", "halo infinite", "hunt: showdown", "huntgame"], "EasyAntiCheat"),
         (&["marvel rivals", "marvelrivals"], "NetEase Anti-Cheat"),
         (&["delta force"], "Anti-Cheat Expert (ACE)"),
         (&["escape from tarkov", "escapefromtarkov", "dayz", "arma 3", "arma3", "arma reforger", "grand theft auto v", "gta5", "gtav"], "BattlEye"),
@@ -317,7 +317,22 @@ pub fn detect_anticheat_for_game(
             add(ac_label);
         }
     }
-    if name_low == "rust" || root_low == "rust" {
+    if name_low == "rust"
+        || root_low == "rust"
+        || name_low == "squad"
+        || root_low == "squad"
+        || exe_low.contains("squadgame")
+        || name_low == "new world"
+        || name_low.starts_with("new world:")
+        || root_low == "new world"
+        || exe_low.contains("newworld")
+        || name_low == "smite"
+        || name_low == "smite 2"
+        || root_low == "smite"
+        || root_low == "smite 2"
+        || exe_low == "smite.exe"
+        || exe_low == "smite2.exe"
+    {
         add("EasyAntiCheat");
     }
 
@@ -793,5 +808,38 @@ mod tests {
             "Sibling folder anti-cheat leaked into SILENT HILL 2: {:?}",
             ac.names
         );
+    }
+
+    #[test]
+    fn does_not_false_positive_squad_or_new_world_substrings() {
+        let tmp = tempdir().unwrap();
+
+        let mowas = detect_anticheat_for_game(
+            "Men of War: Assault Squad 2",
+            &tmp.path().join("Men of War Assault Squad 2"),
+            &tmp.path().join("mowas_2.exe"),
+        );
+        assert!(!mowas.detected, "Assault Squad 2 must not trigger Squad EAC: {:?}", mowas.names);
+
+        let layton = detect_anticheat_for_game(
+            "Professor Layton and the New World of Steam",
+            &tmp.path().join("Professor Layton and the New World of Steam"),
+            &tmp.path().join("LaytonGame.exe"),
+        );
+        assert!(!layton.detected, "Professor Layton must not trigger New World EAC: {:?}", layton.names);
+
+        let squad = detect_anticheat_for_game(
+            "Squad",
+            &tmp.path().join("Squad"),
+            &tmp.path().join("SquadGame.exe"),
+        );
+        assert!(squad.detected);
+
+        let nw = detect_anticheat_for_game(
+            "New World: Aeternum",
+            &tmp.path().join("New World"),
+            &tmp.path().join("NewWorld.exe"),
+        );
+        assert!(nw.detected);
     }
 }

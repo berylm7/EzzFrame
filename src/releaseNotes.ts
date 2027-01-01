@@ -16,6 +16,35 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.2",
+    items: [
+      {
+        titleAr: "إلغاء الحظر الخاطئ عن ألعاب التعريب في الكتالوج الرسمي",
+        detailAr:
+          "إصلاح مطابقة كلمات Anti-Cheat العامة (مثل squad و new world) التي كانت تحظر بالخطأ ألعاباً مثل Men of War: Assault Squad 2 و Professor Layton، والسماح بتثبيت تعريبات الطور الفردي الموثّقة في الكتالوج لألعاب مثل ARMORED CORE VI و Halo: MCC و Halo Infinite و GTA V Enhanced و Sniper Elite 5/Resistance",
+        titleEn: "Fixed false-positive anti-cheat blocks on Arabic catalog games",
+        detailEn:
+          "Tightened loose anti-cheat substring matching (squad, new world, smite) that falsely blocked Men of War: Assault Squad 2 and Professor Layton, and allowed curated single-player/campaign Arabic patches for titles with optional multiplayer anti-cheat (ARMORED CORE VI, Halo MCC, Halo Infinite, GTA V Enhanced, Sniper Elite 5/Resistance)",
+      },
+      {
+        titleAr: "التحقق من مجلد اللعبة عبر CheckFiles قبل الاستخراج المباشر",
+        detailAr:
+          "التأكد من وجود ملفات اللعبة المتوقعة (CheckFiles) قبل الاستخراج المباشر لملفات .tarib لمنع فك التعريب في مجلد خاطئ، مع التحويل التلقائي للمثبّت الموثّق عند عدم تطابق المسار",
+        titleEn: "Validate CheckFiles before native .tarib extraction",
+        detailEn:
+          "Verifies at least one expected CheckFiles target exists in the chosen folder before native .tarib extraction, automatically falling back to the verified installer when the folder does not match",
+      },
+      {
+        titleAr: "حماية التعريب المثبّت مسبقاً عند فشل إعادة التثبيت",
+        detailAr:
+          "تأجيل إزالة التعريب السابق حتى نجاح التحميل والتحقق من بصمة SHA-256 وفحص Windows Defender، مع مزامنة الحالة تلقائياً لتجنب بقاء شارة «مُثبت» إذا لم يكتمل التثبيت",
+        titleEn: "Preserve existing Arabic patch on failed reinstall",
+        detailEn:
+          "Defers removing a previously installed patch until download, SHA-256, and Defender verification all pass, and keeps tracked manifest state synchronized if an installer exits without changes",
+      },
+    ],
+  },
+  {
     version: "1.6.1",
     items: [
       {

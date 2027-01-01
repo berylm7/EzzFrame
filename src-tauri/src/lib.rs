@@ -19,8 +19,9 @@ pub mod system;
 
 use crate::analyzer::{analyze_game, PROXY_ORDER};
 use crate::arabic_patches::{
-    fetch_or_load_arabic_catalog, install_arabic_patch_from_catalog,
-    install_arabic_patch_from_file, run_arabic_installer_from_catalog, uninstall_arabic_patch,
+    fetch_or_load_arabic_catalog, install_arabic_patch_from_catalog_with_prev,
+    install_arabic_patch_from_file, run_arabic_installer_from_catalog_with_prev,
+    uninstall_arabic_patch,
 };
 use crate::dlss_swapper::{
     ensure_cached_dll, fetch_or_load_manifest, resolve_authoritative_record, restore_game_dll,
@@ -2247,33 +2248,57 @@ async fn install_arabic_patch_cmd(
     };
 
     let entry_id = entry.id.clone();
-    let manifest = tauri::async_runtime::spawn_blocking(move || -> Result<ArabicPatchManifest, AppError> {
-        // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
-        let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
-        let verified_entry = catalog
-            .games
-            .into_iter()
-            .find(|e| e.id == entry_id)
-            .ok_or_else(|| {
-                AppError::NotFound(format!("Arabic patch '{entry_id}' not found in catalog"))
-            })?;
-        if let Some(prev) = existing_manifest {
-            uninstall_arabic_patch(&prev)?;
-        }
-        install_arabic_patch_from_catalog(&verified_entry, &root_bg, &backups_dir, &cache_dir)
+    let entry_id_bg = entry_id.clone();
+    let (res, prev_uninstalled) = tauri::async_runtime::spawn_blocking(move || {
+        let mut prev_uninstalled = false;
+        let run = (|| -> Result<ArabicPatchManifest, AppError> {
+            // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
+            let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
+            let verified_entry = catalog
+                .games
+                .into_iter()
+                .find(|e| e.id == entry_id_bg)
+                .ok_or_else(|| {
+                    AppError::NotFound(format!(
+                        "Arabic patch '{entry_id_bg}' not found in catalog"
+                    ))
+                })?;
+            install_arabic_patch_from_catalog_with_prev(
+                &verified_entry,
+                &root_bg,
+                &backups_dir,
+                &cache_dir,
+                existing_manifest.as_ref(),
+                &mut prev_uninstalled,
+            )
+        })();
+        (run, prev_uninstalled)
     })
     .await
-    .map_err(|e| AppError::Validation(format!("Arabic install task failed: {e}")))??;
+    .map_err(|e| AppError::Validation(format!("Arabic install task failed: {e}")))?;
 
-    let mut guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    guard
-        .state
-        .arabic_manifests
-        .insert(manifest.patch_key.clone(), manifest.clone());
-    guard.save()?;
-    Ok(manifest)
+    match res {
+        Ok(manifest) => {
+            let mut guard = ctx
+                .lock()
+                .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+            guard
+                .state
+                .arabic_manifests
+                .insert(manifest.patch_key.clone(), manifest.clone());
+            guard.save()?;
+            Ok(manifest)
+        }
+        Err(err) => {
+            if prev_uninstalled {
+                if let Ok(mut guard) = ctx.lock() {
+                    guard.state.arabic_manifests.remove(&entry_id);
+                    let _ = guard.save();
+                }
+            }
+            Err(err)
+        }
+    }
 }
 
 #[tauri::command]
@@ -2295,42 +2320,65 @@ async fn run_arabic_installer_cmd(
     };
 
     let entry_id = entry.id.clone();
+    let entry_id_bg = entry_id.clone();
     let root_bg = game_root.map(PathBuf::from);
-    let result = tauri::async_runtime::spawn_blocking(move || -> Result<ArabicInstallerLaunchResult, AppError> {
-        // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
-        let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
-        let verified_entry = catalog
-            .games
-            .into_iter()
-            .find(|e| e.id == entry_id)
-            .ok_or_else(|| {
-                AppError::NotFound(format!("Arabic installer '{entry_id}' not found in catalog"))
-            })?;
-        if let Some(prev) = existing_manifest {
-            uninstall_arabic_patch(&prev)?;
-        }
-        run_arabic_installer_from_catalog(
-            &verified_entry,
-            root_bg.as_deref(),
-            &backups_dir,
-            &cache_dir,
-        )
+    let (res, prev_uninstalled) = tauri::async_runtime::spawn_blocking(move || {
+        let mut prev_uninstalled = false;
+        let run = (|| -> Result<ArabicInstallerLaunchResult, AppError> {
+            // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
+            let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
+            let verified_entry = catalog
+                .games
+                .into_iter()
+                .find(|e| e.id == entry_id_bg)
+                .ok_or_else(|| {
+                    AppError::NotFound(format!(
+                        "Arabic installer '{entry_id_bg}' not found in catalog"
+                    ))
+                })?;
+            run_arabic_installer_from_catalog_with_prev(
+                &verified_entry,
+                root_bg.as_deref(),
+                &backups_dir,
+                &cache_dir,
+                existing_manifest.as_ref(),
+                &mut prev_uninstalled,
+            )
+        })();
+        (run, prev_uninstalled)
     })
     .await
-    .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))??;
+    .map_err(|e| AppError::Validation(format!("Arabic installer task failed: {e}")))?;
 
-    if let Some(ref manifest) = result.manifest {
-        let mut guard = ctx
-            .lock()
-            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-        guard
-            .state
-            .arabic_manifests
-            .insert(manifest.patch_key.clone(), manifest.clone());
-        guard.save()?;
+    match res {
+        Ok(result) => {
+            if let Some(ref manifest) = result.manifest {
+                let mut guard = ctx
+                    .lock()
+                    .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+                guard
+                    .state
+                    .arabic_manifests
+                    .insert(manifest.patch_key.clone(), manifest.clone());
+                guard.save()?;
+            } else if prev_uninstalled {
+                if let Ok(mut guard) = ctx.lock() {
+                    guard.state.arabic_manifests.remove(&entry_id);
+                    let _ = guard.save();
+                }
+            }
+            Ok(result)
+        }
+        Err(err) => {
+            if prev_uninstalled {
+                if let Ok(mut guard) = ctx.lock() {
+                    guard.state.arabic_manifests.remove(&entry_id);
+                    let _ = guard.save();
+                }
+            }
+            Err(err)
+        }
     }
-
-    Ok(result)
 }
 
 #[tauri::command]
