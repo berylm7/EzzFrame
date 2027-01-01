@@ -194,7 +194,7 @@ pub fn install_mod(
         fallback_name
     };
     let ac = detect_anticheat_for_game(game_name, &req.game_root, &req.exe_path);
-    if ac.detected {
+    if ac.is_hard_blocked() || (ac.is_hybrid_warning() && !req.confirm_anticheat) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
 

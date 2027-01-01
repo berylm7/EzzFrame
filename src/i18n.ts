@@ -33,12 +33,25 @@ export interface Dictionary {
   installedExternalBadge: string;
   notInstalledBadge: string;
   blockedBadge: string;
+  hybridBadge: string;
   upgradeAvailable: string;
   upgradeNow: string;
   antiCheatBlockedTitle: string;
   antiCheatBlockedBody: string;
   antiCheatDetectedLabel: string;
   antiCheatSafeNote: string;
+  hybridWarningTitle: string;
+  hybridWarningBody: string;
+  hybridWarningShort: string;
+  checkUpdatesButton: string;
+  checkingUpdatesButton: string;
+  updateAvailableButton: string;
+  toastUpToDate: string;
+  toastUpdateCheckFailed: string;
+  toastUpdateAvailableFound: string;
+  toastGamesRefreshed: string;
+  arabicSectionInstalled: string;
+  arabicSectionCatalog: string;
   genAUpgradeNote: string;
   genAUpgradeToggle: string;
   vulkanWarning: string;
@@ -409,7 +422,7 @@ export const dict: Record<Lang, Dictionary> = {
     hagsOn: "HAGS مفعّل",
     hagsOff: "HAGS معطّل",
     hagsUnknown: "HAGS غير معروف",
-    scanGames: "تحديث القائمة",
+    scanGames: "تحديث الألعاب",
     addGame: "إضافة لعبة",
     addFolder: "اختيار مجلد اللعبة",
     customFolders: "مجلدات المسح",
@@ -427,6 +440,7 @@ export const dict: Record<Lang, Dictionary> = {
     installedExternalBadge: "مفعّل يدوياً",
     notInstalledBadge: "غير مفعّل",
     blockedBadge: "أونلاين • محمي",
+    hybridBadge: "قصة فقط",
     upgradeAvailable: "يتوفر إصدار أحدث من حزمة Frame Gen",
     upgradeNow: "ترقية الآن",
     antiCheatBlockedTitle: "التعديل متوقف لحماية حسابك",
@@ -435,6 +449,20 @@ export const dict: Record<Lang, Dictionary> = {
     antiCheatDetectedLabel: "الحماية المكتشفة",
     antiCheatSafeNote:
       "استخدم EzzFrame في ألعاب الطور الفردي فقط.",
+    hybridWarningTitle: "تنبيه — طور القصة والأوفلاين فقط",
+    hybridWarningBody:
+      "هذه اللعبة تحتوي على نظام حماية للأونلاين. لا تدخل طور الأونلاين بعد إضافة خيارات DLSS أو توليد الإطارات أو المودات أو التعريب أو ملفات الحفظ، وأزل التعديلات أولاً قبل اللعب أونلاين لتجنب حظر حسابك.",
+    hybridWarningShort:
+      "تنبيه: هذه اللعبة فيها حماية أونلاين — استخدم التعريب أو الملفات في طور القصة فقط ولا تدخل الأونلاين قبل إزالتها.",
+    checkUpdatesButton: "تحديثات",
+    checkingUpdatesButton: "جاري الفحص...",
+    updateAvailableButton: "تحديث",
+    toastUpToDate: "التطبيق على أحدث إصدار",
+    toastUpdateCheckFailed: "تعذّر الاتصال بـ GitHub للتحقق من التحديثات",
+    toastUpdateAvailableFound: "يتوفر تحديث جديد للتطبيق",
+    toastGamesRefreshed: "تم تحديث قائمة الألعاب",
+    arabicSectionInstalled: "ألعابك المثبتة على الجهاز",
+    arabicSectionCatalog: "باقي ألعاب التعريب",
     genAUpgradeNote:
       "إصدار DLSS-G في هذه اللعبة قديم، وسيتم ترقيته تلقائياً إلى 310.9.16 مع حفظ نسخة احتياطية لاستعادتها عند الإلغاء.",
     genAUpgradeToggle:
@@ -890,7 +918,7 @@ export const dict: Record<Lang, Dictionary> = {
     hagsOn: "HAGS On",
     hagsOff: "HAGS Off",
     hagsUnknown: "HAGS Unknown",
-    scanGames: "Refresh",
+    scanGames: "Refresh games",
     addGame: "Add game",
     addFolder: "Choose game folder",
     customFolders: "Scan folders",
@@ -908,6 +936,7 @@ export const dict: Record<Lang, Dictionary> = {
     installedExternalBadge: "Manual install",
     notInstalledBadge: "Off",
     blockedBadge: "Online • Protected",
+    hybridBadge: "Story Only",
     upgradeAvailable: "Newer Frame Gen package available",
     upgradeNow: "Upgrade",
     antiCheatBlockedTitle: "Disabled to protect your account",
@@ -915,6 +944,20 @@ export const dict: Record<Lang, Dictionary> = {
       "This title uses online anti-cheat protection. Modifying DLL files for Frame Generation or DLSS swapping can trigger permanent bans, so EzzFrame locks this game automatically.",
     antiCheatDetectedLabel: "Detected protection",
     antiCheatSafeNote: "Use EzzFrame only in single-player titles.",
+    hybridWarningTitle: "Story / Offline Mode Only",
+    hybridWarningBody:
+      "This game includes online anti-cheat protection. Do not enter Online mode after applying DLSS/Frame Gen, mods, Arabic patches, or save files — restore the original files first to avoid an account ban.",
+    hybridWarningShort:
+      "Notice: This game uses online anti-cheat — use in Story/Offline mode only and remove before going online.",
+    checkUpdatesButton: "Updates",
+    checkingUpdatesButton: "Checking...",
+    updateAvailableButton: "Update",
+    toastUpToDate: "You are on the latest version",
+    toastUpdateCheckFailed: "Could not reach GitHub to check for updates",
+    toastUpdateAvailableFound: "A new app update is available",
+    toastGamesRefreshed: "Game library refreshed",
+    arabicSectionInstalled: "Installed on your PC",
+    arabicSectionCatalog: "Other Arabic patches",
     genAUpgradeNote:
       "This game ships a legacy DLSS-G file. It will be upgraded automatically to official NVIDIA 310.9.16 with a backup.",
     genAUpgradeToggle: "Upgrade DLSS-G automatically (backed up on disk)",

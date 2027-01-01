@@ -314,7 +314,7 @@ fn install_arabic_patch_from_file_inner(
     }
     if check_anticheat {
         let ac = detect_anticheat_for_game(game_name, game_root, game_root);
-        if ac.detected {
+        if ac.is_hard_blocked() {
             return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
         }
     }

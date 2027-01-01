@@ -1,7 +1,7 @@
 use crate::ini::parse_ini;
 use crate::models::{
-    AntiCheatStatus, DlssgGeneration, GameAnalysis, GraphicsApi, PackageInfo, ProxyCandidate,
-    ProxyRecommendation, ProxyRole,
+    AntiCheatStatus, AntiCheatTier, DlssgGeneration, GameAnalysis, GraphicsApi, PackageInfo,
+    ProxyCandidate, ProxyRecommendation, ProxyRole,
 };
 use crate::packages::sha256_file;
 use pelite::pe64::{Pe, PeFile};
@@ -261,9 +261,19 @@ pub fn detect_anticheat_for_game(
         exe_path.parent().unwrap_or(game_root)
     };
     let mut names: Vec<String> = Vec::new();
-    let mut add = |label: &str| {
+    let mut tier = AntiCheatTier::None;
+    let mut add = |label: &str, entry_tier: AntiCheatTier| {
         if !names.iter().any(|n| n == label) {
             names.push(label.to_string());
+        }
+        match (tier, entry_tier) {
+            (AntiCheatTier::OnlineBlocked, _) | (_, AntiCheatTier::OnlineBlocked) => {
+                tier = AntiCheatTier::OnlineBlocked;
+            }
+            (AntiCheatTier::HybridWarning, _) | (_, AntiCheatTier::HybridWarning) => {
+                tier = AntiCheatTier::HybridWarning;
+            }
+            (AntiCheatTier::None, AntiCheatTier::None) => {}
         }
     };
 
@@ -287,11 +297,11 @@ pub fn detect_anticheat_for_game(
             .any(|needle| haystacks.iter().any(|h| h.contains(needle)))
     };
 
-    let known_rules: &[(&[&str], &str)] = &[
+    // 1a. Pure online-only / competitive titles (no legitimate offline story mode — hard blocked)
+    let online_only_rules: &[(&[&str], &str)] = &[
         (&["counter-strike", "cs2.exe", "csgo.exe", "cstrike"], "Valve Anti-Cheat (VAC)"),
-        (&["dota 2", "dota2.exe", "team fortress 2", "tf_win64.exe", "left 4 dead 2"], "Valve Anti-Cheat (VAC)"),
+        (&["dota 2", "dota2.exe", "team fortress 2", "tf_win64.exe"], "Valve Anti-Cheat (VAC)"),
         (&["apex legends", "r5apex"], "EasyAntiCheat"),
-        (&["mortal kombat 1", "mk12", "mortal kombat 11", "mk11"], "Online Anti-Cheat"),
         (&["valorant", "league of legends"], "Riot Vanguard"),
         (&["call of duty", "warzone", "modern warfare", "black ops", "cod.exe"], "RICOCHET Anti-Cheat"),
         (&["fortnite"], "EasyAntiCheat / BattlEye"),
@@ -302,19 +312,18 @@ pub fn detect_anticheat_for_game(
         (&["rustclient", "rust.exe"], "EasyAntiCheat"),
         (&["ea sports fc", "fifa ", "fc24", "fc25", "fc26", "battlefield", "bf2042", "madden"], "EA Anti-Cheat"),
         (&["helldivers 2", "helldivers2"], "nProtect GameGuard"),
-        (&["the finals", "dead by daylight", "deadbydaylight", "fall guys", "fallguys", "elden ring", "eldenring", "lost ark", "for honor", "the division", "chivalry 2", "hell let loose", "insurgency", "paladins", "war thunder", "haloinfinite", "halo infinite", "hunt: showdown", "huntgame"], "EasyAntiCheat"),
+        (&["the finals", "dead by daylight", "deadbydaylight", "fall guys", "fallguys", "lost ark", "for honor", "the division", "chivalry 2", "hell let loose", "insurgency", "paladins", "war thunder", "hunt: showdown", "huntgame"], "EasyAntiCheat"),
         (&["marvel rivals", "marvelrivals"], "NetEase Anti-Cheat"),
         (&["delta force"], "Anti-Cheat Expert (ACE)"),
-        (&["escape from tarkov", "escapefromtarkov", "dayz", "arma 3", "arma3", "arma reforger", "grand theft auto v", "gta5", "gtav"], "BattlEye"),
+        (&["escape from tarkov", "escapefromtarkov", "dayz"], "BattlEye"),
         (&["rocket league", "rocketleague"], "Online Multiplayer Protection"),
-        (&["tekken 8", "polaris-win64", "street fighter 6", "streetfighter6"], "Online Anti-Cheat"),
         (&["genshin impact", "genshinimpact", "honkai: star rail", "starrail", "zenless zone zero", "wuthering waves", "naraka"], "Kernel Anti-Cheat"),
         (&["black desert", "warframe", "sea of thieves", "albion online", "star citizen"], "Online Anti-Cheat"),
     ];
 
-    for (patterns, ac_label) in known_rules {
+    for (patterns, ac_label) in online_only_rules {
         if matches_any(patterns) {
-            add(ac_label);
+            add(ac_label, AntiCheatTier::OnlineBlocked);
         }
     }
     if name_low == "rust"
@@ -333,10 +342,34 @@ pub fn detect_anticheat_for_game(
         || exe_low == "smite.exe"
         || exe_low == "smite2.exe"
     {
-        add("EasyAntiCheat");
+        add("EasyAntiCheat", AntiCheatTier::OnlineBlocked);
+    }
+
+    // 1b. Hybrid Story + Online titles (allowed for Story/Offline mode with persistent warning)
+    let hybrid_rules: &[(&[&str], &str)] = &[
+        (&["grand theft auto v", "gta5", "gtav"], "BattlEye"),
+        (&["red dead redemption 2", "rdr2"], "Online Anti-Cheat"),
+        (&["elden ring", "eldenring"], "EasyAntiCheat"),
+        (&["armored core vi", "armoredcore6"], "EasyAntiCheat"),
+        (&["space marine 2"], "EasyAntiCheat"),
+        (&["sniper elite 5", "sniper elite: resistance"], "EasyAntiCheat"),
+        (&["haloinfinite", "halo infinite", "halo: the master chief collection", "mcclauncher"], "EasyAntiCheat"),
+        (&["arma 3", "arma3", "arma reforger"], "BattlEye"),
+        (&["left 4 dead 2"], "Valve Anti-Cheat (VAC)"),
+        (&["mortal kombat 1", "mk12", "mortal kombat 11", "mk11"], "Online Anti-Cheat"),
+        (&["tekken 8", "polaris-win64", "street fighter 6", "streetfighter6"], "Online Anti-Cheat"),
+        (&["xenoverse 2", "sparking! zero"], "EasyAntiCheat"),
+        (&["watch_dogs2", "watch dogs 2", "watch dogs: legion"], "EasyAntiCheat / BattlEye"),
+    ];
+
+    for (patterns, ac_label) in hybrid_rules {
+        if matches_any(patterns) {
+            add(ac_label, AntiCheatTier::HybridWarning);
+        }
     }
 
     // 2. Filesystem anti-cheat binary / directory signatures (strictly inside game_root / exe_dir)
+    // Unclassified games with anti-cheat files default to HybridWarning (unless Vanguard / RICOCHET / mhyprot)
     let mut scan_roots = vec![game_root];
     if exe_dir != game_root && exe_dir.starts_with(game_root) {
         scan_roots.push(exe_dir);
@@ -359,32 +392,32 @@ pub fn detect_anticheat_for_game(
         {
             let fname = entry.file_name().to_string_lossy().to_ascii_lowercase();
             if fname.contains("easyanticheat") || fname == "start_protected_game.exe" {
-                add("EasyAntiCheat");
+                add("EasyAntiCheat", AntiCheatTier::HybridWarning);
             } else if fname.contains("battleye")
                 || fname.starts_with("beservice")
                 || fname.ends_with("_be.exe")
             {
-                add("BattlEye");
+                add("BattlEye", AntiCheatTier::HybridWarning);
             } else if fname.contains("eaanticheat") {
-                add("EA Anti-Cheat");
+                add("EA Anti-Cheat", AntiCheatTier::HybridWarning);
             } else if fname == "vgk.sys" || fname == "vgc.exe" || fname.contains("vanguard") {
-                add("Riot Vanguard");
+                add("Riot Vanguard", AntiCheatTier::OnlineBlocked);
             } else if fname.contains("anticheatexpert") || fname.contains("ace-guard") || fname.starts_with("sguard") {
-                add("Anti-Cheat Expert (ACE)");
+                add("Anti-Cheat Expert (ACE)", AntiCheatTier::HybridWarning);
             } else if fname.contains("gameguard") || fname == "gameguard.des" {
-                add("nProtect GameGuard");
+                add("nProtect GameGuard", AntiCheatTier::HybridWarning);
             } else if fname == "x3.xem" || fname.contains("xigncode") {
-                add("XIGNCODE3");
+                add("XIGNCODE3", AntiCheatTier::HybridWarning);
             } else if fname.contains("denuvo-anti-cheat") || fname == "denuvo-anti-cheat.sys" {
-                add("Denuvo Anti-Cheat");
+                add("Denuvo Anti-Cheat", AntiCheatTier::HybridWarning);
             } else if fname.contains("ricochet") || fname == "randgrid.sys" {
-                add("RICOCHET Anti-Cheat");
+                add("RICOCHET Anti-Cheat", AntiCheatTier::OnlineBlocked);
             } else if fname.contains("mhyprot") || fname.contains("hoyokprotect") {
-                add("Kernel Anti-Cheat");
+                add("Kernel Anti-Cheat", AntiCheatTier::OnlineBlocked);
             } else if fname.contains("punkbuster") || fname == "pbsvc.exe" {
-                add("PunkBuster");
+                add("PunkBuster", AntiCheatTier::HybridWarning);
             } else if fname.contains("blackcipher") || fname.contains("equ8") {
-                add("Kernel Anti-Cheat");
+                add("Kernel Anti-Cheat", AntiCheatTier::HybridWarning);
             }
         }
     }
@@ -392,6 +425,7 @@ pub fn detect_anticheat_for_game(
     AntiCheatStatus {
         detected: !names.is_empty(),
         names,
+        tier,
     }
 }
 
@@ -756,6 +790,7 @@ mod tests {
             &tmp.path().join("cs2.exe"),
         );
         assert!(cs2.detected);
+        assert!(cs2.is_hard_blocked());
         assert!(cs2.names.iter().any(|n| n.contains("VAC")));
 
         let apex = detect_anticheat_for_game(
@@ -764,6 +799,7 @@ mod tests {
             &tmp.path().join("r5apex.exe"),
         );
         assert!(apex.detected);
+        assert!(apex.is_hard_blocked());
 
         let mk1 = detect_anticheat_for_game(
             "Mortal Kombat 1",
@@ -771,6 +807,25 @@ mod tests {
             &tmp.path().join("MK12.exe"),
         );
         assert!(mk1.detected);
+        assert!(mk1.is_hybrid_warning());
+
+        let gta = detect_anticheat_for_game(
+            "Grand Theft Auto V",
+            &tmp.path().join("Grand Theft Auto V"),
+            &tmp.path().join("GTA5.exe"),
+        );
+        assert!(gta.detected);
+        assert!(gta.is_hybrid_warning());
+        assert!(!gta.is_hard_blocked());
+
+        let elden = detect_anticheat_for_game(
+            "ELDEN RING",
+            &tmp.path().join("ELDEN RING"),
+            &tmp.path().join("eldenring.exe"),
+        );
+        assert!(elden.detected);
+        assert!(elden.is_hybrid_warning());
+        assert!(!elden.is_hard_blocked());
 
         let sh2 = detect_anticheat_for_game(
             "SILENT HILL 2",
@@ -778,6 +833,7 @@ mod tests {
             &tmp.path().join("SHProto-Win64-Shipping.exe"),
         );
         assert!(!sh2.detected);
+        assert_eq!(sh2.tier, AntiCheatTier::None);
     }
 
     #[test]

@@ -188,13 +188,18 @@ impl ManagerContext {
         }
         let mut scanned = deduplicate_games(combined);
 
-        // Apply persisted EXE overrides
+        // Apply persisted EXE overrides and refresh anti-cheat tier metadata (so persisted manual games stay current)
         for g in &mut scanned {
             if let Some(override_exe) = self.state.exe_overrides.get(&g.id) {
                 if Path::new(override_exe).is_file() {
                     g.exe_path = override_exe.clone();
                 }
             }
+            g.anticheat = crate::analyzer::detect_anticheat_for_game(
+                &g.name,
+                Path::new(&g.root_dir),
+                Path::new(&g.exe_path),
+            );
         }
 
         scanned.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -250,6 +255,17 @@ impl ManagerContext {
                 if !analysis.anticheat.names.contains(&n) {
                     analysis.anticheat.names.push(n);
                 }
+            }
+            match (analysis.anticheat.tier, title_ac.tier) {
+                (crate::models::AntiCheatTier::OnlineBlocked, _)
+                | (_, crate::models::AntiCheatTier::OnlineBlocked) => {
+                    analysis.anticheat.tier = crate::models::AntiCheatTier::OnlineBlocked;
+                }
+                (crate::models::AntiCheatTier::HybridWarning, _)
+                | (_, crate::models::AntiCheatTier::HybridWarning) => {
+                    analysis.anticheat.tier = crate::models::AntiCheatTier::HybridWarning;
+                }
+                _ => {}
             }
         }
         if let Some(manifest) = self.state.manifests.get(game_id) {
@@ -536,7 +552,7 @@ fn install_game_mod(
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() || (ac.is_hybrid_warning() && !confirm_anticheat) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if installer::is_game_exe_running(Path::new(&game.exe_path)) {
@@ -1157,7 +1173,7 @@ fn set_game_dlss_preset_cmd(
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     let exe_name = Path::new(&game.exe_path)
@@ -1209,7 +1225,7 @@ fn set_game_dlss_mfg_override_cmd(
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     let exe_name = Path::new(&game.exe_path)
@@ -1846,7 +1862,7 @@ async fn install_optiscaler_cmd(
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if installer::is_game_exe_running(Path::new(&game.exe_path)) {
@@ -2118,7 +2134,7 @@ async fn install_mfg_unlocker_cmd(
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if installer::is_game_exe_running(Path::new(&game.exe_path)) {

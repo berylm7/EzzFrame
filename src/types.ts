@@ -80,9 +80,22 @@ export interface ProxyRecommendation {
   candidates: ProxyCandidate[];
 }
 
+export type AntiCheatTier = "none" | "hybridWarning" | "onlineBlocked";
+
 export interface AntiCheatStatus {
   detected: boolean;
   names: string[];
+  tier?: AntiCheatTier;
+}
+
+export function isOnlineBlocked(ac?: AntiCheatStatus | null): boolean {
+  if (!ac?.detected) return false;
+  return ac.tier === "onlineBlocked";
+}
+
+export function isHybridWarning(ac?: AntiCheatStatus | null): boolean {
+  if (!ac?.detected) return false;
+  return ac.tier === "hybridWarning";
 }
 
 export interface IniConfig {

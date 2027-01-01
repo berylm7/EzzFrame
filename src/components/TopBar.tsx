@@ -1,14 +1,20 @@
-import { Coffee } from "lucide-react";
+import { ArrowDownToLine, Coffee, RefreshCw } from "lucide-react";
 import { EzzFrameLogo } from "./EzzFrameLogo";
 import type { Dictionary, Lang } from "../i18n";
-import type { SystemReadiness } from "../types";
+import type { AppUpdateInfo, SystemReadiness } from "../types";
 
 interface TopBarProps {
   t: Dictionary;
   lang: Lang;
   system: SystemReadiness;
+  appVersion: string;
+  appUpdate: AppUpdateInfo | null;
+  checkingUpdate: boolean;
+  updatingApp: boolean;
   activeSection: "library" | "arabic" | "saves" | "mods";
   onSelectSection: (section: "library" | "arabic" | "saves" | "mods") => void;
+  onCheckAppUpdate: () => void;
+  onInstallAppUpdate: () => void;
   onOpenDiscord: () => void;
   onOpenSupport: () => void;
   onToggleLang: () => void;
@@ -18,8 +24,14 @@ export function TopBar({
   t,
   lang,
   system,
+  appVersion,
+  appUpdate,
+  checkingUpdate,
+  updatingApp,
   activeSection,
   onSelectSection,
+  onCheckAppUpdate,
+  onInstallAppUpdate,
   onOpenDiscord,
   onOpenSupport,
   onToggleLang,
@@ -165,6 +177,35 @@ export function TopBar({
             strokeWidth={1.8}
           />
           <span>{t.supportButton}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={checkingUpdate || updatingApp}
+          onClick={appUpdate?.available ? onInstallAppUpdate : onCheckAppUpdate}
+          title={
+            appUpdate?.available && appUpdate.latestVersion
+              ? `${t.appUpdateAvailable} (v${appUpdate.latestVersion})`
+              : `${t.checkUpdatesButton}${appVersion ? ` • v${appVersion}` : ""}`
+          }
+          className={`h-8 px-3 rounded-lg border text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+            appUpdate?.available
+              ? "border-[#76b900]/45 hover:bg-[#76b900]/12 text-[#ededed]"
+              : "border-white/[0.1] hover:bg-white/[0.06] text-[#a1a1a6] hover:text-[#ededed]"
+          }`}
+        >
+          {checkingUpdate ? (
+            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" strokeWidth={1.6} />
+          ) : (
+            <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+          )}
+          <span>
+            {checkingUpdate
+              ? t.checkingUpdatesButton
+              : appUpdate?.available && appUpdate.latestVersion
+                ? `${t.updateAvailableButton} v${appUpdate.latestVersion}`
+                : t.checkUpdatesButton}
+          </span>
         </button>
 
         <button

@@ -7797,7 +7797,7 @@ pub fn install_local_mod_for_game(
 
     let profile = resolve_game_mod_profile(game);
     let ac = detect_anticheat_for_game(&game.name, game_root, exe_path);
-    if ac.detected && !profile_allows_offline_mods(profile.kind) {
+    if ac.is_hard_blocked() && !profile_allows_offline_mods(profile.kind) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(exe_path) {
@@ -8843,7 +8843,7 @@ pub fn install_prerequisite_for_game(
     }
     let profile = resolve_game_mod_profile(game);
     let ac = detect_anticheat_for_game(&game.name, game_root, exe_path);
-    if ac.detected && !profile_allows_offline_mods(profile.kind) {
+    if ac.is_hard_blocked() && !profile_allows_offline_mods(profile.kind) {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(exe_path) {

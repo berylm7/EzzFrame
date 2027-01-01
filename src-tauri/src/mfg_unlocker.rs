@@ -306,13 +306,13 @@ pub fn install_mfg_unlocker(
     backups_dir: &Path,
     existing_manifest: Option<&MfgUnlockerManifest>,
 ) -> Result<MfgUnlockerManifest, AppError> {
-    // Hard Anti-Cheat protection
+    // Hard Anti-Cheat protection (online-only competitive titles; hybrid story/online titles allowed with UI warning)
     let ac = detect_anticheat_for_game(
         &game.name,
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(Path::new(&game.exe_path)) {
@@ -602,13 +602,8 @@ mod tests {
     }
 
     #[test]
-    fn blocks_install_on_anticheat_game() {
+    fn blocks_install_on_online_only_anticheat_and_allows_hybrid_game() {
         let tmp = tempdir().unwrap();
-        let game_dir = tmp.path().join("OnlineGame");
-        std::fs::create_dir_all(game_dir.join("EasyAntiCheat")).unwrap();
-        let exe = game_dir.join("Game.exe");
-        std::fs::write(&exe, b"MZ").unwrap();
-
         let pkg_dll = tmp.path().join("MFGUnlocker.dll");
         std::fs::write(&pkg_dll, b"MFG").unwrap();
         let pkg = MfgUnlockerPackageInfo {
@@ -618,8 +613,22 @@ mod tests {
             downloaded_at: "0".into(),
         };
 
-        let game = sample_game(&game_dir, &exe, "Online Game");
-        let res = install_mfg_unlocker(&game, &pkg, "version.dll", &tmp.path().join("bak"), None);
+        // Online-only competitive title must remain hard-blocked
+        let apex_dir = tmp.path().join("Apex Legends");
+        std::fs::create_dir_all(apex_dir.join("EasyAntiCheat")).unwrap();
+        let apex_exe = apex_dir.join("r5apex.exe");
+        std::fs::write(&apex_exe, b"MZ").unwrap();
+        let apex = sample_game(&apex_dir, &apex_exe, "Apex Legends");
+        let res = install_mfg_unlocker(&apex, &pkg, "version.dll", &tmp.path().join("bak"), None);
         assert!(matches!(res, Err(AppError::AntiCheatBlocked(_))));
+
+        // Hybrid Story + Online title (Elden Ring with EAC) is allowed for Story/Offline mode
+        let er_dir = tmp.path().join("ELDEN RING");
+        std::fs::create_dir_all(er_dir.join("EasyAntiCheat")).unwrap();
+        let er_exe = er_dir.join("eldenring.exe");
+        std::fs::write(&er_exe, b"MZ").unwrap();
+        let er = sample_game(&er_dir, &er_exe, "ELDEN RING");
+        let ok = install_mfg_unlocker(&er, &pkg, "version.dll", &tmp.path().join("bak2"), None);
+        assert!(ok.is_ok());
     }
 }

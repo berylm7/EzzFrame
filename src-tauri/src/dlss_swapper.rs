@@ -592,7 +592,7 @@ pub fn swap_game_dll_with_progress(
     on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
 ) -> Result<(), AppError> {
     let ac = detect_anticheat_for_game(game_name, game_root, exe_path);
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(exe_path) {

@@ -21,37 +21,39 @@ import { SupportModal } from "./components/SupportModal";
 import { TopBar } from "./components/TopBar";
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { dict, type Lang } from "./i18n";
-import type {
-  AppUpdateInfo,
-  ArabicCatalog,
-  ArabicPatchEntry,
-  ArabicPatchManifest,
-  BootstrapState,
-  DlssManifestSummary,
-  DlssMfgDriverOverride,
-  DlssMfgDriverStatus,
-  DlssPresetOverride,
-  DlssPresetStatus,
-  DownloadProgressEvent,
-  GameAnalysis,
-  GameArtwork,
-  GameEntry,
-  GameModStatus,
-  GameSwappableDll,
-  IniConfig,
-  LogDiagnostics,
-  ManifestDllRecord,
-  MfgUnlockerGameStatus,
-  ModArchiveInspection,
-  ModCatalogGame,
-  OptiScalerConfig,
-  OptiScalerGameStatus,
-  PackageCapabilities,
-  PresetKind,
-  SaveFileCatalog,
-  SaveFileEntry,
-  SaveFileManifest,
-  SwappableDllKind,
+import {
+  isHybridWarning,
+  isOnlineBlocked,
+  type AppUpdateInfo,
+  type ArabicCatalog,
+  type ArabicPatchEntry,
+  type ArabicPatchManifest,
+  type BootstrapState,
+  type DlssManifestSummary,
+  type DlssMfgDriverOverride,
+  type DlssMfgDriverStatus,
+  type DlssPresetOverride,
+  type DlssPresetStatus,
+  type DownloadProgressEvent,
+  type GameAnalysis,
+  type GameArtwork,
+  type GameEntry,
+  type GameModStatus,
+  type GameSwappableDll,
+  type IniConfig,
+  type LogDiagnostics,
+  type ManifestDllRecord,
+  type MfgUnlockerGameStatus,
+  type ModArchiveInspection,
+  type ModCatalogGame,
+  type OptiScalerConfig,
+  type OptiScalerGameStatus,
+  type PackageCapabilities,
+  type PresetKind,
+  type SaveFileCatalog,
+  type SaveFileEntry,
+  type SaveFileManifest,
+  type SwappableDllKind,
 } from "./types";
 
 const DEFAULT_CONFIG: IniConfig = {
@@ -186,6 +188,7 @@ export default function App() {
 
   // App self-updater & global restore state
   const [appUpdate, setAppUpdate] = useState<AppUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
   const [restoringAll, setRestoringAll] = useState(false);
 
@@ -323,7 +326,7 @@ export default function App() {
 
   const probeStatusesForGames = useCallback((list: GameEntry[]) => {
     for (const g of list) {
-      if (!g.anticheat?.detected) {
+      if (!isOnlineBlocked(g.anticheat)) {
         api
           .analyzeGame(g.id)
           .then((res) => setAnalyses((prev) => ({ ...prev, [g.id]: res })))
@@ -570,7 +573,7 @@ export default function App() {
       await refreshAnalysis(gameId, true);
       if (activeGameIdRef.current !== gameId) return;
       const targetGame = games.find((g) => g.id === gameId);
-      if (targetGame?.anticheat?.detected) return;
+      if (isOnlineBlocked(targetGame?.anticheat)) return;
       await refreshAllGameStatuses(gameId, false);
     },
     [
@@ -681,7 +684,7 @@ export default function App() {
           setActiveSection("library");
           await handleOpenGame(entry.id);
         }
-        if (entry.anticheat?.detected) {
+        if (isOnlineBlocked(entry.anticheat)) {
           pushToast("err", t.toastGameAddedBlocked);
         } else {
           pushToast("ok", t.toastGameAdded);
@@ -927,13 +930,16 @@ export default function App() {
     } catch {}
   };
 
-  const handleScanGames = async () => {
+  const handleScanGames = async (silent = false) => {
     setScanning(true);
     try {
       const scanned = await api.scanGames();
       setGames(scanned);
       void loadArtworksForGames(scanned);
       probeStatusesForGames(scanned);
+      if (!silent) {
+        pushToast("ok", `${t.toastGamesRefreshed} (${scanned.length})`);
+      }
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -1011,7 +1017,7 @@ export default function App() {
 
   const handlePrimaryAction = async () => {
     if (!selectedGame || !selectedAnalysis) return;
-    if (selectedAnalysis.anticheat.detected) return;
+    if (isOnlineBlocked(selectedAnalysis.anticheat)) return;
 
     if (!selectedAnalysis.installed) {
       setBusyAction("install");
@@ -1042,7 +1048,7 @@ export default function App() {
           gameId: selectedGame.id,
           proxyName: effectiveProxy,
           config,
-          confirmAnticheat: false,
+          confirmAnticheat: isHybridWarning(selectedAnalysis.anticheat),
           allowBackupForeign,
           upgradeGenARuntime:
             selectedAnalysis.dlssgGeneration === "genA" && upgradeGenARuntime,
@@ -1345,6 +1351,27 @@ export default function App() {
 
   const handleOpenFolderSafe = (dirPath: string) => {
     api.openFolder(dirPath).catch((e) => pushToast("err", String(e)));
+  };
+
+  const handleCheckAppUpdate = async () => {
+    if (checkingUpdate || updatingApp) return;
+    setCheckingUpdate(true);
+    try {
+      const info = await api.checkAppUpdate();
+      if (info.available && info.latestVersion) {
+        setAppUpdate(info);
+        pushToast("ok", `${t.toastUpdateAvailableFound} (v${info.latestVersion})`);
+      } else if (info.latestVersion) {
+        setAppUpdate(info);
+        pushToast("ok", `${t.toastUpToDate} (v${info.currentVersion})`);
+      } else {
+        pushToast("err", t.toastUpdateCheckFailed);
+      }
+    } catch (e) {
+      pushToast("err", String(e));
+    } finally {
+      setCheckingUpdate(false);
+    }
   };
 
   const handleInstallAppUpdate = async () => {
@@ -1785,9 +1812,13 @@ export default function App() {
 
   const caps = activePackage?.capabilities ?? EMPTY_CAPS;
   const isXess = config.engine.toUpperCase() === "XESS";
-  const isBlocked = Boolean(
-    selectedAnalysis?.anticheat?.detected || selectedGame?.anticheat?.detected
-  );
+  const isBlocked =
+    isOnlineBlocked(selectedAnalysis?.anticheat) ||
+    isOnlineBlocked(selectedGame?.anticheat);
+  const isHybrid =
+    !isBlocked &&
+    (isHybridWarning(selectedAnalysis?.anticheat) ||
+      isHybridWarning(selectedGame?.anticheat));
   const blockedNames =
     selectedAnalysis?.anticheat?.names?.length
       ? selectedAnalysis.anticheat.names
@@ -1800,6 +1831,10 @@ export default function App() {
         t={t}
         lang={lang}
         system={boot.system}
+        appVersion={boot.appVersion}
+        appUpdate={appUpdate}
+        checkingUpdate={checkingUpdate}
+        updatingApp={updatingApp}
         activeSection={activeSection}
         onSelectSection={(sec) => {
           setActiveSection(sec);
@@ -1810,6 +1845,8 @@ export default function App() {
             setModsResetTick((n) => n + 1);
           }
         }}
+        onCheckAppUpdate={() => void handleCheckAppUpdate()}
+        onInstallAppUpdate={() => void handleInstallAppUpdate()}
         onOpenDiscord={() => {
           api
             .openExternalUrl(DISCORD_URL)
@@ -1895,7 +1932,10 @@ export default function App() {
           onDismissDefenderNotice={() => setArabicDefenderNotice(null)}
           installNote={arabicInstallNote}
           onDismissInstallNote={() => setArabicInstallNote(null)}
-          onRefresh={() => void loadArabicCatalog(true)}
+          onRefresh={() => {
+            void loadArabicCatalog(true);
+            void handleScanGames(true);
+          }}
           onInstallEntry={(entry, root) =>
             void handleInstallArabicEntry(entry, root)
           }
@@ -1917,7 +1957,10 @@ export default function App() {
           installedManifests={installedSaves}
           busySaveKey={busySaveKey}
           resetSignal={savesResetTick}
-          onRefresh={() => void loadSaveCatalog(true)}
+          onRefresh={() => {
+            void loadSaveCatalog(true);
+            void handleScanGames(true);
+          }}
           onInstallEntry={(entry, resolvedDir, matchedGameId) =>
             void handleInstallSaveEntry(entry, resolvedDir, matchedGameId)
           }
@@ -1950,7 +1993,7 @@ export default function App() {
           scanning={scanning}
           busyOp={busyModOp}
           onSelectGame={handleSelectModsGame}
-          onScanGames={handleScanGames}
+          onScanGames={() => void handleScanGames(false)}
           onAddFolder={handlePickFolderForMods}
           onOpenNexus={(url) => {
             api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
@@ -1997,7 +2040,7 @@ export default function App() {
           )}
           customScanDirs={boot.customScanDirs}
           onOpenGame={(id) => void handleOpenGame(id)}
-          onScanGames={handleScanGames}
+          onScanGames={() => void handleScanGames(false)}
           onAddFolder={handlePickFolder}
           onAddCustomScanDir={handleAddCustomScanDir}
           onRemoveCustomScanDir={handleRemoveCustomScanDir}
@@ -2134,6 +2177,28 @@ export default function App() {
               <div className="py-10 text-[14px] text-[#a1a1a6]">...</div>
             ) : (
               <>
+                {/* Persistent Story/Offline Warning for Hybrid Games (e.g. GTA V, Elden Ring) */}
+                {isHybrid && (
+                  <div className="px-4 py-3.5 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/30 space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                      <span className="text-[14px] font-medium text-[#e0a346]">
+                        {t.hybridWarningTitle}
+                      </span>
+                      {blockedNames.length > 0 && (
+                        <bdi
+                          dir="ltr"
+                          className="font-mono-data text-[12px] text-[#a1a1a6]"
+                        >
+                          {blockedNames.join(" / ")}
+                        </bdi>
+                      )}
+                    </div>
+                    <p className="text-[13px] text-[#ededed]/85 leading-[1.7]">
+                      {t.hybridWarningBody}
+                    </p>
+                  </div>
+                )}
+
                 {/* Primary Feature Tabs ordered smartly by GPU */}
                 <div className="flex items-center gap-8 border-b border-white/[0.08] overflow-x-auto">
                   {(boot.system.gpuFamily === "nvidiaRtx"

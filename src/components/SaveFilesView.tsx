@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, RefreshCw, Search } from "lucide-react";
 import { api } from "../api";
 import type { Dictionary } from "../i18n";
-import type {
-  GameEntry,
-  ResolvedSavePath,
-  SaveFileCatalog,
-  SaveFileEntry,
-  SaveFileManifest,
+import {
+  isHybridWarning,
+  type GameEntry,
+  type ResolvedSavePath,
+  type SaveFileCatalog,
+  type SaveFileEntry,
+  type SaveFileManifest,
 } from "../types";
 
 interface SaveFilesViewProps {
@@ -397,7 +398,28 @@ export function SaveFilesView({
           </div>
 
           {/* Asymmetric 2-Column Workspace */}
-          <div className="flex-1 w-full max-w-[1080px] mx-auto px-8 py-7">
+          <div className="flex-1 w-full max-w-[1080px] mx-auto px-8 py-7 space-y-6">
+            {matchedGame && isHybridWarning(matchedGame.anticheat) && (
+              <div className="px-4 py-3.5 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/30 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                  <span className="text-[14px] font-medium text-[#e0a346]">
+                    {t.hybridWarningTitle}
+                  </span>
+                  {(matchedGame.anticheat?.names?.length ?? 0) > 0 && (
+                    <bdi
+                      dir="ltr"
+                      className="font-mono-data text-[12px] text-[#a1a1a6]"
+                    >
+                      {matchedGame.anticheat?.names.join(" / ")}
+                    </bdi>
+                  )}
+                </div>
+                <p className="text-[13px] text-[#ededed]/85 leading-[1.7]">
+                  {t.hybridWarningBody}
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-8 items-start">
               {/* Main Column: Flat Hairline List of Saves */}
               <div className="min-w-0 space-y-4">
@@ -723,13 +745,13 @@ export function SaveFilesView({
               disabled={loading}
               onClick={onRefresh}
               title={t.savesRefresh}
-              aria-label={t.savesRefresh}
-              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+              className="h-9 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[13px] font-medium text-[#ededed] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45"
             >
               <RefreshCw
-                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-                strokeWidth={1.5}
+                className={`w-3.5 h-3.5 text-[#a1a1a6] ${loading ? "animate-spin" : ""}`}
+                strokeWidth={1.6}
               />
+              <span>{t.savesRefresh}</span>
             </button>
           </div>
         </div>

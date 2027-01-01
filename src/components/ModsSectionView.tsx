@@ -11,13 +11,15 @@ import {
 } from "lucide-react";
 import { GameModsTab } from "./GameModsTab";
 import type { Dictionary, Lang } from "../i18n";
-import type {
-  GameAnalysis,
-  GameArtwork,
-  GameEntry,
-  GameModStatus,
-  ModArchiveInspection,
-  ModCatalogGame,
+import {
+  isHybridWarning,
+  isOnlineBlocked,
+  type GameAnalysis,
+  type GameArtwork,
+  type GameEntry,
+  type GameModStatus,
+  type ModArchiveInspection,
+  type ModCatalogGame,
 } from "../types";
 
 interface ModsSectionViewProps {
@@ -137,8 +139,12 @@ export function ModsSectionView({
     if (modStatuses[g.id]?.allowsOfflineMods || offlineModdableCatalogMatches.has(g.id)) {
       return false;
     }
-    return Boolean(analyses[g.id]?.anticheat?.detected || g.anticheat?.detected);
+    return isOnlineBlocked(analyses[g.id]?.anticheat) || isOnlineBlocked(g.anticheat);
   };
+
+  const isHybrid = (g: GameEntry) =>
+    !isBlocked(g) &&
+    (isHybridWarning(analyses[g.id]?.anticheat) || isHybridWarning(g.anticheat));
 
   // Match curated catalog entries to locally installed games
   const {
@@ -239,6 +245,7 @@ export function ModsSectionView({
   // Installed Game Detail View
   if (selectedGame) {
     const blocked = isBlocked(selectedGame);
+    const hybrid = isHybrid(selectedGame);
     const unsupported = !blocked && !isCatalogSupported(selectedGame);
     const blockedNames =
       analyses[selectedGame.id]?.anticheat?.names?.length
@@ -384,31 +391,57 @@ export function ModsSectionView({
                 </div>
               </section>
             ) : (
-              <GameModsTab
-                t={t}
-                lang={lang}
-                status={status}
-                busyOp={busyOp}
-                pendingInspection={
-                  pendingInspection?.gameId === selectedGame.id
-                    ? pendingInspection.inspection
-                    : null
-                }
-                onOpenNexus={onOpenNexus}
-                onPickAndInstallMod={() => onPickAndInstallMod(selectedGame.id)}
-                onInstallPrerequisite={(pid) =>
-                  onInstallPrerequisite(selectedGame.id, pid)
-                }
-                onLaunchTool={onLaunchTool}
-                onConfirmPendingInstall={(fp) =>
-                  onConfirmPendingInstall(selectedGame.id, fp)
-                }
-                onDismissPendingInspection={onDismissPendingInspection}
-                onUninstallMod={(modId) =>
-                  onUninstallMod(selectedGame.id, modId)
-                }
-                onOpenFolder={() => onOpenFolder(selectedGame.rootDir)}
-              />
+              <div className="space-y-6">
+                {hybrid &&
+                  !(lang === "ar"
+                    ? status?.onlineWarningAr
+                    : status?.onlineWarningEn) && (
+                    <div className="px-4 py-3.5 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/30 space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                        <span className="text-[14px] font-medium text-[#e0a346]">
+                          {t.hybridWarningTitle}
+                        </span>
+                        {blockedNames.length > 0 && (
+                          <bdi
+                            dir="ltr"
+                            className="font-mono-data text-[12px] text-[#a1a1a6]"
+                          >
+                            {blockedNames.join(" / ")}
+                          </bdi>
+                        )}
+                      </div>
+                      <p className="text-[13px] text-[#ededed]/85 leading-[1.7]">
+                        {t.hybridWarningBody}
+                      </p>
+                    </div>
+                  )}
+
+                <GameModsTab
+                  t={t}
+                  lang={lang}
+                  status={status}
+                  busyOp={busyOp}
+                  pendingInspection={
+                    pendingInspection?.gameId === selectedGame.id
+                      ? pendingInspection.inspection
+                      : null
+                  }
+                  onOpenNexus={onOpenNexus}
+                  onPickAndInstallMod={() => onPickAndInstallMod(selectedGame.id)}
+                  onInstallPrerequisite={(pid) =>
+                    onInstallPrerequisite(selectedGame.id, pid)
+                  }
+                  onLaunchTool={onLaunchTool}
+                  onConfirmPendingInstall={(fp) =>
+                    onConfirmPendingInstall(selectedGame.id, fp)
+                  }
+                  onDismissPendingInspection={onDismissPendingInspection}
+                  onUninstallMod={(modId) =>
+                    onUninstallMod(selectedGame.id, modId)
+                  }
+                  onOpenFolder={() => onOpenFolder(selectedGame.rootDir)}
+                />
+              </div>
             )}
           </div>
         </div>
@@ -898,13 +931,13 @@ export function ModsSectionView({
               onClick={onScanGames}
               disabled={scanning}
               title={t.scanGames}
-              aria-label={t.scanGames}
-              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[13px] font-medium text-[#ededed] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-4 h-4 ${scanning ? "animate-spin" : ""}`}
-                strokeWidth={1.5}
+                className={`w-3.5 h-3.5 text-[#a1a1a6] ${scanning ? "animate-spin" : ""}`}
+                strokeWidth={1.6}
               />
+              <span>{t.scanGames}</span>
             </button>
           </div>
         </div>

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { FolderCog, RefreshCw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type {
-  GameAnalysis,
-  GameArtwork,
-  GameEntry,
-  MfgUnlockerGameStatus,
-  OptiScalerGameStatus,
+import {
+  isHybridWarning,
+  isOnlineBlocked,
+  type GameAnalysis,
+  type GameArtwork,
+  type GameEntry,
+  type MfgUnlockerGameStatus,
+  type OptiScalerGameStatus,
 } from "../types";
 
 interface GameLibraryViewProps {
@@ -52,7 +54,10 @@ export function GameLibraryView({
   const [confirmRestoreAll, setConfirmRestoreAll] = useState(false);
 
   const isBlocked = (g: GameEntry) =>
-    Boolean(analyses[g.id]?.anticheat?.detected || g.anticheat?.detected);
+    isOnlineBlocked(analyses[g.id]?.anticheat) || isOnlineBlocked(g.anticheat);
+  const isHybrid = (g: GameEntry) =>
+    !isBlocked(g) &&
+    (isHybridWarning(analyses[g.id]?.anticheat) || isHybridWarning(g.anticheat));
 
   const filtered = games
     .filter((g) => {
@@ -137,13 +142,13 @@ export function GameLibraryView({
               onClick={onScanGames}
               disabled={scanning}
               title={t.scanGames}
-              aria-label={t.scanGames}
-              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[13px] font-medium text-[#ededed] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-4 h-4 ${scanning ? "animate-spin" : ""}`}
-                strokeWidth={1.5}
+                className={`w-3.5 h-3.5 text-[#a1a1a6] ${scanning ? "animate-spin" : ""}`}
+                strokeWidth={1.6}
               />
+              <span>{t.scanGames}</span>
             </button>
 
             <button
@@ -247,6 +252,7 @@ export function GameLibraryView({
               const art = artworks[game.id];
               const analysis = analyses[game.id];
               const blocked = isBlocked(game);
+              const hybrid = isHybrid(game);
               const installed = Boolean(
                 analysis?.installed ||
                   optiStatuses[game.id]?.installed ||
@@ -293,6 +299,10 @@ export function GameLibraryView({
                     ) : installed ? (
                       <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#4cc38a]/45 text-[12px] font-medium text-[#7ee0b0]">
                         {t.installedBadge}
+                      </span>
+                    ) : hybrid ? (
+                      <span className="absolute top-2.5 end-2.5 px-2.5 py-0.5 rounded-md bg-[#141415]/85 border border-[#e0a346]/35 text-[12px] font-medium text-[#f3ca82]">
+                        {t.hybridBadge}
                       </span>
                     ) : null}
                   </div>

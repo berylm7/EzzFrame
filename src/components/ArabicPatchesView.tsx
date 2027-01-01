@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RefreshCw, Search, X } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type {
-  ArabicCatalog,
-  ArabicPatchEntry,
-  ArabicPatchManifest,
-  GameEntry,
+import {
+  isHybridWarning,
+  type ArabicCatalog,
+  type ArabicPatchEntry,
+  type ArabicPatchManifest,
+  type GameEntry,
 } from "../types";
 
 export interface ArabicDefenderNotice {
@@ -68,33 +69,248 @@ export function ArabicPatchesView({
   const [query, setQuery] = useState("");
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
-  const manifestMap = new Map<string, ArabicPatchManifest>();
-  for (const m of installedManifests) {
-    manifestMap.set(m.patchKey, m);
-  }
-
-  const findInstalledGame = (entry: ArabicPatchEntry): GameEntry | null => {
-    if (entry.steamAppId) {
-      const byId = games.find((g) => g.steamAppId === entry.steamAppId);
-      if (byId) return byId;
+  const manifestMap = useMemo(() => {
+    const map = new Map<string, ArabicPatchManifest>();
+    for (const m of installedManifests) {
+      map.set(m.patchKey, m);
     }
-    const target = normalizeName(entry.name);
-    if (!target) return null;
-    return games.find((g) => normalizeName(g.name) === target) ?? null;
-  };
+    return map;
+  }, [installedManifests]);
 
-  const catalogEntries = (catalog?.games ?? []).filter((entry) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      entry.name.toLowerCase().includes(q) ||
-      entry.translator.toLowerCase().includes(q)
-    );
-  });
+  const { installedEntries, catalogOnlyEntries, sortedFilteredEntries, matchedGameById } =
+    useMemo(() => {
+      const matched = new Map<string, GameEntry>();
+      for (const entry of catalog?.games ?? []) {
+        let found: GameEntry | undefined;
+        if (entry.steamAppId) {
+          found = games.find((g) => g.steamAppId === entry.steamAppId);
+        }
+        if (!found) {
+          const target = normalizeName(entry.name);
+          if (target) {
+            found = games.find((g) => normalizeName(g.name) === target);
+          }
+        }
+        if (found) matched.set(entry.id, found);
+      }
+
+      const q = query.trim().toLowerCase();
+      const filtered = (catalog?.games ?? []).filter((entry) => {
+        if (!q) return true;
+        return (
+          entry.name.toLowerCase().includes(q) ||
+          entry.translator.toLowerCase().includes(q)
+        );
+      });
+
+      const onPc: ArabicPatchEntry[] = [];
+      const rest: ArabicPatchEntry[] = [];
+      for (const entry of filtered) {
+        if (matched.has(entry.id) || manifestMap.has(entry.id)) {
+          onPc.push(entry);
+        } else {
+          rest.push(entry);
+        }
+      }
+      // Put already-patched games at the very top of the installed section
+      onPc.sort((a, b) => {
+        const ai = manifestMap.has(a.id) ? 0 : 1;
+        const bi = manifestMap.has(b.id) ? 0 : 1;
+        if (ai !== bi) return ai - bi;
+        return a.name.localeCompare(b.name);
+      });
+
+      return {
+        installedEntries: onPc,
+        catalogOnlyEntries: rest,
+        sortedFilteredEntries: [...onPc, ...rest],
+        matchedGameById: matched,
+      };
+    }, [catalog, games, manifestMap, query]);
 
   const localOnlyManifests = installedManifests.filter(
     (m) => !(catalog?.games ?? []).some((e) => e.id === m.patchKey)
   );
+
+  const renderEntryCard = (entry: ArabicPatchEntry) => {
+    const matchedGame = matchedGameById.get(entry.id) ?? null;
+    const installed = manifestMap.get(entry.id);
+    const isInstaller = isInstallerEntry(entry);
+    const isBusy = busyPatchKey === entry.id;
+    const isHybrid = Boolean(
+      matchedGame && isHybridWarning(matchedGame.anticheat)
+    );
+    const safeCoverUrl =
+      entry.coverUrl && entry.coverUrl.trim().startsWith("https://")
+        ? entry.coverUrl.trim()
+        : null;
+    const safeSteamId =
+      entry.steamAppId && /^\d+$/.test(entry.steamAppId.trim())
+        ? entry.steamAppId.trim()
+        : null;
+    const rawCoverSrc =
+      safeCoverUrl ||
+      (safeSteamId
+        ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${safeSteamId}/header.jpg`
+        : null);
+    const coverSrc = failedCovers[entry.id] ? null : rawCoverSrc;
+
+    return (
+      <article
+        key={entry.id}
+        className="rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] flex flex-col"
+      >
+        {/* Game cover — the single visual moment on each card */}
+        <div className="relative aspect-[460/215] w-full bg-[#0f0f10] overflow-hidden">
+          {coverSrc ? (
+            <img
+              src={coverSrc}
+              alt={entry.name}
+              onError={() =>
+                setFailedCovers((prev) => ({
+                  ...prev,
+                  [entry.id]: true,
+                }))
+              }
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full p-4 flex items-end bg-[#18181b]">
+              <span className="text-[18px] font-medium text-[#ededed]/85 line-clamp-2">
+                <bdi>{entry.name}</bdi>
+              </span>
+            </div>
+          )}
+          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1a1a1c] to-transparent pointer-events-none" />
+
+          {installed && (
+            <span className="absolute top-3 end-3 px-2 py-0.5 rounded-md bg-[#141415]/90 border border-[#4cc38a]/40 text-[12px] font-medium text-[#7ee0b0]">
+              {t.arabicInstalledBadge}
+            </span>
+          )}
+        </div>
+
+        {/* Quiet card body */}
+        <div className="p-4 flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-[16px] font-medium leading-[1.35] text-[#ededed] truncate">
+                <bdi>{entry.name}</bdi>
+              </h3>
+              {entry.version && (
+                <bdi
+                  dir="ltr"
+                  className="font-mono-data text-[12px] text-[#7e7e85] shrink-0"
+                >
+                  v{entry.version}
+                </bdi>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-[13px] text-[#a1a1a6] flex-wrap">
+              {matchedGame && !installed && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 text-[#ededed]/85">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#76b900]" />
+                    <span>{t.arabicDetectedOnPc}</span>
+                  </span>
+                  {(entry.translator || entry.sourceUrl) && (
+                    <span className="text-white/15">·</span>
+                  )}
+                </>
+              )}
+              {entry.translator && (
+                <span className="truncate">
+                  <bdi>{entry.translator}</bdi>
+                </span>
+              )}
+              {entry.sourceUrl && (
+                <>
+                  <span className="text-white/15">·</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenExternal(entry.sourceUrl!)}
+                    className="text-[#a1a1a6] hover:text-[#ededed] underline underline-offset-4 decoration-white/20 hover:decoration-white/50 transition-colors cursor-pointer"
+                  >
+                    {t.arabicSourceLink}
+                  </button>
+                </>
+              )}
+            </div>
+
+            {entry.notes && (
+              <p className="text-[13px] text-[#7e7e85] leading-[1.65]">
+                {entry.notes}
+              </p>
+            )}
+
+            {isHybrid && (
+              <p className="text-[12px] text-[#e0a346]/90 leading-[1.6]">
+                {t.hybridWarningShort}
+              </p>
+            )}
+          </div>
+
+          <div>
+            {installed ? (
+              <button
+                type="button"
+                disabled={busyPatchKey !== null}
+                onClick={() => onUninstallPatch(entry.id)}
+                className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
+              >
+                {isBusy ? t.arabicRemoving : t.arabicRemoveAction}
+              </button>
+            ) : isInstaller ? (
+              <button
+                type="button"
+                disabled={busyPatchKey !== null}
+                onClick={() =>
+                  onRunInstaller(
+                    entry,
+                    matchedGame ? matchedGame.rootDir : null
+                  )
+                }
+                className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
+                  matchedGame
+                    ? "bg-[#ededed] hover:bg-white text-[#141415]"
+                    : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
+                }`}
+              >
+                {isBusy
+                  ? t.arabicRunningInstaller
+                  : matchedGame
+                    ? t.arabicRunInstallerAction
+                    : t.arabicPickFolderAndInstall}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busyPatchKey !== null}
+                onClick={() =>
+                  onInstallEntry(
+                    entry,
+                    matchedGame ? matchedGame.rootDir : null
+                  )
+                }
+                className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
+                  matchedGame
+                    ? "bg-[#ededed] hover:bg-white text-[#141415]"
+                    : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
+                }`}
+              >
+                {isBusy
+                  ? t.arabicInstalling
+                  : matchedGame
+                    ? t.arabicInstallAction
+                    : t.arabicPickFolderAndInstall}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div dir="ltr" className="flex-1 overflow-y-auto">
@@ -141,13 +357,13 @@ export function ArabicPatchesView({
               disabled={loading}
               onClick={onRefresh}
               title={t.arabicRefresh}
-              aria-label={t.arabicRefresh}
-              className="h-9 w-9 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+              className="h-9 px-3 rounded-lg bg-[#1a1a1c] hover:bg-[#222225] border border-white/[0.08] text-[13px] font-medium text-[#ededed] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45"
             >
               <RefreshCw
-                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-                strokeWidth={1.5}
+                className={`w-3.5 h-3.5 text-[#a1a1a6] ${loading ? "animate-spin" : ""}`}
+                strokeWidth={1.6}
               />
+              <span>{t.arabicRefresh}</span>
             </button>
           </div>
         </div>
@@ -221,7 +437,7 @@ export function ArabicPatchesView({
         <div className="flex-1 space-y-8">
           {loading && !catalog ? (
             <div className="py-16 text-[14px] text-[#a1a1a6]">...</div>
-          ) : catalogEntries.length === 0 ? (
+          ) : sortedFilteredEntries.length === 0 ? (
             <div className="py-20 text-center space-y-2 max-w-lg mx-auto">
               <h2 className="text-[18px] font-medium text-[#ededed]">
                 {t.arabicEmptyTitle}
@@ -230,178 +446,41 @@ export function ArabicPatchesView({
                 {t.arabicEmptyDesc}
               </p>
             </div>
-          ) : (
+          ) : query.trim() || installedEntries.length === 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {catalogEntries.map((entry) => {
-                const matchedGame = findInstalledGame(entry);
-                const installed = manifestMap.get(entry.id);
-                const isInstaller = isInstallerEntry(entry);
-                const isBusy = busyPatchKey === entry.id;
-                const safeCoverUrl =
-                  entry.coverUrl && entry.coverUrl.trim().startsWith("https://")
-                    ? entry.coverUrl.trim()
-                    : null;
-                const safeSteamId =
-                  entry.steamAppId && /^\d+$/.test(entry.steamAppId.trim())
-                    ? entry.steamAppId.trim()
-                    : null;
-                const rawCoverSrc =
-                  safeCoverUrl ||
-                  (safeSteamId
-                    ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${safeSteamId}/header.jpg`
-                    : null);
-                const coverSrc = failedCovers[entry.id] ? null : rawCoverSrc;
+              {sortedFilteredEntries.map(renderEntryCard)}
+            </div>
+          ) : (
+            <div className="space-y-9">
+              <section className="space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[15px] font-medium text-[#ededed]">
+                    {t.arabicSectionInstalled}
+                  </h2>
+                  <span className="font-mono-data tabular-nums text-[12px] text-[#7e7e85]">
+                    {installedEntries.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {installedEntries.map(renderEntryCard)}
+                </div>
+              </section>
 
-                return (
-                  <article
-                    key={entry.id}
-                    className="rounded-xl overflow-hidden bg-[#1a1a1c] border border-white/[0.08] flex flex-col"
-                  >
-                    {/* Game cover — the single visual moment on each card */}
-                    <div className="relative aspect-[460/215] w-full bg-[#0f0f10] overflow-hidden">
-                      {coverSrc ? (
-                        <img
-                          src={coverSrc}
-                          alt={entry.name}
-                          onError={() =>
-                            setFailedCovers((prev) => ({
-                              ...prev,
-                              [entry.id]: true,
-                            }))
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full p-4 flex items-end bg-[#18181b]">
-                          <span className="text-[18px] font-medium text-[#ededed]/85 line-clamp-2">
-                            <bdi>{entry.name}</bdi>
-                          </span>
-                        </div>
-                      )}
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1a1a1c] to-transparent pointer-events-none" />
-
-                      {installed && (
-                        <span className="absolute top-3 end-3 px-2 py-0.5 rounded-md bg-[#141415]/90 border border-[#4cc38a]/40 text-[12px] font-medium text-[#7ee0b0]">
-                          {t.arabicInstalledBadge}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Quiet card body */}
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <h3 className="text-[16px] font-medium leading-[1.35] text-[#ededed] truncate">
-                            <bdi>{entry.name}</bdi>
-                          </h3>
-                          {entry.version && (
-                            <bdi
-                              dir="ltr"
-                              className="font-mono-data text-[12px] text-[#7e7e85] shrink-0"
-                            >
-                              v{entry.version}
-                            </bdi>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 text-[13px] text-[#a1a1a6] flex-wrap">
-                          {matchedGame && !installed && (
-                            <>
-                              <span className="inline-flex items-center gap-1.5 text-[#ededed]/85">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#76b900]" />
-                                <span>{t.arabicDetectedOnPc}</span>
-                              </span>
-                              {(entry.translator || entry.sourceUrl) && (
-                                <span className="text-white/15">·</span>
-                              )}
-                            </>
-                          )}
-                          {entry.translator && (
-                            <span className="truncate">
-                              <bdi>{entry.translator}</bdi>
-                            </span>
-                          )}
-                          {entry.sourceUrl && (
-                            <>
-                              <span className="text-white/15">·</span>
-                              <button
-                                type="button"
-                                onClick={() => onOpenExternal(entry.sourceUrl!)}
-                                className="text-[#a1a1a6] hover:text-[#ededed] underline underline-offset-4 decoration-white/20 hover:decoration-white/50 transition-colors cursor-pointer"
-                              >
-                                {t.arabicSourceLink}
-                              </button>
-                            </>
-                          )}
-                        </div>
-
-                        {entry.notes && (
-                          <p className="text-[13px] text-[#7e7e85] leading-[1.65]">
-                            {entry.notes}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        {installed ? (
-                          <button
-                            type="button"
-                            disabled={busyPatchKey !== null}
-                            onClick={() => onUninstallPatch(entry.id)}
-                            className="w-full h-9 px-3 rounded-lg bg-transparent hover:bg-[#e5484d]/10 border border-[#e5484d]/30 text-[13px] font-medium text-[#f29ca0] transition-colors cursor-pointer disabled:opacity-45"
-                          >
-                            {isBusy ? t.arabicRemoving : t.arabicRemoveAction}
-                          </button>
-                        ) : isInstaller ? (
-                          <button
-                            type="button"
-                            disabled={busyPatchKey !== null}
-                            onClick={() =>
-                              onRunInstaller(
-                                entry,
-                                matchedGame ? matchedGame.rootDir : null
-                              )
-                            }
-                            className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
-                              matchedGame
-                                ? "bg-[#ededed] hover:bg-white text-[#141415]"
-                                : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
-                            }`}
-                          >
-                            {isBusy
-                              ? t.arabicRunningInstaller
-                              : matchedGame
-                                ? t.arabicRunInstallerAction
-                                : t.arabicPickFolderAndInstall}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busyPatchKey !== null}
-                            onClick={() =>
-                              onInstallEntry(
-                                entry,
-                                matchedGame ? matchedGame.rootDir : null
-                              )
-                            }
-                            className={`w-full h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-45 ${
-                              matchedGame
-                                ? "bg-[#ededed] hover:bg-white text-[#141415]"
-                                : "bg-[#222225] hover:bg-[#2a2a2e] border border-white/[0.08] text-[#ededed]"
-                            }`}
-                          >
-                            {isBusy
-                              ? t.arabicInstalling
-                              : matchedGame
-                                ? t.arabicInstallAction
-                                : t.arabicPickFolderAndInstall}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+              {catalogOnlyEntries.length > 0 && (
+                <section className="space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-[15px] font-medium text-[#ededed]">
+                      {t.arabicSectionCatalog}
+                    </h2>
+                    <span className="font-mono-data tabular-nums text-[12px] text-[#7e7e85]">
+                      {catalogOnlyEntries.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {catalogOnlyEntries.map(renderEntryCard)}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

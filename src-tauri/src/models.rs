@@ -163,11 +163,32 @@ pub struct ProxyRecommendation {
     pub candidates: Vec<ProxyCandidate>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AntiCheatTier {
+    #[default]
+    None,
+    HybridWarning,
+    OnlineBlocked,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AntiCheatStatus {
     pub detected: bool,
     pub names: Vec<String>,
+    #[serde(default)]
+    pub tier: AntiCheatTier,
+}
+
+impl AntiCheatStatus {
+    pub fn is_hard_blocked(&self) -> bool {
+        self.detected && self.tier == AntiCheatTier::OnlineBlocked
+    }
+
+    pub fn is_hybrid_warning(&self) -> bool {
+        self.detected && self.tier == AntiCheatTier::HybridWarning
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

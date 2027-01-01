@@ -16,6 +16,43 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.3",
+    items: [
+      {
+        titleAr: "دعم ألعاب القصة الهجينة (مثل GTA V و Elden Ring) مع تحذير دائم للأونلاين",
+        detailAr:
+          "فصل ألعاب الأونلاين التنافسية الصرفة عن الألعاب التي تحتوي على طور قصة وأونلاين، مما يتيح تفعيل توليد الإطارات و OptiScaler و DLSS Swapper والمودات والتعريب وملفات الحفظ في طور القصة مع عرض تحذير واضح ودائم لعدم الدخول للأونلاين قبل إزالة التعديلات",
+        titleEn: "Hybrid Story/Online support (GTA V, Elden Ring, etc.) with persistent warning",
+        detailEn:
+          "Separated competitive online-only games from hybrid Story + Online titles so you can use Frame Gen, OptiScaler, DLSS Swapper, mods, Arabic patches, and save files in Story/Offline mode with a persistent reminder to remove changes before playing online",
+      },
+      {
+        titleAr: "زر «تحديث الألعاب» بدون الحاجة لإعادة تشغيل التطبيق",
+        detailAr:
+          "أصبح زر تحديث قائمة الألعاب واضحاً في جميع الأقسام ويعيد فحص الألعاب المثبتة حديثاً على جهازك فوراً في مكتبة الألعاب والمودات والتعريب وملفات الحفظ",
+        titleEn: "Refresh games without restarting the app",
+        detailEn:
+          "Added clear Refresh Games controls across sections so newly installed titles are detected immediately in Library, Mods, Arabic Patches, and Save Files without relaunching EzzFrame",
+      },
+      {
+        titleAr: "ترتيب ألعابك المثبتة أعلى صفحة تعريب الألعاب",
+        detailAr:
+          "تظهر الألعاب المثبتة على جهازك (والتعريبات المفعّلة) في أعلى صفحة تعريب الألعاب تلقائياً، وتظهر باقي ألعاب الكتالوج أسفلها",
+        titleEn: "Installed games prioritized at the top of Arabic Patches",
+        detailEn:
+          "Games detected on your PC (and already-installed patches) now appear first at the top of Arabic Patches, with the rest of the catalog listed cleanly below",
+      },
+      {
+        titleAr: "زر التحقق من تحديثات التطبيق في الشريط العلوي",
+        detailAr:
+          "يمكنك الآن التحقق يدوياً من وجود إصدار جديد على GitHub في أي وقت من الزر الموجود في الزاوية العلوية للتطبيق",
+        titleEn: "Manual Check for Updates button in the top bar",
+        detailEn:
+          "Check GitHub for new EzzFrame releases anytime directly from the Updates button in the top corner",
+      },
+    ],
+  },
+  {
     version: "1.6.2",
     items: [
       {

@@ -455,13 +455,13 @@ pub fn install_optiscaler(
     backups_dir: &Path,
     existing_manifest: Option<&OptiScalerManifest>,
 ) -> Result<OptiScalerManifest, AppError> {
-    // Hard Anti-Cheat protection
+    // Hard Anti-Cheat protection (online-only competitive titles; hybrid story/online titles allowed with UI warning)
     let ac = detect_anticheat_for_game(
         &game.name,
         Path::new(&game.root_dir),
         Path::new(&game.exe_path),
     );
-    if ac.detected {
+    if ac.is_hard_blocked() {
         return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
     }
     if is_game_exe_running(Path::new(&game.exe_path)) {

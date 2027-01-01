@@ -555,7 +555,7 @@ pub fn install_save_from_file(
     if let Some(root) = matched_game_root {
         let exe_ref = matched_game_exe.unwrap_or(root);
         let ac = detect_anticheat_for_game(game_name, root, exe_ref);
-        if ac.detected {
+        if ac.is_hard_blocked() {
             return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
         }
     }
@@ -693,7 +693,7 @@ pub fn install_save_from_catalog(
     if let Some(root) = matched_game_root {
         let exe_ref = matched_game_exe.unwrap_or(root);
         let ac = detect_anticheat_for_game(&entry.name, root, exe_ref);
-        if ac.detected {
+        if ac.is_hard_blocked() {
             return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
         }
     }
