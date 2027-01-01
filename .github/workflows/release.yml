@@ -11,15 +11,16 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+permissions: read-all
 
 jobs:
   build-and-release:
     name: Build Windows Installer & Attest Provenance
     runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,10 +28,14 @@ jobs:
       - name: Resolve release tag
         id: meta
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          if (-not $tag.StartsWith("v")) {
-            throw "Release tag must start with 'v' (got '$tag')."
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG } else { $env:REF_NAME }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Release tag must match 'vX.Y.Z' (got '$tag')."
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
@@ -85,34 +90,41 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          EXE_PATH: ${{ steps.checksums.outputs.exe_path }}
+          EXE_NAME: ${{ steps.checksums.outputs.exe_name }}
+          SUM_FILE: ${{ steps.checksums.outputs.sum_file }}
+          SHA256: ${{ steps.checksums.outputs.sha256 }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $exePath = "${{ steps.checksums.outputs.exe_path }}"
-          $exeName = "${{ steps.checksums.outputs.exe_name }}"
-          $sumFile = "${{ steps.checksums.outputs.sum_file }}"
-          $sha = "${{ steps.checksums.outputs.sha256 }}"
+          $tag = $env:TAG
+          $exePath = $env:EXE_PATH
+          $exeName = $env:EXE_NAME
+          $sumFile = $env:SUM_FILE
+          $sha = $env:SHA256
+          $repo = $env:REPOSITORY
           $vtUrl = "https://www.virustotal.com/gui/file/$($sha.ToLower())"
           $notes = @"
           ### Verified GitHub Actions Cloud Build
 
-          This installer was compiled directly from public source code on GitHub's \`windows-latest\` runner and signed with a **GitHub Build Provenance Attestation**.
+          This installer was compiled directly from public source code on GitHub's ``windows-latest`` runner and signed with a **GitHub Build Provenance Attestation**.
 
-          - **SHA-256 (\`$exeName\`):** \`$sha\`
+          - **SHA-256 (``$exeName``):** ``$sha``
           - **VirusTotal Scan:** [View / Upload on VirusTotal]($vtUrl)
-          - **Verify provenance:** \`gh attestation verify $exeName --repo ${{ github.repository }}\`
-          - **Security Policy:** See [SECURITY.md](https://github.com/${{ github.repository }}/blob/main/SECURITY.md)
+          - **Verify provenance:** ``gh attestation verify $exeName --repo $repo``
+          - **Security Policy:** See [SECURITY.md](https://github.com/$repo/blob/main/SECURITY.md)
           - **Support & Bug Reports:** [Join our Discord](https://discord.gg/nyAgMRwxbq)
           "@
 
           $exists = $true
-          gh release view $tag --repo "${{ github.repository }}" 2>$null | Out-Null
+          gh release view $tag --repo $repo 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { $exists = $false }
 
           if ($exists) {
-            gh release upload $tag $exePath $sumFile --clobber --repo "${{ github.repository }}"
+            gh release upload $tag $exePath $sumFile --clobber --repo $repo
           } else {
             gh release create $tag $exePath $sumFile `
-              --repo "${{ github.repository }}" `
+              --repo $repo `
               --title "EzzFrame $tag" `
               --notes $notes `
               --generate-notes
