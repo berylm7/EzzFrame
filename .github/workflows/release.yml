@@ -91,12 +91,14 @@ jobs:
           $exeName = "${{ steps.checksums.outputs.exe_name }}"
           $sumFile = "${{ steps.checksums.outputs.sum_file }}"
           $sha = "${{ steps.checksums.outputs.sha256 }}"
+          $vtUrl = "https://www.virustotal.com/gui/file/$($sha.ToLower())"
           $notes = @"
           ### Verified GitHub Actions Cloud Build
 
           This installer was compiled directly from public source code on GitHub's \`windows-latest\` runner and signed with a **GitHub Build Provenance Attestation**.
 
           - **SHA-256 (\`$exeName\`):** \`$sha\`
+          - **VirusTotal Scan:** [View / Upload on VirusTotal]($vtUrl)
           - **Verify provenance:** \`gh attestation verify $exeName --repo ${{ github.repository }}\`
           - **Security Policy:** See [SECURITY.md](https://github.com/${{ github.repository }}/blob/main/SECURITY.md)
           - **Support & Bug Reports:** [Join our Discord](https://discord.gg/nyAgMRwxbq)
