@@ -223,10 +223,10 @@ impl Default for IniConfig {
         Self {
             enabled: true,
             engine: "DLSS".into(),
-            max_generated_frames: 3,
+            max_generated_frames: 1,
             dlssg_optimized: 1,
             dlssg_mode: "Quality".into(),
-            dlssg_preset: "A".into(),
+            dlssg_preset: "C".into(),
             xefg_mode: "Quality".into(),
             xefg_flow_resolution: "Middle".into(),
             xefg_use_hudless: "Auto".into(),
@@ -688,6 +688,14 @@ pub struct SaveFileEntry {
     pub archive_type: String,
     #[serde(default)]
     pub steam_cloud_warning: bool,
+    #[serde(default)]
+    pub clean_before_extract: bool,
+    #[serde(default)]
+    pub expected_files: Vec<String>,
+    #[serde(default)]
+    pub rebind_steam_id: Option<String>,
+    #[serde(default)]
+    pub required_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -722,6 +730,8 @@ pub struct SaveFileManifest {
     pub backups: Vec<BackupRecord>,
     #[serde(default)]
     pub steam_app_id: Option<String>,
+    #[serde(default)]
+    pub rebound_steam_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -729,6 +739,8 @@ pub struct SaveFileManifest {
 pub struct ResolvedSavePath {
     pub resolved_dir: Option<String>,
     pub exists: bool,
+    #[serde(default)]
+    pub candidate_dirs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -844,4 +856,44 @@ pub struct ModCatalogGame {
     #[serde(default)]
     pub allows_offline_mods: bool,
     pub prerequisites: Vec<ModPrerequisiteStatus>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityAnnouncementItem {
+    #[serde(default)]
+    pub title_ar: String,
+    #[serde(default)]
+    pub detail_ar: String,
+    #[serde(default)]
+    pub title_en: String,
+    #[serde(default)]
+    pub detail_en: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityAnnouncement {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub title_ar: String,
+    #[serde(default)]
+    pub title_en: String,
+    #[serde(default)]
+    pub body_ar: String,
+    #[serde(default)]
+    pub body_en: String,
+    #[serde(default)]
+    pub items: Vec<CommunityAnnouncementItem>,
+    #[serde(default)]
+    pub action_label_ar: Option<String>,
+    #[serde(default)]
+    pub action_label_en: Option<String>,
+    #[serde(default)]
+    pub action_url: Option<String>,
 }

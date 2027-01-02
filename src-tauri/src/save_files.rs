@@ -5,6 +5,8 @@ use crate::models::{
 };
 use crate::packages::sha256_file;
 use crate::scanner::find_steam_install_roots;
+use md5::{Digest, Md5};
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -20,6 +22,21 @@ pub const SAVE_CATALOG_URL: &str =
 /// Maximum total size (in bytes) when auto-backing up or exporting a save folder (250 MB).
 const MAX_BACKUP_TOTAL_BYTES: u64 = 250 * 1024 * 1024;
 const MAX_BACKUP_FILES: usize = 4000;
+
+/// Base offset for standard Steam individual 64-bit SteamIDs (0x0110000100000000).
+const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
+
+/// Executable / script extensions rejected inside save archives for safety.
+const FORBIDDEN_SAVE_EXTENSIONS: &[&str] = &[
+    "exe", "dll", "bat", "cmd", "ps1", "vbs", "js", "msi", "scr", "com", "pif", "hta",
+];
+
+#[derive(Debug, Clone, Default)]
+pub struct SaveInstallOptions {
+    pub clean_before_extract: bool,
+    pub expected_files: Vec<String>,
+    pub rebind_steam_id: Option<String>,
+}
 
 fn safe_rel_path(raw: &str) -> Result<PathBuf, AppError> {
     let norm = raw.replace('\\', "/");
@@ -164,10 +181,14 @@ fn get_documents_dir() -> Option<PathBuf> {
         .map(|h| h.join("Documents"))
 }
 
-fn find_active_steam_userdata_dir(steam_app_id: Option<&str>) -> Option<PathBuf> {
+fn find_all_steam_userdata_dirs(steam_app_id: Option<&str>) -> Vec<PathBuf> {
     let roots = find_steam_install_roots();
-    let mut best_with_app: Option<(SystemTime, PathBuf)> = None;
-    let mut best_any: Option<(SystemTime, PathBuf)> = None;
+    let app_id = steam_app_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+
+    let mut ranked: Vec<(bool, SystemTime, PathBuf)> = Vec::new();
+    let mut seen = HashSet::new();
 
     for root in roots {
         let userdata = root.join("userdata");
@@ -181,8 +202,12 @@ fn find_active_steam_userdata_dir(steam_app_id: Option<&str>) -> Option<PathBuf>
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
-            // Steam userdata account folders are numeric SteamID3 (skip "0" / anonymous if real ones exist)
-            if name == "0" || !name.bytes().all(|b| b.is_ascii_digit()) {
+            // Steam userdata account folders are numeric SteamID3 (skip "0" / anonymous)
+            if name == "0" || name.is_empty() || !name.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let key = normalize_dir_key(&path);
+            if !seen.insert(key) {
                 continue;
             }
             let modified = entry
@@ -190,37 +215,37 @@ fn find_active_steam_userdata_dir(steam_app_id: Option<&str>) -> Option<PathBuf>
                 .and_then(|m| m.modified())
                 .unwrap_or(UNIX_EPOCH);
 
-            if let Some(app_id) = steam_app_id.map(str::trim).filter(|s| !s.is_empty()) {
-                let app_dir = path.join(app_id);
+            let (has_app, sort_time) = if let Some(aid) = app_id {
+                let app_dir = path.join(aid);
                 if app_dir.is_dir() {
                     let app_mod = std::fs::metadata(&app_dir)
                         .and_then(|m| m.modified())
                         .unwrap_or(modified);
-                    if best_with_app
-                        .as_ref()
-                        .map(|(t, _)| app_mod > *t)
-                        .unwrap_or(true)
-                    {
-                        best_with_app = Some((app_mod, path.clone()));
-                    }
+                    (true, app_mod)
+                } else {
+                    (false, modified)
                 }
-            }
+            } else {
+                (false, modified)
+            };
 
-            if best_any
-                .as_ref()
-                .map(|(t, _)| modified > *t)
-                .unwrap_or(true)
-            {
-                best_any = Some((modified, path));
-            }
+            ranked.push((has_app, sort_time, path));
         }
     }
 
-    best_with_app.or(best_any).map(|(_, p)| p)
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    ranked.into_iter().map(|(_, _, p)| p).collect()
 }
 
-fn resolve_wildcard_segment(parent: &Path) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(parent).ok()?;
+fn find_active_steam_userdata_dir(steam_app_id: Option<&str>) -> Option<PathBuf> {
+    find_all_steam_userdata_dirs(steam_app_id).into_iter().next()
+}
+
+fn resolve_wildcard_segments(parent: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(parent) {
+        Ok(e) => e,
+        Err(_) => return Vec::new(),
+    };
     let mut subdirs: Vec<(bool, SystemTime, PathBuf)> = entries
         .flatten()
         .filter_map(|e| {
@@ -238,19 +263,13 @@ fn resolve_wildcard_segment(parent: &Path) -> Option<PathBuf> {
         })
         .collect();
 
-    if subdirs.is_empty() {
-        return None;
-    }
-    if subdirs.len() == 1 {
-        return Some(subdirs.remove(0).2);
-    }
     // Prefer numeric user-ID folders (common for SteamID64 / EOS IDs), then most recently modified
     subdirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    Some(subdirs.remove(0).2)
+    subdirs.into_iter().map(|(_, _, p)| p).collect()
 }
 
 /// Resolves a catalog `save_path` template (with safe Windows / Steam placeholders and optional `*`)
-/// into a concrete local directory path.
+/// into a concrete local directory path plus all discovered candidate directories.
 pub fn resolve_save_target_dir(
     template: &str,
     steam_app_id: Option<&str>,
@@ -261,6 +280,7 @@ pub fn resolve_save_target_dir(
         return Ok(ResolvedSavePath {
             resolved_dir: None,
             exists: false,
+            candidate_dirs: Vec::new(),
         });
     }
 
@@ -270,33 +290,53 @@ pub fn resolve_save_target_dir(
         return Ok(ResolvedSavePath {
             resolved_dir: None,
             exists: false,
+            candidate_dirs: Vec::new(),
         });
     }
 
     let first_upper = parts[0].to_ascii_uppercase();
-    let base: Option<PathBuf> = match first_upper.as_str() {
-        "%LOCALAPPDATA%" => std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-        "%APPDATA%" => std::env::var_os("APPDATA").map(PathBuf::from),
-        "%USERPROFILE%" => std::env::var_os("USERPROFILE").map(PathBuf::from),
-        "%DOCUMENTS%" => get_documents_dir(),
+    let bases: Vec<PathBuf> = match first_upper.as_str() {
+        "%LOCALAPPDATA%" => std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .into_iter()
+            .collect(),
+        "%APPDATA%" => std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .into_iter()
+            .collect(),
+        "%USERPROFILE%" => std::env::var_os("USERPROFILE")
+            .map(PathBuf::from)
+            .into_iter()
+            .collect(),
+        "%DOCUMENTS%" => get_documents_dir().into_iter().collect(),
         "%SAVED_GAMES%" => std::env::var_os("USERPROFILE")
             .map(PathBuf::from)
-            .map(|h| h.join("Saved Games")),
-        "%PUBLIC_DOCUMENTS%" => Some(PathBuf::from(r"C:\Users\Public\Documents")),
+            .map(|h| h.join("Saved Games"))
+            .into_iter()
+            .collect(),
+        "%PUBLIC_DOCUMENTS%" => vec![PathBuf::from(r"C:\Users\Public\Documents")],
         "%PROGRAMDATA%" => std::env::var_os("PROGRAMDATA")
             .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(r"C:\ProgramData"))),
-        "%STEAM_USERDATA%" => find_active_steam_userdata_dir(steam_app_id),
+            .or_else(|| Some(PathBuf::from(r"C:\ProgramData")))
+            .into_iter()
+            .collect(),
+        "%STEAM_USERDATA%" => find_all_steam_userdata_dirs(steam_app_id),
         "%STEAM_REMOTE%" => {
             let app_id = steam_app_id
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
-            match (find_active_steam_userdata_dir(app_id), app_id) {
-                (Some(ud), Some(id)) => Some(ud.join(id).join("remote")),
-                _ => None,
+            match app_id {
+                Some(id) => find_all_steam_userdata_dirs(Some(id))
+                    .into_iter()
+                    .map(|ud| ud.join(id).join("remote"))
+                    .collect(),
+                None => Vec::new(),
             }
         }
-        "%GAME_DIR%" => detected_game_root.map(Path::to_path_buf),
+        "%GAME_DIR%" => detected_game_root
+            .map(Path::to_path_buf)
+            .into_iter()
+            .collect(),
         _ => {
             return Err(AppError::Validation(format!(
                 "Unsupported save path root token: {}",
@@ -305,12 +345,15 @@ pub fn resolve_save_target_dir(
         }
     };
 
-    let Some(mut cur) = base else {
+    if bases.is_empty() {
         return Ok(ResolvedSavePath {
             resolved_dir: None,
             exists: false,
+            candidate_dirs: Vec::new(),
         });
-    };
+    }
+
+    let mut current_paths = bases;
 
     for seg in &parts[1..] {
         if *seg == ".." || *seg == "." || seg.contains(':') {
@@ -319,25 +362,63 @@ pub fn resolve_save_target_dir(
             )));
         }
         if *seg == "*" {
-            match resolve_wildcard_segment(&cur) {
-                Some(matched) => cur = matched,
-                None => {
-                    return Ok(ResolvedSavePath {
-                        resolved_dir: None,
-                        exists: false,
-                    });
-                }
+            let mut next_paths = Vec::new();
+            for cur in current_paths {
+                next_paths.extend(resolve_wildcard_segments(&cur));
             }
+            if next_paths.is_empty() {
+                return Ok(ResolvedSavePath {
+                    resolved_dir: None,
+                    exists: false,
+                    candidate_dirs: Vec::new(),
+                });
+            }
+            current_paths = next_paths;
         } else {
-            cur.push(seg);
+            for cur in &mut current_paths {
+                cur.push(seg);
+            }
         }
     }
 
-    validate_save_target_dir(&cur)?;
-    let exists = cur.is_dir();
+    let mut valid_existing: Vec<PathBuf> = Vec::new();
+    let mut valid_missing: Vec<PathBuf> = Vec::new();
+    let mut seen = HashSet::new();
+
+    for p in current_paths {
+        validate_save_target_dir(&p)?;
+        let key = normalize_dir_key(&p);
+        if !seen.insert(key) {
+            continue;
+        }
+        if p.is_dir() {
+            valid_existing.push(p);
+        } else {
+            valid_missing.push(p);
+        }
+    }
+
+    let mut ordered = valid_existing;
+    ordered.extend(valid_missing);
+
+    let Some(primary) = ordered.first().cloned() else {
+        return Ok(ResolvedSavePath {
+            resolved_dir: None,
+            exists: false,
+            candidate_dirs: Vec::new(),
+        });
+    };
+
+    let exists = primary.is_dir();
+    let candidate_dirs: Vec<String> = ordered
+        .into_iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+
     Ok(ResolvedSavePath {
-        resolved_dir: Some(cur.to_string_lossy().to_string()),
+        resolved_dir: Some(primary.to_string_lossy().to_string()),
         exists,
+        candidate_dirs,
     })
 }
 
@@ -346,6 +427,370 @@ fn now_epoch_string() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs().to_string())
         .unwrap_or_else(|_| "0".into())
+}
+
+fn is_valid_steam_id64(val: u64) -> bool {
+    (val >> 32) == 0x0110_0001 && (val & 0xFFFF_FFFF) > 0
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Bnd4Entry {
+    offset: usize,
+    size: usize,
+}
+
+fn parse_bnd4_entries(data: &[u8]) -> Option<Vec<Bnd4Entry>> {
+    if data.len() < 0x40 || &data[0..4] != b"BND4" {
+        return None;
+    }
+    let file_count = u32::from_le_bytes(data[0x0C..0x10].try_into().ok()?) as usize;
+    let entry_header_size = u64::from_le_bytes(data[0x20..0x28].try_into().ok()?) as usize;
+    if file_count == 0 || file_count > 64 || !(24..=64).contains(&entry_header_size) {
+        return None;
+    }
+    let mut entries = Vec::with_capacity(file_count);
+    for i in 0..file_count {
+        let eh = 0x40usize.checked_add(i.checked_mul(entry_header_size)?)?;
+        if eh + 0x18 > data.len() {
+            return None;
+        }
+        let size = u64::from_le_bytes(data[eh + 0x08..eh + 0x10].try_into().ok()?) as usize;
+        let offset = u32::from_le_bytes(data[eh + 0x10..eh + 0x14].try_into().ok()?) as usize;
+        if size < 16 {
+            return None;
+        }
+        let end = offset.checked_add(size)?;
+        if end > data.len() {
+            return None;
+        }
+        entries.push(Bnd4Entry { offset, size });
+    }
+    Some(entries)
+}
+
+fn verify_bnd4_md5s(data: &[u8], entries: &[Bnd4Entry]) -> bool {
+    for e in entries {
+        let stored = &data[e.offset..e.offset + 16];
+        let digest = Md5::digest(&data[e.offset + 16..e.offset + e.size]);
+        if stored != digest.as_slice() {
+            return false;
+        }
+    }
+    true
+}
+
+fn contains_bytes_8(haystack: &[u8], needle: &[u8; 8]) -> bool {
+    if haystack.len() < 8 {
+        return false;
+    }
+    haystack.windows(8).any(|w| w == needle)
+}
+
+/// Extracts the embedded plaintext SteamID64 from an unencrypted FromSoftware BND4 `.sl2`
+/// save (Sekiro `S0000.sl2` at Entry[10]+0x34, or Elden Ring `ER0000.sl2` at Entry[10]+0x14).
+/// Returns `None` for AES-encrypted `.sl2` files (such as Dark Souls III / Remastered).
+fn extract_fromsoft_sl2_steam_id(data: &[u8], entries: &[Bnd4Entry]) -> Option<u64> {
+    let sys_entry = entries.get(10)?;
+    // Canonical SteamID64 offsets inside USER_DATA010:
+    //   0x34 -> Sekiro (16-byte MD5 + 0x24)
+    //   0x14 -> Elden Ring (16-byte MD5 + 0x04)
+    let candidate_offsets = [0x34usize, 0x14usize];
+
+    // Pass 1: Look for a standard SteamID64 (0x01100001_XXXXXXXX)
+    for &rel_off in &candidate_offsets {
+        if rel_off + 8 <= sys_entry.size {
+            let abs = sys_entry.offset + rel_off;
+            let val = u64::from_le_bytes(data[abs..abs + 8].try_into().ok()?);
+            if is_valid_steam_id64(val) {
+                return Some(val);
+            }
+        }
+    }
+
+    // Pass 2: Support offline/emulator non-standard numeric IDs ONLY when the exact 8-byte ID
+    // also appears inside at least one character slot (Entry 0..10), proving unencrypted layout.
+    for &rel_off in &candidate_offsets {
+        if rel_off + 8 <= sys_entry.size {
+            let abs = sys_entry.offset + rel_off;
+            let val = u64::from_le_bytes(data[abs..abs + 8].try_into().ok()?);
+            if val > 0 && val < 0x0200_0000_0000_0000 {
+                let needle = val.to_le_bytes();
+                let confirmed_in_slot = entries.iter().take(10).any(|slot| {
+                    contains_bytes_8(&data[slot.offset + 16..slot.offset + slot.size], &needle)
+                });
+                if confirmed_in_slot {
+                    return Some(val);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Re-signs an unencrypted FromSoftware BND4 `.sl2` buffer in-place to `target_steam_id`
+/// and recalculates MD5 checksums for every modified BND4 entry.
+/// Returns `Ok(Some(target_steam_id))` if the file was recognized (rebound or already bound),
+/// or `Ok(None)` if the file is not an unencrypted FromSoftware `.sl2` (leaving bytes untouched).
+pub fn rebind_fromsoft_sl2_bytes(
+    data: &mut [u8],
+    target_steam_id: u64,
+) -> Result<Option<u64>, AppError> {
+    if target_steam_id == 0 {
+        return Ok(None);
+    }
+    let Some(entries) = parse_bnd4_entries(data) else {
+        return Ok(None);
+    };
+    if !verify_bnd4_md5s(data, &entries) {
+        return Ok(None);
+    }
+    let Some(old_steam_id) = extract_fromsoft_sl2_steam_id(data, &entries) else {
+        return Ok(None);
+    };
+    if old_steam_id == target_steam_id {
+        return Ok(Some(target_steam_id));
+    }
+
+    let old_bytes = old_steam_id.to_le_bytes();
+    let new_bytes = target_steam_id.to_le_bytes();
+
+    for e in &entries {
+        let payload = &mut data[e.offset + 16..e.offset + e.size];
+        let mut modified = false;
+        let mut i = 0;
+        while i + 8 <= payload.len() {
+            if payload[i..i + 8] == old_bytes {
+                payload[i..i + 8].copy_from_slice(&new_bytes);
+                modified = true;
+                i += 8;
+            } else {
+                i += 1;
+            }
+        }
+        if modified {
+            let digest = Md5::digest(&data[e.offset + 16..e.offset + e.size]);
+            data[e.offset..e.offset + 16].copy_from_slice(digest.as_slice());
+        }
+    }
+
+    if !verify_bnd4_md5s(data, &entries) {
+        return Err(AppError::Validation(
+            "Internal checksum verification failed after re-signing FromSoftware save.".into(),
+        ));
+    }
+
+    Ok(Some(target_steam_id))
+}
+
+fn read_existing_sl2_steam_id(target_dir: &Path) -> Option<u64> {
+    let entries = std::fs::read_dir(target_dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_sl2 = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| s.eq_ignore_ascii_case("sl2"))
+            .unwrap_or(false);
+        if !is_sl2 {
+            continue;
+        }
+        if let Ok(data) = std::fs::read(&path) {
+            if let Some(bnd_entries) = parse_bnd4_entries(&data) {
+                if verify_bnd4_md5s(&data, &bnd_entries) {
+                    if let Some(id) = extract_fromsoft_sl2_steam_id(&data, &bnd_entries) {
+                        return Some(id);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn detect_target_steam_id(
+    target_dir: &Path,
+    existing_sl2_steam_id: Option<u64>,
+    steam_app_id: Option<&str>,
+) -> Option<u64> {
+    // 1. Ground truth: SteamID embedded in the player's own pre-existing .sl2 in target_dir
+    if let Some(id) = existing_sl2_steam_id {
+        return Some(id);
+    }
+
+    // 2. Folder name of target_dir (e.g., %APPDATA%\Sekiro\76561198012345678)
+    if let Some(folder_name) = target_dir.file_name().and_then(|s| s.to_str()) {
+        if !folder_name.is_empty() && folder_name.bytes().all(|b| b.is_ascii_digit()) {
+            if let Ok(val) = folder_name.parse::<u64>() {
+                if is_valid_steam_id64(val) {
+                    return Some(val);
+                }
+                // Accept non-standard numeric folder IDs (e.g. offline emulators) inside known FromSoft dirs
+                let parent_low = target_dir
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if val > 0 && (parent_low == "sekiro" || parent_low == "eldenring") {
+                    return Some(val);
+                }
+            }
+        }
+    }
+
+    // 3. Fallback: active Steam userdata folder (SteamID3 -> SteamID64)
+    if let Some(ud) = find_active_steam_userdata_dir(steam_app_id) {
+        if let Some(id3_str) = ud.file_name().and_then(|s| s.to_str()) {
+            if let Ok(id3) = id3_str.parse::<u64>() {
+                if id3 > 0 && id3 <= u32::MAX as u64 {
+                    return Some(STEAM_ID64_BASE + id3);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+fn rebind_fromsoft_sl2_file(path: &Path, target_steam_id: u64) -> Result<Option<u64>, AppError> {
+    let mut data = std::fs::read(path)?;
+    match rebind_fromsoft_sl2_bytes(&mut data, target_steam_id)? {
+        Some(bound_id) => {
+            let tmp = path.with_extension("sl2.part");
+            std::fs::write(&tmp, &data)?;
+            crate::http::replace_file_atomic(&tmp, path)?;
+            Ok(Some(bound_id))
+        }
+        None => Ok(None),
+    }
+}
+
+fn check_forbidden_save_extension(rel: &Path) -> Result<(), AppError> {
+    if let Some(ext) = rel.extension().and_then(|s| s.to_str()) {
+        let low = ext.to_ascii_lowercase();
+        if FORBIDDEN_SAVE_EXTENSIONS.contains(&low.as_str()) {
+            return Err(AppError::Validation(format!(
+                "Refusing to install executable or script file inside save archive: {}",
+                rel.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn normalize_rel_for_match(p: &Path) -> String {
+    p.to_string_lossy()
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .trim_matches('/')
+        .to_ascii_lowercase()
+}
+
+fn strip_first_component(p: &Path) -> Option<PathBuf> {
+    let mut comps = p.components();
+    let _first = comps.next()?;
+    let rest: PathBuf = comps.collect();
+    if rest.as_os_str().is_empty() {
+        None
+    } else {
+        Some(rest)
+    }
+}
+
+fn single_common_top_dir(rel_files: &[PathBuf]) -> Option<String> {
+    let mut top: Option<String> = None;
+    for p in rel_files {
+        let mut comps = p.components();
+        let first = match comps.next()? {
+            Component::Normal(s) => s.to_string_lossy().to_string(),
+            _ => return None,
+        };
+        // Must have at least one more component after the top dir
+        comps.next()?;
+        match &top {
+            Some(existing) if !existing.eq_ignore_ascii_case(&first) => return None,
+            None => top = Some(first),
+            _ => {}
+        }
+    }
+    top
+}
+
+fn validate_expected_files_and_detect_unwrap(
+    rel_files: &[PathBuf],
+    expected_files: &[String],
+) -> Result<bool, AppError> {
+    if rel_files.is_empty() {
+        return Err(AppError::Validation(
+            "Save archive did not contain any files to install.".into(),
+        ));
+    }
+    if expected_files.is_empty() {
+        return Ok(false);
+    }
+
+    let wanted: Vec<String> = expected_files
+        .iter()
+        .map(|s| {
+            s.trim()
+                .replace('\\', "/")
+                .trim_start_matches("./")
+                .trim_matches('/')
+                .to_ascii_lowercase()
+        })
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if wanted.is_empty() {
+        return Ok(false);
+    }
+
+    let root_set: HashSet<String> = rel_files.iter().map(|p| normalize_rel_for_match(p)).collect();
+    if wanted.iter().all(|w| root_set.contains(w)) {
+        return Ok(false);
+    }
+
+    // Check if every entry sits under a single wrapper directory and unwrapping matches all expected files
+    if single_common_top_dir(rel_files).is_some() {
+        let unwrapped_set: HashSet<String> = rel_files
+            .iter()
+            .filter_map(|p| strip_first_component(p))
+            .map(|p| normalize_rel_for_match(&p))
+            .collect();
+        if wanted.iter().all(|w| unwrapped_set.contains(w)) {
+            return Ok(true);
+        }
+    }
+
+    let missing: Vec<String> = wanted
+        .into_iter()
+        .filter(|w| !root_set.contains(w))
+        .collect();
+    Err(AppError::Validation(format!(
+        "Save archive is missing expected file(s): {}",
+        missing.join(", ")
+    )))
+}
+
+fn clean_save_directory_contents(target_dir: &Path) -> Result<(), AppError> {
+    if !target_dir.is_dir() {
+        return Ok(());
+    }
+    validate_save_target_dir(target_dir)?;
+    for entry in std::fs::read_dir(target_dir)? {
+        let entry = entry?;
+        let p = entry.path();
+        if p.is_dir() {
+            std::fs::remove_dir_all(&p)?;
+        } else {
+            std::fs::remove_file(&p)?;
+        }
+    }
+    Ok(())
 }
 
 /// Zips all files inside `source_dir` into `dest_zip_path`.
@@ -437,13 +882,11 @@ fn download_save_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
     )
 }
 
-fn extract_save_file_to_dir(
+fn inspect_save_archive_for_install(
     src_file: &Path,
     archive_type: &str,
-    target_dir: &Path,
-) -> Result<Vec<String>, AppError> {
-    std::fs::create_dir_all(target_dir)?;
-
+    expected_files: &[String],
+) -> Result<(String, bool), AppError> {
     let kind = if !archive_type.trim().is_empty() {
         archive_type.trim().to_ascii_lowercase()
     } else {
@@ -454,27 +897,86 @@ fn extract_save_file_to_dir(
             .to_ascii_lowercase()
     };
 
-    let mut installed_files: Vec<String> = Vec::new();
+    let mut rel_files: Vec<PathBuf> = Vec::new();
 
     match kind.as_str() {
         "zip" => {
             let f = File::open(src_file)?;
             let mut archive = zip::ZipArchive::new(f)?;
-            // Pre-validate every entry for zip-slip before writing anything
             for i in 0..archive.len() {
                 let entry = archive.by_index(i)?;
-                let _ = safe_rel_path(entry.name())?;
-            }
-            for i in 0..archive.len() {
-                let mut entry = archive.by_index(i)?;
                 let rel = safe_rel_path(entry.name())?;
-                if rel.as_os_str().is_empty() {
+                if rel.as_os_str().is_empty() || entry.is_dir() {
                     continue;
                 }
-                let target = target_dir.join(&rel);
-                if entry.is_dir() {
-                    std::fs::create_dir_all(&target)?;
+                check_forbidden_save_extension(&rel)?;
+                rel_files.push(rel);
+            }
+        }
+        "7z" => {
+            let mut f = File::open(src_file)?;
+            let len = f.metadata()?.len();
+            let password = sevenz_rust::Password::empty();
+            let reader = sevenz_rust::SevenZReader::new(&mut f, len, password).map_err(|e| {
+                AppError::Validation(format!("Failed inspecting .7z save archive: {e}"))
+            })?;
+            for entry in &reader.archive().files {
+                let rel = safe_rel_path(entry.name())?;
+                if rel.as_os_str().is_empty() || entry.is_directory() {
+                    continue;
+                }
+                check_forbidden_save_extension(&rel)?;
+                rel_files.push(rel);
+            }
+        }
+        _ => {
+            let fname = src_file
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| AppError::Validation("Invalid save filename".into()))?;
+            let rel = safe_rel_path(fname)?;
+            check_forbidden_save_extension(&rel)?;
+            rel_files.push(rel);
+        }
+    }
+
+    let strip_top_dir = validate_expected_files_and_detect_unwrap(&rel_files, expected_files)?;
+    Ok((kind, strip_top_dir))
+}
+
+fn extract_save_file_to_dir(
+    src_file: &Path,
+    kind: &str,
+    target_dir: &Path,
+    strip_top_dir: bool,
+) -> Result<Vec<String>, AppError> {
+    std::fs::create_dir_all(target_dir)?;
+
+    let mut installed_files: Vec<String> = Vec::new();
+
+    match kind {
+        "zip" => {
+            let f = File::open(src_file)?;
+            let mut archive = zip::ZipArchive::new(f)?;
+            for i in 0..archive.len() {
+                let mut entry = archive.by_index(i)?;
+                let raw_rel = safe_rel_path(entry.name())?;
+                if raw_rel.as_os_str().is_empty() {
+                    continue;
+                }
+                let rel = if strip_top_dir {
+                    match strip_first_component(&raw_rel) {
+                        Some(r) => r,
+                        None => continue,
+                    }
                 } else {
+                    raw_rel
+                };
+                if entry.is_dir() {
+                    std::fs::create_dir_all(target_dir.join(&rel))?;
+                } else {
+                    check_forbidden_save_extension(&rel)?;
+                    let target = target_dir.join(&rel);
                     if let Some(parent) = target.parent() {
                         std::fs::create_dir_all(parent)?;
                     }
@@ -489,15 +991,25 @@ fn extract_save_file_to_dir(
                 src_file,
                 target_dir,
                 |entry, reader, _dest| {
-                    let rel = safe_rel_path(entry.name())
+                    let raw_rel = safe_rel_path(entry.name())
                         .map_err(|e| sevenz_rust::Error::other(e.to_string()))?;
-                    if rel.as_os_str().is_empty() {
+                    if raw_rel.as_os_str().is_empty() {
                         return Ok(true);
                     }
-                    let target = target_dir.join(&rel);
-                    if entry.is_directory() {
-                        std::fs::create_dir_all(&target)?;
+                    let rel = if strip_top_dir {
+                        match strip_first_component(&raw_rel) {
+                            Some(r) => r,
+                            None => return Ok(true),
+                        }
                     } else {
+                        raw_rel
+                    };
+                    if entry.is_directory() {
+                        std::fs::create_dir_all(target_dir.join(&rel))?;
+                    } else {
+                        check_forbidden_save_extension(&rel)
+                            .map_err(|e| sevenz_rust::Error::other(e.to_string()))?;
+                        let target = target_dir.join(&rel);
                         if let Some(parent) = target.parent() {
                             std::fs::create_dir_all(parent)?;
                         }
@@ -515,7 +1027,9 @@ fn extract_save_file_to_dir(
                 .file_name()
                 .and_then(|s| s.to_str())
                 .ok_or_else(|| AppError::Validation("Invalid save filename".into()))?;
-            let target = target_dir.join(fname);
+            let rel = safe_rel_path(fname)?;
+            check_forbidden_save_extension(&rel)?;
+            let target = target_dir.join(rel);
             std::fs::copy(src_file, &target)?;
             installed_files.push(target.to_string_lossy().to_string());
         }
@@ -545,6 +1059,39 @@ pub fn install_save_from_file(
     matched_game_exe: Option<&Path>,
     backups_dir: &Path,
 ) -> Result<SaveFileManifest, AppError> {
+    install_save_from_file_with_options(
+        save_key,
+        game_name,
+        save_title,
+        target_dir,
+        src_file,
+        archive_type,
+        version,
+        author,
+        steam_app_id,
+        matched_game_root,
+        matched_game_exe,
+        backups_dir,
+        &SaveInstallOptions::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn install_save_from_file_with_options(
+    save_key: &str,
+    game_name: &str,
+    save_title: &str,
+    target_dir: &Path,
+    src_file: &Path,
+    archive_type: &str,
+    version: &str,
+    author: &str,
+    steam_app_id: Option<String>,
+    matched_game_root: Option<&Path>,
+    matched_game_exe: Option<&Path>,
+    backups_dir: &Path,
+    options: &SaveInstallOptions,
+) -> Result<SaveFileManifest, AppError> {
     validate_save_target_dir(target_dir)?;
 
     if let Some(exe) = matched_game_exe {
@@ -560,6 +1107,14 @@ pub fn install_save_from_file(
         }
     }
 
+    // 1. Inspect and validate archive BEFORE creating backups or touching target_dir
+    let (kind, strip_top_dir) =
+        inspect_save_archive_for_install(src_file, archive_type, &options.expected_files)?;
+
+    // 2. Capture player's existing SteamID64 from any pre-existing .sl2 before cleaning/overwriting
+    let existing_sl2_steam_id = read_existing_sl2_steam_id(target_dir);
+
+    // 3. Always back up existing save folder before modifying anything
     let safe_key: String = save_key
         .chars()
         .map(|c| {
@@ -583,7 +1138,47 @@ pub fn install_save_from_file(
         None
     };
 
-    let installed_files = extract_save_file_to_dir(src_file, archive_type, target_dir)?;
+    // 4. Optional clean-replace: clear stale files after backup is safely on disk
+    if options.clean_before_extract {
+        clean_save_directory_contents(target_dir)?;
+    }
+
+    // 5. Extract validated save files
+    let installed_files = extract_save_file_to_dir(src_file, &kind, target_dir, strip_top_dir)?;
+
+    // 6. Auto-rebind unencrypted FromSoftware .sl2 SteamID64 + MD5 checksums unless disabled
+    let rebind_mode = options
+        .rebind_steam_id
+        .as_deref()
+        .unwrap_or("auto")
+        .trim()
+        .to_ascii_lowercase();
+    let mut rebound_steam_id: Option<String> = None;
+
+    if rebind_mode != "none" {
+        let sl2_targets: Vec<PathBuf> = installed_files
+            .iter()
+            .map(PathBuf::from)
+            .filter(|p| {
+                p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("sl2"))
+                    .unwrap_or(false)
+            })
+            .collect();
+
+        if !sl2_targets.is_empty() {
+            if let Some(target_sid) =
+                detect_target_steam_id(target_dir, existing_sl2_steam_id, steam_app_id.as_deref())
+            {
+                for sl2_path in &sl2_targets {
+                    if let Some(bound) = rebind_fromsoft_sl2_file(sl2_path, target_sid)? {
+                        rebound_steam_id = Some(bound.to_string());
+                    }
+                }
+            }
+        }
+    }
 
     Ok(SaveFileManifest {
         save_key: save_key.to_string(),
@@ -597,6 +1192,7 @@ pub fn install_save_from_file(
         backup_zip_path,
         backups: Vec::<BackupRecord>::new(),
         steam_app_id,
+        rebound_steam_id,
     })
 }
 
@@ -700,7 +1296,13 @@ pub fn install_save_from_catalog(
 
     let (tmp_file, ext) = download_and_verify_catalog_save(entry, cache_dir)?;
 
-    let res = install_save_from_file(
+    let options = SaveInstallOptions {
+        clean_before_extract: entry.clean_before_extract,
+        expected_files: entry.expected_files.clone(),
+        rebind_steam_id: entry.rebind_steam_id.clone(),
+    };
+
+    let res = install_save_from_file_with_options(
         &entry.id,
         &entry.name,
         &entry.title,
@@ -713,6 +1315,7 @@ pub fn install_save_from_catalog(
         matched_game_root,
         matched_game_exe,
         backups_dir,
+        &options,
     );
     let _ = std::fs::remove_file(&tmp_file);
     res
@@ -999,5 +1602,217 @@ mod tests {
             b"TRUE_ORIGINAL_SAVE"
         );
         assert!(!save_dir.join("ch2_marker.sav").exists());
+    }
+
+    /// Builds a minimal valid FromSoftware BND4 buffer matching Sekiro's 12-entry layout
+    /// (MD5 at [0..16], SteamID64 at Entry[10]+0x34 and inside Entry[0]).
+    fn build_mock_sekiro_sl2(steam_id: u64) -> Vec<u8> {
+        let file_count: usize = 12;
+        let entry_header_size: usize = 32;
+        let data_offset: usize = 0x300;
+        let slot_size: usize = 0x200; // compact for tests, >= 16 + 0x40
+        let total_size = data_offset + file_count * slot_size;
+        let mut buf = vec![0u8; total_size];
+
+        buf[0..4].copy_from_slice(b"BND4");
+        buf[0x0C..0x10].copy_from_slice(&(file_count as u32).to_le_bytes());
+        buf[0x20..0x28].copy_from_slice(&(entry_header_size as u64).to_le_bytes());
+        buf[0x28..0x30].copy_from_slice(&(data_offset as u64).to_le_bytes());
+
+        for i in 0..file_count {
+            let eh = 0x40 + i * entry_header_size;
+            let off = data_offset + i * slot_size;
+            buf[eh + 0x08..eh + 0x10].copy_from_slice(&(slot_size as u64).to_le_bytes());
+            buf[eh + 0x10..eh + 0x14].copy_from_slice(&(off as u32).to_le_bytes());
+
+            // Put SteamID64 in Entry[0] payload (character slot) and Entry[10] + 0x34 (system data)
+            if i == 0 {
+                buf[off + 0x40..off + 0x48].copy_from_slice(&steam_id.to_le_bytes());
+            } else if i == 10 {
+                buf[off + 0x34..off + 0x3C].copy_from_slice(&steam_id.to_le_bytes());
+            }
+
+            let digest = Md5::digest(&buf[off + 16..off + slot_size]);
+            buf[off..off + 16].copy_from_slice(digest.as_slice());
+        }
+        buf
+    }
+
+    #[test]
+    fn rebinds_fromsoft_sekiro_sl2_steam_id_and_updates_md5() {
+        let old_id: u64 = 76_561_197_960_267_366;
+        let new_id: u64 = 76_561_198_123_456_789;
+        let mut sl2 = build_mock_sekiro_sl2(old_id);
+
+        let bound = rebind_fromsoft_sl2_bytes(&mut sl2, new_id).unwrap();
+        assert_eq!(bound, Some(new_id));
+
+        let entries = parse_bnd4_entries(&sl2).unwrap();
+        assert!(verify_bnd4_md5s(&sl2, &entries));
+        assert_eq!(extract_fromsoft_sl2_steam_id(&sl2, &entries), Some(new_id));
+
+        // Verify slot 0 was ALSO updated and old ID is completely gone
+        let slot0 = entries[0];
+        let slot0_id =
+            u64::from_le_bytes(sl2[slot0.offset + 0x40..slot0.offset + 0x48].try_into().unwrap());
+        assert_eq!(slot0_id, new_id);
+        assert!(!contains_bytes_8(&sl2, &old_id.to_le_bytes()));
+    }
+
+    #[test]
+    fn skips_encrypted_or_non_plaintext_sl2_without_modifying_bytes() {
+        // Construct a BND4 with valid MD5s but random/zero bytes where SteamID would be (like encrypted DS3)
+        let mut sl2 = build_mock_sekiro_sl2(0);
+        let original = sl2.clone();
+        let res = rebind_fromsoft_sl2_bytes(&mut sl2, 76_561_198_123_456_789).unwrap();
+        assert_eq!(res, None);
+        assert_eq!(sl2, original);
+    }
+
+    #[test]
+    fn installs_sekiro_sl2_and_auto_rebinds_to_folder_steam_id() {
+        let tmp = tempdir().unwrap();
+        let player_id: u64 = 76_561_198_999_888_777;
+        let donor_id: u64 = 76_561_197_960_267_366;
+        let save_dir = tmp.path().join("Sekiro").join(player_id.to_string());
+        std::fs::create_dir_all(&save_dir).unwrap();
+
+        let incoming_zip = tmp.path().join("sekiro.zip");
+        {
+            let f = File::create(&incoming_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("S0000.sl2", opts).unwrap();
+            w.write_all(&build_mock_sekiro_sl2(donor_id)).unwrap();
+            w.finish().unwrap();
+        }
+
+        let backups_dir = tmp.path().join("backups");
+        let manifest = install_save_from_file_with_options(
+            "sekiro-test",
+            "Sekiro: Shadows Die Twice",
+            "NG+",
+            &save_dir,
+            &incoming_zip,
+            "zip",
+            "1.06",
+            "Tester",
+            Some("814380".into()),
+            None,
+            None,
+            &backups_dir,
+            &SaveInstallOptions {
+                clean_before_extract: true,
+                expected_files: vec!["S0000.sl2".into()],
+                rebind_steam_id: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            manifest.rebound_steam_id.as_deref(),
+            Some("76561198999888777")
+        );
+        let installed_bytes = std::fs::read(save_dir.join("S0000.sl2")).unwrap();
+        let entries = parse_bnd4_entries(&installed_bytes).unwrap();
+        assert!(verify_bnd4_md5s(&installed_bytes, &entries));
+        assert_eq!(
+            extract_fromsoft_sl2_steam_id(&installed_bytes, &entries),
+            Some(player_id)
+        );
+    }
+
+    #[test]
+    fn rejects_forbidden_executables_and_unwraps_single_wrapper_when_expected_files_match() {
+        let tmp = tempdir().unwrap();
+        let save_dir = tmp.path().join("User").join("GameSaves");
+        std::fs::create_dir_all(&save_dir).unwrap();
+        std::fs::write(save_dir.join("stale.dat"), b"STALE").unwrap();
+
+        // 1. Archive with .exe must be rejected before modifying anything
+        let bad_zip = tmp.path().join("bad.zip");
+        {
+            let f = File::create(&bad_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("slot0.sav", opts).unwrap();
+            w.write_all(b"OK").unwrap();
+            w.start_file("helper.exe", opts).unwrap();
+            w.write_all(b"MZ").unwrap();
+            w.finish().unwrap();
+        }
+        let backups_dir = tmp.path().join("backups");
+        let err = install_save_from_file(
+            "bad-test",
+            "Bad Game",
+            "Bad",
+            &save_dir,
+            &bad_zip,
+            "zip",
+            "1.0",
+            "X",
+            None,
+            None,
+            None,
+            &backups_dir,
+        );
+        assert!(err.is_err());
+        assert!(save_dir.join("stale.dat").is_file());
+
+        // 2. Wrapped archive + expected_files + clean_before_extract unwraps cleanly and removes stale files
+        let wrapped_zip = tmp.path().join("wrapped.zip");
+        {
+            let f = File::create(&wrapped_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("outer_folder/slot0.sav", opts).unwrap();
+            w.write_all(b"CLEAN_SAVE").unwrap();
+            w.finish().unwrap();
+        }
+        let manifest = install_save_from_file_with_options(
+            "clean-test",
+            "Clean Game",
+            "Clean",
+            &save_dir,
+            &wrapped_zip,
+            "zip",
+            "1.0",
+            "X",
+            None,
+            None,
+            None,
+            &backups_dir,
+            &SaveInstallOptions {
+                clean_before_extract: true,
+                expected_files: vec!["slot0.sav".into()],
+                rebind_steam_id: Some("none".into()),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::read(save_dir.join("slot0.sav")).unwrap(), b"CLEAN_SAVE");
+        assert!(!save_dir.join("stale.dat").exists());
+        assert!(!save_dir.join("outer_folder").exists());
+
+        // Restoring brings stale.dat back cleanly!
+        restore_save_backup(&manifest, None).unwrap();
+        assert_eq!(std::fs::read(save_dir.join("stale.dat")).unwrap(), b"STALE");
+        assert!(!save_dir.join("slot0.sav").exists());
+    }
+
+    #[test]
+    fn returns_all_wildcard_candidate_dirs() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("MultiAccountGame");
+        let saves_parent = game_root.join("Saves");
+        let acc1 = saves_parent.join("76561198000000001");
+        let acc2 = saves_parent.join("76561198000000002");
+        std::fs::create_dir_all(&acc1).unwrap();
+        std::fs::create_dir_all(&acc2).unwrap();
+
+        let resolved =
+            resolve_save_target_dir(r"%GAME_DIR%\Saves\*", None, Some(&game_root)).unwrap();
+        assert!(resolved.exists);
+        assert_eq!(resolved.candidate_dirs.len(), 2);
     }
 }

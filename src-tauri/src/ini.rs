@@ -14,10 +14,10 @@ pub fn preset_config(kind: PresetKind, caps: &PackageCapabilities) -> IniConfig 
     match kind {
         PresetKind::Recommended => {
             cfg.engine = "DLSS".into();
-            cfg.max_generated_frames = 3;
+            cfg.max_generated_frames = 1;
             cfg.dlssg_optimized = 1;
             cfg.dlssg_mode = "Quality".into();
-            cfg.dlssg_preset = "A".into();
+            cfg.dlssg_preset = "C".into();
             cfg.sr_mode = "Off".into();
             cfg.rr_mode = "Off".into();
         }
@@ -635,6 +635,12 @@ mod tests {
         let p_full = preset_config(PresetKind::MaxPerformance, &full);
         assert_eq!(p_full.sr_mode, "Auto-PERF");
         assert_eq!(p_full.rr_mode, "Performance");
+
+        let p_rec = preset_config(PresetKind::Recommended, &no_sr_rr);
+        assert_eq!(p_rec.engine, "DLSS");
+        assert_eq!(p_rec.max_generated_frames, 1);
+        assert_eq!(p_rec.dlssg_optimized, 1);
+        assert_eq!(p_rec.dlssg_preset, "C");
 
         let p_xess = preset_config(PresetKind::Xess4x, &no_sr_rr);
         assert_eq!(p_xess.engine, "XeSS");

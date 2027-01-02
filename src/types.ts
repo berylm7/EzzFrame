@@ -415,6 +415,10 @@ export interface SaveFileEntry {
   savePath: string;
   archiveType: string;
   steamCloudWarning: boolean;
+  cleanBeforeExtract?: boolean;
+  expectedFiles?: string[];
+  rebindSteamId?: string | null;
+  requiredVersion?: string | null;
 }
 
 export interface SaveFileCatalog {
@@ -439,11 +443,13 @@ export interface SaveFileManifest {
     targetPath?: string | null;
   }[];
   steamAppId?: string | null;
+  reboundSteamId?: string | null;
 }
 
 export interface ResolvedSavePath {
   resolvedDir: string | null;
   exists: boolean;
+  candidateDirs?: string[];
 }
 
 export interface ModPrerequisiteStatus {
@@ -528,6 +534,27 @@ export interface ModCatalogGame {
   guideNoteEn: string;
   allowsOfflineMods?: boolean;
   prerequisites: ModPrerequisiteStatus[];
+}
+
+export interface CommunityAnnouncementItem {
+  titleAr: string;
+  detailAr: string;
+  titleEn: string;
+  detailEn: string;
+}
+
+export interface CommunityAnnouncement {
+  schemaVersion: number;
+  active: boolean;
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  bodyAr: string;
+  bodyEn: string;
+  items: CommunityAnnouncementItem[];
+  actionLabelAr?: string | null;
+  actionLabelEn?: string | null;
+  actionUrl?: string | null;
 }
 
 export type PresetKind = "recommended" | "maxPerformance" | "xess4x";

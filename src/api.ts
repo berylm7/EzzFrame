@@ -8,6 +8,7 @@ import type {
   ArabicPatchManifest,
   AutoUpdateResult,
   BootstrapState,
+  CommunityAnnouncement,
   DlssManifestSummary,
   DlssMfgDriverOverride,
   DlssMfgDriverStatus,
@@ -84,6 +85,8 @@ export const api = {
     invoke<void>("uninstall_arabic_patch_cmd", { patchKey }),
   getSaveCatalog: (forceRefresh: boolean) =>
     invoke<SaveFileCatalog>("get_save_catalog_cmd", { forceRefresh }),
+  getCommunityAnnouncement: () =>
+    invoke<CommunityAnnouncement | null>("get_community_announcement_cmd"),
   getInstalledSaves: () =>
     invoke<SaveFileManifest[]>("get_installed_saves_cmd"),
   resolveSavePath: (

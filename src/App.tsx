@@ -9,6 +9,10 @@ import {
   type ArabicDefenderNotice,
   type ArabicInstallNoteNotice,
 } from "./components/ArabicPatchesView";
+import {
+  CatalogUpdatesModal,
+  type CatalogNoticeRow,
+} from "./components/CatalogUpdatesModal";
 import { DlssSwapperTab } from "./components/DlssSwapperTab";
 import { DownloadProgressBar } from "./components/DownloadProgressBar";
 import { GameLibraryView } from "./components/GameLibraryView";
@@ -29,6 +33,7 @@ import {
   type ArabicPatchEntry,
   type ArabicPatchManifest,
   type BootstrapState,
+  type CommunityAnnouncement,
   type DlssManifestSummary,
   type DlssMfgDriverOverride,
   type DlssMfgDriverStatus,
@@ -59,10 +64,10 @@ import {
 const DEFAULT_CONFIG: IniConfig = {
   enabled: true,
   engine: "DLSS",
-  maxGeneratedFrames: 3,
+  maxGeneratedFrames: 1,
   dlssgOptimized: 1,
   dlssgMode: "Quality",
-  dlssgPreset: "A",
+  dlssgPreset: "C",
   xefgMode: "Quality",
   xefgFlowResolution: "Middle",
   xefgUseHudless: "Auto",
@@ -87,6 +92,31 @@ const EMPTY_CAPS: PackageCapabilities = {
 };
 
 const DISCORD_URL = "https://discord.gg/nyAgMRwxbq";
+
+const SEEN_ARABIC_IDS_KEY = "ezzframe_seen_arabic_ids_v1";
+const SEEN_SAVE_IDS_KEY = "ezzframe_seen_save_ids_v1";
+const SEEN_MOD_IDS_KEY = "ezzframe_seen_mod_ids_v1";
+const SEEN_ANNOUNCEMENT_ID_KEY = "ezzframe_seen_announcement_id_v1";
+
+function readSeenIdSet(storageKey: string): Set<string> | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (raw === null) return null;
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return null;
+    return new Set(arr.filter((v): v is string => typeof v === "string"));
+  } catch {
+    return null;
+  }
+}
+
+function writeSeenIdSet(storageKey: string, ids: Iterable<string>) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const DEFAULT_OPTI_CONFIG: OptiScalerConfig = {
   upscaler: "fsr4",
@@ -139,6 +169,16 @@ export default function App() {
   const [installedSaves, setInstalledSaves] = useState<SaveFileManifest[]>([]);
   const [busySaveKey, setBusySaveKey] = useState<string | null>(null);
   const [savesResetTick, setSavesResetTick] = useState(0);
+
+  // Automatic per-section new catalog items + remote GitHub community announcement
+  const [sectionNotice, setSectionNotice] = useState<{
+    section: "arabic" | "saves" | "mods";
+    storageKey: string;
+    allIds: string[];
+    rows: CatalogNoticeRow[];
+  } | null>(null);
+  const [communityAnnouncement, setCommunityAnnouncement] =
+    useState<CommunityAnnouncement | null>(null);
 
   // View router: null = Full Library Grid; string = Game Detail View
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -641,6 +681,119 @@ export default function App() {
       void loadSaveCatalog(false);
     }
   }, [activeSection, saveCatalog, loadingSaves, loadSaveCatalog]);
+
+  // Fetch optional remote community announcement from GitHub (announcements.json) once on startup
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getCommunityAnnouncement()
+      .then((ann) => {
+        if (cancelled || !ann || !ann.active || !ann.id) return;
+        let seenId: string | null = null;
+        try {
+          seenId = window.localStorage.getItem(SEEN_ANNOUNCEMENT_ID_KEY);
+        } catch {
+          seenId = null;
+        }
+        if (seenId !== ann.id) {
+          setCommunityAnnouncement(ann);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Auto-Diff: Detect newly added Arabic patches when the user opens the Arabic section
+  useEffect(() => {
+    if (activeSection !== "arabic" || !arabicCatalog || arabicCatalog.games.length === 0) {
+      return;
+    }
+    const allIds = arabicCatalog.games.map((g) => g.id);
+    const seen = readSeenIdSet(SEEN_ARABIC_IDS_KEY);
+    if (seen === null) {
+      writeSeenIdSet(SEEN_ARABIC_IDS_KEY, allIds);
+      return;
+    }
+    const added = arabicCatalog.games.filter((g) => !seen.has(g.id));
+    if (added.length > 0) {
+      setSectionNotice({
+        section: "arabic",
+        storageKey: SEEN_ARABIC_IDS_KEY,
+        allIds,
+        rows: added.map((g) => ({
+          title: g.name,
+          detail: g.translator
+            ? `${t.sectionNewArabicItemDetail} · ${g.translator}`
+            : t.sectionNewArabicItemDetail,
+        })),
+      });
+    }
+  }, [activeSection, arabicCatalog, t.sectionNewArabicItemDetail]);
+
+  // Auto-Diff: Detect newly added Save Files (grouped by game) when the user opens the Saves section
+  useEffect(() => {
+    if (activeSection !== "saves" || !saveCatalog || saveCatalog.saves.length === 0) {
+      return;
+    }
+    const allIds = saveCatalog.saves.map((s) => s.id);
+    const seen = readSeenIdSet(SEEN_SAVE_IDS_KEY);
+    if (seen === null) {
+      writeSeenIdSet(SEEN_SAVE_IDS_KEY, allIds);
+      return;
+    }
+    const added = saveCatalog.saves.filter((s) => !seen.has(s.id));
+    if (added.length > 0) {
+      const grouped = new Map<string, { name: string; count: number; firstTitle: string }>();
+      for (const s of added) {
+        const key = (s.steamAppId?.trim() || s.name.trim().toLowerCase());
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          grouped.set(key, { name: s.name, count: 1, firstTitle: s.title });
+        }
+      }
+      setSectionNotice({
+        section: "saves",
+        storageKey: SEEN_SAVE_IDS_KEY,
+        allIds,
+        rows: Array.from(grouped.values()).map((g) => ({
+          title: g.name,
+          detail:
+            g.count === 1
+              ? g.firstTitle || t.savesCountSingle
+              : `${g.count} ${t.savesCountMany}`,
+        })),
+      });
+    }
+  }, [activeSection, saveCatalog, t.savesCountMany, t.savesCountSingle]);
+
+  // Auto-Diff: Detect newly added Mod profiles when the user opens the Mods section
+  useEffect(() => {
+    if (activeSection !== "mods" || modCatalog.length === 0) {
+      return;
+    }
+    const allIds = modCatalog.map((m) => m.profileId);
+    const seen = readSeenIdSet(SEEN_MOD_IDS_KEY);
+    if (seen === null) {
+      writeSeenIdSet(SEEN_MOD_IDS_KEY, allIds);
+      return;
+    }
+    const added = modCatalog.filter((m) => !seen.has(m.profileId));
+    if (added.length > 0) {
+      setSectionNotice({
+        section: "mods",
+        storageKey: SEEN_MOD_IDS_KEY,
+        allIds,
+        rows: added.map((m) => ({
+          title: m.name,
+          detail: m.engineLabel || t.sectionNewModItemDetail,
+        })),
+      });
+    }
+  }, [activeSection, modCatalog, t.sectionNewModItemDetail]);
 
   const handleImportSpecificZip = useCallback(
     async (zipPath: string) => {
@@ -1607,10 +1760,19 @@ export default function App() {
     }
     setBusySaveKey(entry.id);
     try {
-      await api.installSaveFile(entry.id, targetDir, matchedGameId);
+      const manifest = await api.installSaveFile(
+        entry.id,
+        targetDir,
+        matchedGameId
+      );
       const installed = await api.getInstalledSaves();
       setInstalledSaves(installed);
-      pushToast("ok", t.toastSaveInstalled);
+      pushToast(
+        "ok",
+        manifest.reboundSteamId
+          ? t.toastSaveInstalledRebound
+          : t.toastSaveInstalled
+      );
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -1660,7 +1822,7 @@ export default function App() {
     const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
     setBusySaveKey(`local-${saveId}`);
     try {
-      await api.installLocalSaveFile({
+      const manifest = await api.installLocalSaveFile({
         savePath,
         targetDir,
         gameName: folderName,
@@ -1669,7 +1831,12 @@ export default function App() {
       });
       const installed = await api.getInstalledSaves();
       setInstalledSaves(installed);
-      pushToast("ok", t.toastSaveInstalled);
+      pushToast(
+        "ok",
+        manifest.reboundSteamId
+          ? t.toastSaveInstalledRebound
+          : t.toastSaveInstalled
+      );
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -1709,7 +1876,7 @@ export default function App() {
     const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
     setBusySaveKey(`local-${saveId}`);
     try {
-      await api.installLocalSaveFile({
+      const manifest = await api.installLocalSaveFile({
         savePath,
         targetDir,
         gameName,
@@ -1718,7 +1885,12 @@ export default function App() {
       });
       const installed = await api.getInstalledSaves();
       setInstalledSaves(installed);
-      pushToast("ok", t.toastSaveInstalled);
+      pushToast(
+        "ok",
+        manifest.reboundSteamId
+          ? t.toastSaveInstalledRebound
+          : t.toastSaveInstalled
+      );
     } catch (e) {
       pushToast("err", String(e));
     } finally {
@@ -2301,6 +2473,27 @@ export default function App() {
                         </div>
                       )}
 
+                      {/* Native Frame Generation Requirement + RTX 2000/3000 Unlock Notice */}
+                      {selectedAnalysis.dlssgGeneration === "notFound" ? (
+                        <div className="p-4 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/35 space-y-1.5">
+                          <div className="text-[14px] font-medium text-[#e0a346]">
+                            {t.fgNotFoundWarningTitle}
+                          </div>
+                          <p className="text-[13px] text-[#ededed]/85 leading-[1.7]">
+                            {t.fgNotFoundWarningBody}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="px-4 py-3.5 rounded-xl bg-[#1a1a1c] border border-white/[0.08] space-y-1">
+                          <div className="text-[13px] font-medium text-[#ededed]">
+                            {t.fgNativeRequirementTitle}
+                          </div>
+                          <p className="text-[13px] text-[#a1a1a6] leading-[1.7]">
+                            {t.fgNativeRequirementBody}
+                          </p>
+                        </div>
+                      )}
+
                       {selectedAnalysis.dlssgGeneration === "genA" && (
                         <div className="p-4 rounded-xl bg-[#1a1a1c] border border-[#e0a346]/35 space-y-3">
                           <p className="text-[14px] text-[#e9c486] leading-[1.65]">
@@ -2657,6 +2850,77 @@ export default function App() {
           lang={lang}
           appVersion={boot.appVersion}
           onDismiss={handleDismissWhatsNew}
+        />
+      )}
+
+      {!showWhatsNew && sectionNotice && (
+        <CatalogUpdatesModal
+          title={
+            sectionNotice.section === "arabic"
+              ? t.sectionNewArabicTitle
+              : sectionNotice.section === "saves"
+                ? t.sectionNewSavesTitle
+                : t.sectionNewModsTitle
+          }
+          countBadge={`+${sectionNotice.rows.length}`}
+          body={t.sectionNewSubtitle}
+          rows={sectionNotice.rows}
+          dismissLabel={t.sectionNewDismiss}
+          closeAriaLabel={t.close}
+          onDismiss={() => {
+            writeSeenIdSet(sectionNotice.storageKey, sectionNotice.allIds);
+            setSectionNotice(null);
+          }}
+        />
+      )}
+
+      {!showWhatsNew && !sectionNotice && communityAnnouncement && (
+        <CatalogUpdatesModal
+          title={
+            (lang === "ar"
+              ? communityAnnouncement.titleAr || communityAnnouncement.titleEn
+              : communityAnnouncement.titleEn || communityAnnouncement.titleAr) ||
+            t.announcementFallbackTitle
+          }
+          body={
+            lang === "ar"
+              ? communityAnnouncement.bodyAr || communityAnnouncement.bodyEn
+              : communityAnnouncement.bodyEn || communityAnnouncement.bodyAr
+          }
+          rows={communityAnnouncement.items.map((item) => ({
+            title:
+              lang === "ar"
+                ? item.titleAr || item.titleEn
+                : item.titleEn || item.titleAr,
+            detail:
+              lang === "ar"
+                ? item.detailAr || item.detailEn
+                : item.detailEn || item.detailAr,
+          }))}
+          dismissLabel={t.sectionNewDismiss}
+          closeAriaLabel={t.close}
+          actionLabel={
+            lang === "ar"
+              ? communityAnnouncement.actionLabelAr ||
+                communityAnnouncement.actionLabelEn
+              : communityAnnouncement.actionLabelEn ||
+                communityAnnouncement.actionLabelAr
+          }
+          actionUrl={communityAnnouncement.actionUrl}
+          onOpenExternal={(url) => {
+            api.openExternalUrl(url).catch((e) => pushToast("err", String(e)));
+          }}
+          onDismiss={() => {
+            try {
+              window.localStorage.setItem(
+                SEEN_ANNOUNCEMENT_ID_KEY,
+                communityAnnouncement.id
+              );
+            } catch {
+              // Ignore storage errors
+            }
+            setCommunityAnnouncement(null);
+          }}
         />
       )}
 

@@ -52,11 +52,11 @@ export function WhatsNewModal({
       onClick={onDismiss}
     >
       <div
-        className="w-full max-w-[468px] rounded-2xl bg-[#1a1a1c] border border-white/[0.1] overflow-hidden"
+        className="w-full max-w-[468px] max-h-[75vh] flex flex-col rounded-2xl bg-[#1a1a1c] border border-white/[0.1] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header — quiet, matching SupportModal chrome */}
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+        {/* Header — fixed, quiet */}
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <h3
               id="whats-new-modal-title"
@@ -82,9 +82,9 @@ export function WhatsNewModal({
           </button>
         </div>
 
-        {/* Highlights — quiet numbered hairline rows */}
-        <div className="p-5 space-y-5">
-          <ol className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+        {/* Highlights — scrollable fixed-height list */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-2">
+          <ol className="divide-y divide-white/[0.08]">
             {notes.items.map((item, idx) => {
               const title = isArabic ? item.titleAr : item.titleEn;
               const detail = isArabic ? item.detailAr : item.detailEn;
@@ -105,7 +105,10 @@ export function WhatsNewModal({
               );
             })}
           </ol>
+        </div>
 
+        {/* Footer — fixed */}
+        <div className="px-5 py-4 border-t border-white/[0.08] shrink-0">
           <button
             type="button"
             onClick={onDismiss}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "active": false,
+  "id": "community-star-2027-01",
+  "titleAr": "رسالة من المطور",
+  "titleEn": "Message from the Developer",
+  "bodyAr": "شكراً لاستخدامك EzzFrame. إذا أعجبك التطبيق وساعدك، يمكنك دعمنا بوضع نجمة (Star) على صفحتنا في GitHub.",
+  "bodyEn": "Thank you for using EzzFrame. If the app helped you, consider supporting the project by starring our GitHub repository.",
+  "items": [],
+  "actionLabelAr": "تقييم التطبيق بنجمة على GitHub",
+  "actionLabelEn": "Star EzzFrame on GitHub",
+  "actionUrl": "https://github.com/berylm7/EzzFrame"
+}

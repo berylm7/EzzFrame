@@ -368,6 +368,16 @@ export function ArabicPatchesView({
           </div>
         </div>
 
+        {/* Concise pre-install guidance for .exe installers, custom launchers, and in-game language switching */}
+        <div className="px-4 py-3.5 rounded-xl bg-[#1a1a1c] border border-white/[0.08] space-y-1.5">
+          <div className="text-[13px] font-medium text-[#ededed]">
+            {t.arabicUsageGuideTitle}
+          </div>
+          <p className="text-[13px] text-[#a1a1a6] leading-[1.7]">
+            {t.arabicUsageGuideBody}
+          </p>
+        </div>
+
         {/* Post-install translator instructions (shown after native .tarib direct install) */}
         {installNote && (
           <div className="p-4 rounded-xl bg-[#1a1a1c] border border-[#4cc38a]/35 flex items-start justify-between gap-4">

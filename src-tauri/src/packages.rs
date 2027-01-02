@@ -2,7 +2,8 @@ use crate::http::{
     download_file_with_progress, get_text_with_retry, resolve_redirect_url_with_retry,
 };
 use crate::models::{
-    AppError, AppUpdateInfo, DownloadProgressEvent, PackageCapabilities, PackageInfo,
+    AppError, AppUpdateInfo, CommunityAnnouncement, DownloadProgressEvent, PackageCapabilities,
+    PackageInfo,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -18,6 +19,31 @@ pub const GITHUB_LATEST_RELEASE_URL: &str =
 
 pub const APP_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/berylm7/EzzFrame/releases/latest";
+
+pub const COMMUNITY_ANNOUNCEMENT_URL: &str =
+    "https://raw.githubusercontent.com/berylm7/EzzFrame/main/announcements.json";
+
+pub fn parse_community_announcement_json(raw: &str) -> Option<CommunityAnnouncement> {
+    let clean = raw.trim_start_matches('\u{FEFF}');
+    let mut parsed: CommunityAnnouncement = serde_json::from_str(clean).ok()?;
+    if !parsed.active || parsed.id.trim().is_empty() {
+        return None;
+    }
+    if let Some(ref url) = parsed.action_url {
+        let trimmed = url.trim();
+        if !trimmed.starts_with("https://") {
+            parsed.action_url = None;
+        } else {
+            parsed.action_url = Some(trimmed.to_string());
+        }
+    }
+    Some(parsed)
+}
+
+pub fn fetch_community_announcement() -> Option<CommunityAnnouncement> {
+    let (body, _) = get_text_with_retry(COMMUNITY_ANNOUNCEMENT_URL, &[], 1).ok()?;
+    parse_community_announcement_json(&body)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubReleaseInfo {
@@ -714,6 +740,26 @@ mod tests {
         assert_eq!(
             assets[0].browser_download_url,
             "https://github.com/berylm7/EzzFrame/releases/download/v1.5.1/EzzFrame_1.5.1_x64-setup.exe"
+        );
+    }
+
+    #[test]
+    fn parses_community_announcement_and_sanitizes_url() {
+        let inactive = r#"{"schemaVersion":1,"active":false,"id":"a1","titleAr":"test"}"#;
+        assert!(parse_community_announcement_json(inactive).is_none());
+
+        let active_unsafe = r#"\u{FEFF}"#;
+        let _ = active_unsafe;
+        let raw = "\u{FEFF}{\"schemaVersion\":1,\"active\":true,\"id\":\"msg-1\",\"titleAr\":\"رسالة للمجتمع\",\"bodyAr\":\"ادعم التطبيق بنجمة\",\"actionUrl\":\"javascript:alert(1)\"}";
+        let parsed = parse_community_announcement_json(raw).unwrap();
+        assert_eq!(parsed.id, "msg-1");
+        assert!(parsed.action_url.is_none());
+
+        let raw_ok = "{\"schemaVersion\":1,\"active\":true,\"id\":\"msg-2\",\"titleAr\":\"تحديث\",\"actionUrl\":\"https://github.com/berylm7/EzzFrame\"}";
+        let parsed_ok = parse_community_announcement_json(raw_ok).unwrap();
+        assert_eq!(
+            parsed_ok.action_url.as_deref(),
+            Some("https://github.com/berylm7/EzzFrame")
         );
     }
 }

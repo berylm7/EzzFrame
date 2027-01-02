@@ -16,6 +16,43 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.4",
+    items: [
+      {
+        titleAr: "تطوير نظام ملفات الحفظ + ربط تلقائي لحساب Steam في Sekiro و Elden Ring",
+        detailAr:
+          "إعادة توقيع تلقائية لملفات FromSoftware (.sl2) برقم SteamID64 وإعادة حساب MD5 لمنع تعليق التحميل، مع فحص أمان الأرشيفات، وخيار اختيار مجلد الحساب عند تعدد الحسابات",
+        titleEn: "Upgraded Save Files engine + automatic SteamID64/MD5 re-signing for Sekiro & Elden Ring",
+        detailEn:
+          "Automatically re-signs unencrypted FromSoftware (.sl2) saves with your SteamID64 and updated MD5 checksums, adds archive safety checks, and lets you choose between multiple detected profile folders",
+      },
+      {
+        titleAr: "إشعار تلقائي بالإضافات الجديدة داخل الأقسام + نافذة رسائل المجتمع",
+        detailAr:
+          "عند إضافة تعريبات أو تخزينات أو ألعاب مودات جديدة بدون تحديث التطبيق، تظهر قائمة مختصرة ثابتة الحجم وقابلة للتمرير، كما تم تحسين نافذة «ما الجديد» وإضافة دعم رسائل المطور من GitHub",
+        titleEn: "Automatic new-additions list per section + remote developer announcements",
+        detailEn:
+          "Automatically highlights newly added Arabic patches, saves, and mod profiles in a compact scrollable modal without app updates, plus fixed-height scrolling in What's New and remote GitHub announcements",
+      },
+      {
+        titleAr: "تحسين الإعداد الموصى به في توليد الإطارات (2X + مطابق للأصلي + نمط C)",
+        detailAr:
+          "تحديث خيار Recommended ليعتمد مضاعف 2X مع مستوى التحسين 1 (مطابق للأصلي) ونمط المعالجة السريع C لأفضل ثبات وسلاسة، مع توضيح عمل Frame Generation على كروت RTX 3000 و 2000",
+        titleEn: "Refined Frame Generation Recommended preset (2X + Bit-exact + Preset C)",
+        detailEn:
+          "Updated the Recommended preset to 2X multiplier, tier 1 (Bit-exact), and fast Preset C, along with clear guidance explaining native Frame Gen requirements and RTX 3000/2000 support",
+      },
+      {
+        titleAr: "توضيحات أوضح في DLSS Swapper وتعريب الألعاب",
+        detailAr:
+          "إضافة شرح مختصر لفائدة ترقية ملفات DLSS في الألعاب القديمة، وتوجيه مهم في قسم التعريب حول قراءة تعليمات ملفات .exe وتبديل اللغة داخل اللعبة عند الحاجة",
+        titleEn: "Clearer guidance in DLSS Swapper and Arabic Patches",
+        detailEn:
+          "Added a concise explanation of DLSS Swapper's image clarity and performance benefits, plus pre-install guidance for Arabic .exe installers, dedicated launchers, and in-game language switching",
+      },
+    ],
+  },
+  {
     version: "1.6.3",
     items: [
       {

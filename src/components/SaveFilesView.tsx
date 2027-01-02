@@ -102,6 +102,9 @@ export function SaveFilesView({
   const [resolvedPaths, setResolvedPaths] = useState<
     Record<string, ResolvedSavePath>
   >({});
+  const [selectedDirsByGroup, setSelectedDirsByGroup] = useState<
+    Record<string, string>
+  >({});
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -280,7 +283,18 @@ export function SaveFilesView({
         .map((e) => resolvedPaths[e.id])
         .find((r) => r?.resolvedDir) ?? null;
 
-    const resolvedDirKey = normalizeDirPath(firstResolved?.resolvedDir);
+    const candidateDirs = Array.from(
+      new Set(
+        activeGroup.entries
+          .flatMap((e) => resolvedPaths[e.id]?.candidateDirs ?? [])
+          .filter(Boolean)
+      )
+    );
+    const userSelectedDir = selectedDirsByGroup[activeGroup.groupKey] ?? null;
+
+    const resolvedDirKey = normalizeDirPath(
+      userSelectedDir ?? firstResolved?.resolvedDir
+    );
     const activeInstalledManifest =
       activeGroup.entries
         .map((e) => manifestMap.get(e.id))
@@ -293,10 +307,28 @@ export function SaveFilesView({
 
     const firstInstalledDir = activeInstalledManifest?.targetDir ?? null;
     const primaryFolder =
+      userSelectedDir ??
       firstInstalledDir ??
       (firstResolved?.exists ? firstResolved.resolvedDir : null);
     const effectiveTargetDir =
-      firstInstalledDir ?? firstResolved?.resolvedDir ?? null;
+      userSelectedDir ??
+      firstInstalledDir ??
+      firstResolved?.resolvedDir ??
+      null;
+
+    const handlePickCustomFolder = async () => {
+      try {
+        const picked = await api.pickFolder(t.savesLocalSelectTarget);
+        if (picked) {
+          setSelectedDirsByGroup((prev) => ({
+            ...prev,
+            [activeGroup.groupKey]: picked,
+          }));
+        }
+      } catch {
+        // User cancelled or dialog unavailable
+      }
+    };
 
     const hasSteamCloudWarning = activeGroup.entries.some(
       (e) => e.steamCloudWarning
@@ -478,6 +510,14 @@ export function SaveFilesView({
                                   v{entry.version}
                                 </bdi>
                               )}
+                              {entry.requiredVersion && (
+                                <span className="text-[11px] text-[#a1a1a6] bg-white/[0.05] border border-white/[0.08] px-1.5 py-0.5 rounded">
+                                  {t.savesRequiresVersionPrefix}{" "}
+                                  <bdi dir="ltr" className="font-mono-data">
+                                    {entry.requiredVersion}
+                                  </bdi>
+                                </span>
+                              )}
                               {installed && (
                                 <span className="text-[12px] font-medium text-[#4cc38a]">
                                   {t.savesInstalledBadge}
@@ -543,7 +583,9 @@ export function SaveFilesView({
                                 onClick={() =>
                                   onInstallEntry(
                                     entry,
-                                    resolved?.resolvedDir ?? null,
+                                    userSelectedDir ??
+                                      resolved?.resolvedDir ??
+                                      null,
                                     matchedGame?.id ?? null
                                   )
                                 }
@@ -551,7 +593,7 @@ export function SaveFilesView({
                               >
                                 {isBusy
                                   ? t.savesInstalling
-                                  : resolved?.resolvedDir
+                                  : (userSelectedDir ?? resolved?.resolvedDir)
                                     ? t.savesInstallAction
                                     : t.savesPickFolderAndInstall}
                               </button>
@@ -584,6 +626,14 @@ export function SaveFilesView({
                             activeInstalledManifest.gameName
                         )}
                       </p>
+                      {activeInstalledManifest.reboundSteamId && (
+                        <div className="text-[12px] text-[#4cc38a]/90 pt-0.5 leading-[1.5]">
+                          {t.savesReboundBadge}{" "}
+                          <bdi dir="ltr" className="font-mono-data text-[#a1a1a6]">
+                            ({activeInstalledManifest.reboundSteamId})
+                          </bdi>
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -641,16 +691,63 @@ export function SaveFilesView({
 
                 {/* Quiet Metadata & Notes */}
                 <div className="pt-4 border-t border-white/[0.08] space-y-3 text-[13px]">
-                  {firstResolved?.resolvedDir && (
+                  {candidateDirs.length > 1 && (
+                    <div className="space-y-1.5">
+                      <label className="block text-[12px] text-[#d8aa5b] leading-[1.5]">
+                        {t.savesSelectAccountFolder}
+                      </label>
+                      <select
+                        dir="ltr"
+                        value={effectiveTargetDir ?? ""}
+                        onChange={(e) =>
+                          setSelectedDirsByGroup((prev) => ({
+                            ...prev,
+                            [activeGroup.groupKey]: e.target.value,
+                          }))
+                        }
+                        className="w-full h-8 px-2 rounded-lg bg-[#141415] border border-white/[0.12] font-mono-data text-[11px] text-[#ededed] focus:border-white/30 transition-colors"
+                      >
+                        {candidateDirs.map((dir) => {
+                          const label =
+                            dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+                          return (
+                            <option key={dir} value={dir}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                        {userSelectedDir &&
+                          !candidateDirs.includes(userSelectedDir) && (
+                            <option value={userSelectedDir}>
+                              {userSelectedDir
+                                .split(/[\\/]/)
+                                .filter(Boolean)
+                                .pop() ?? userSelectedDir}
+                            </option>
+                          )}
+                      </select>
+                    </div>
+                  )}
+
+                  {effectiveTargetDir && (
                     <div className="space-y-1">
-                      <div className="text-[12px] text-[#7e7e85]">
-                        {t.savesDetectedPathLabel}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] text-[#7e7e85]">
+                          {t.savesDetectedPathLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handlePickCustomFolder()}
+                          className="text-[11px] text-[#a1a1a6] hover:text-[#ededed] underline underline-offset-4 decoration-white/20 hover:decoration-white/50 transition-colors cursor-pointer"
+                        >
+                          {t.savesChangeFolder}
+                        </button>
                       </div>
                       <div
                         dir="ltr"
                         className="font-mono-data text-[12px] text-[#a1a1a6] break-all leading-[1.55]"
                       >
-                        {firstResolved.resolvedDir}
+                        {effectiveTargetDir}
                       </div>
                     </div>
                   )}

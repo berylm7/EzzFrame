@@ -114,6 +114,21 @@ export interface Dictionary {
   uninstalling: string;
   swapperTitle: string;
   swapperSubtitle: string;
+  swapperBenefitNote: string;
+  fgNativeRequirementTitle: string;
+  fgNativeRequirementBody: string;
+  fgNotFoundWarningTitle: string;
+  fgNotFoundWarningBody: string;
+  arabicUsageGuideTitle: string;
+  arabicUsageGuideBody: string;
+  sectionNewArabicTitle: string;
+  sectionNewSavesTitle: string;
+  sectionNewModsTitle: string;
+  sectionNewSubtitle: string;
+  sectionNewDismiss: string;
+  sectionNewArabicItemDetail: string;
+  sectionNewModItemDetail: string;
+  announcementFallbackTitle: string;
   swapperRefreshList: string;
   swapperLoadingManifest: string;
   swapperNoDllsFound: string;
@@ -297,7 +312,12 @@ export interface Dictionary {
   savesFilterChapters: string;
   savesAvailableTitle: string;
   savesDetectedPathLabel: string;
+  savesSelectAccountFolder: string;
+  savesChangeFolder: string;
+  savesReboundBadge: string;
+  savesRequiresVersionPrefix: string;
   toastSaveInstalled: string;
+  toastSaveInstalledRebound: string;
   toastSaveRestored: string;
   toastSaveExported: string;
   rtx40MfgTitle: string;
@@ -478,7 +498,8 @@ export const dict: Record<Lang, Dictionary> = {
     removeGame: "إزالة من القائمة",
     modeSectionTitle: "وضع التشغيل",
     presetRecommended: "متوازن (موصى به)",
-    presetRecommendedDesc: "صورة مطابقة للأصلي مع سلاسة عالية",
+    presetRecommendedDesc:
+      "مضاعف 2X مع تحسين مطابق للأصلي (1) ونمط المعالجة السريع (C)",
     presetMaxPerf: "أقصى أداء",
     presetMaxPerfDesc: "أعلى معدل إطارات ممكن للألعاب الثقيلة",
     presetXess: "محرك XeSS البديل",
@@ -536,6 +557,25 @@ export const dict: Record<Lang, Dictionary> = {
     swapperTitle: "تبديل إصدارات DLSS",
     swapperSubtitle:
       "اختر أحدث إصدار رسمي موقّع من NVIDIA لكل مكتبة موجودة داخل اللعبة مع حفظ نسخة احتياطية تلقائية.",
+    swapperBenefitNote:
+      "الفائدة: ترقية ملفات DLSS في الألعاب التي لم يحدّثها مطوّروها إلى إصدارات أحدث لتحسين وضوح الصورة وتقليل التشويش ورفع الأداء.",
+    fgNativeRequirementTitle: "معلومة مهمة حول توليد الإطارات",
+    fgNativeRequirementBody:
+      "يعمل هذا القسم فقط على الألعاب التي تحتوي أصلاً على ميزة DLSS Frame Generation (ولا يضيفها للعبة لا تدعمها أساساً). وظيفته فتح الميزة المخصصة أصلاً لكروت RTX 4000 و 5000 لتعمل على الكروت الأقدم مثل RTX 3000 و RTX 2000.",
+    fgNotFoundWarningTitle: "هذه اللعبة لا تحتوي على DLSS Frame Generation أصلياً",
+    fgNotFoundWarningBody:
+      "لم يتم العثور على ملف nvngx_dlssg.dll داخل مجلد اللعبة. توليد الإطارات هنا يفتح الميزة الموجودة مسبقاً في اللعبة لتعمل على كروت RTX 3000 و 2000، ولا يضيفها للألعاب التي لا تدعم Frame Generation أصلاً.",
+    arabicUsageGuideTitle: "توجيه مهم قبل وبعد تثبيت التعريب",
+    arabicUsageGuideBody:
+      "اقرأ التعليمات والمتطلبات داخل برنامج التعريب (.exe) وملاحظات اللعبة بعناية؛ فبعض التعريبات تحتاج تشغيل اللعبة من مشغّل خاص داخل مجلد اللعبة. كما أن اللغة العربية لا تتفعّل تلقائياً دائماً، وأحياناً يلزم الدخول لقائمة اللغات داخل اللعبة وتبديل اللغة (مثل اليابانية أو لغة أخرى يحددها المترجم) لتظهر العربية.",
+    sectionNewArabicTitle: "تعريبات جديدة أُضيفت مؤخراً",
+    sectionNewSavesTitle: "تخزينات جديدة أُضيفت مؤخراً",
+    sectionNewModsTitle: "ألعاب مودات جديدة أُضيفت مؤخراً",
+    sectionNewSubtitle: "تمت إضافة هذه الألعاب إلى الكتالوج تلقائياً منذ آخر زيارة لك:",
+    sectionNewDismiss: "حسناً",
+    sectionNewArabicItemDetail: "تعريب جديد جاهز للتركيب",
+    sectionNewModItemDetail: "دعم مودات جديد",
+    announcementFallbackTitle: "رسالة من المطور",
     swapperRefreshList: "تحديث قائمة الإصدارات",
     swapperLoadingManifest: "جاري جلب أحدث قائمة إصدارات رسمية",
     swapperNoDllsFound:
@@ -775,7 +815,13 @@ export const dict: Record<Lang, Dictionary> = {
     savesFilterChapters: "بحث في الفصول",
     savesAvailableTitle: "التخزينات والفصول",
     savesDetectedPathLabel: "مسار الحفظ",
+    savesSelectAccountFolder: "تم اكتشاف أكثر من حساب — اختر مجلدك:",
+    savesChangeFolder: "تغيير المجلد",
+    savesReboundBadge: "تم ربط التخزينة بحسابك تلقائياً",
+    savesRequiresVersionPrefix: "إصدار اللعبة:",
     toastSaveInstalled: "تم تركيب ملف الحفظ وحفظ نسخة احتياطية",
+    toastSaveInstalledRebound:
+      "تم تركيب ملف الحفظ وربطه بحسابك تلقائياً (SteamID + MD5)",
     toastSaveRestored: "تمت استعادة تخزينتك الأصلية",
     toastSaveExported: "تم حفظ النسخة الاحتياطية بنجاح",
     rtx40MfgTitle: "مضاعفة الإطارات لكروت RTX 4000",
@@ -970,7 +1016,8 @@ export const dict: Record<Lang, Dictionary> = {
     removeGame: "Remove",
     modeSectionTitle: "Performance mode",
     presetRecommended: "Balanced (Recommended)",
-    presetRecommendedDesc: "Bit-exact image quality with smooth frames",
+    presetRecommendedDesc:
+      "2X multiplier with bit-exact tier (1) and fast render preset (C)",
     presetMaxPerf: "Max Performance",
     presetMaxPerfDesc: "Highest framerate for demanding games",
     presetXess: "XeSS-FG Alternative",
@@ -1028,6 +1075,25 @@ export const dict: Record<Lang, Dictionary> = {
     swapperTitle: "DLSS Swapper",
     swapperSubtitle:
       "Upgrade any detected upscaler DLL in this game to an official signed version with automatic backup.",
+    swapperBenefitNote:
+      "Why use it: Upgrades outdated DLSS files in games whose developers stopped updating them, improving image sharpness, clarity, and performance.",
+    fgNativeRequirementTitle: "How Frame Generation works here",
+    fgNativeRequirementBody:
+      "This feature only works in games that already include native DLSS Frame Generation (it cannot add Frame Gen to games without built-in support). It unlocks the game's built-in RTX 4000 / 5000 Frame Generation so it runs on older GPUs such as RTX 3000 and RTX 2000.",
+    fgNotFoundWarningTitle: "No native DLSS Frame Generation detected in this game",
+    fgNotFoundWarningBody:
+      "nvngx_dlssg.dll was not found in this game folder. Frame Generation here unlocks a game's built-in Frame Gen for RTX 3000 / 2000 GPUs and cannot add it to titles that do not natively support it.",
+    arabicUsageGuideTitle: "Important note before & after installing Arabic patches",
+    arabicUsageGuideBody:
+      "Read the requirements and notes shown inside the translation .exe installer carefully — some patches require launching the game from a dedicated launcher placed in the game folder. Arabic also does not always activate automatically; you may need to open the in-game language settings and switch to another language (such as Japanese or whatever the translator specifies) for Arabic to appear.",
+    sectionNewArabicTitle: "New Arabic patches added",
+    sectionNewSavesTitle: "New save files added",
+    sectionNewModsTitle: "New mod-supported games added",
+    sectionNewSubtitle: "Added automatically to the catalog since your last visit:",
+    sectionNewDismiss: "Got it",
+    sectionNewArabicItemDetail: "New Arabic translation ready to install",
+    sectionNewModItemDetail: "New mod support profile",
+    announcementFallbackTitle: "Message from the developer",
     swapperRefreshList: "Refresh catalog",
     swapperLoadingManifest: "Loading official version catalog",
     swapperNoDllsFound:
@@ -1266,7 +1332,13 @@ export const dict: Record<Lang, Dictionary> = {
     savesFilterChapters: "Filter chapters",
     savesAvailableTitle: "Saves & chapters",
     savesDetectedPathLabel: "Save folder",
+    savesSelectAccountFolder: "Multiple profiles detected — select yours:",
+    savesChangeFolder: "Change folder",
+    savesReboundBadge: "Auto-bound to your Steam account",
+    savesRequiresVersionPrefix: "Game version:",
     toastSaveInstalled: "Save installed with backup",
+    toastSaveInstalledRebound:
+      "Save installed and auto-bound to your account (SteamID + MD5)",
     toastSaveRestored: "Original save restored",
     toastSaveExported: "Save backup exported",
     rtx40MfgTitle: "Multi-Frame Generation for RTX 4000",

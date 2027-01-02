@@ -45,8 +45,8 @@ use crate::mfg_unlocker::{
 };
 use crate::models::{
     AppError, AppUpdateInfo, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry,
-    ArabicPatchManifest, AutoUpdateResult, DlssManifestSummary, DlssMfgDriverOverride,
-    ModArchiveInspection,
+    ArabicPatchManifest, AutoUpdateResult, CommunityAnnouncement, DlssManifestSummary,
+    DlssMfgDriverOverride, ModArchiveInspection,
     DlssMfgDriverStatus, DlssPresetOverride, DlssPresetStatus, DownloadProgressEvent, GameAnalysis,
     GameArtwork, GameEntry, GameModStatus, GameSwappableDll, IniConfig, LogDiagnostics,
     ManifestDllRecord, MfgUnlockerGameStatus, MfgUnlockerPackageInfo, ModCatalogGame,
@@ -56,8 +56,8 @@ use crate::models::{
 };
 use crate::save_files::{
     download_and_verify_catalog_save, export_save_folder_to_zip, fetch_or_load_save_catalog,
-    install_save_from_file, normalize_dir_key, resolve_save_target_dir, restore_save_backup,
-    validate_save_target_dir,
+    install_save_from_file, install_save_from_file_with_options, normalize_dir_key,
+    resolve_save_target_dir, restore_save_backup, validate_save_target_dir, SaveInstallOptions,
 };
 use crate::nvapi_drs::{
     read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
@@ -70,7 +70,8 @@ use crate::optiscaler::{
 };
 use crate::packages::{
     check_app_update, detect_download_zips, download_release_zip_with_progress,
-    fetch_latest_github_release, import_package_zip, should_update_engine,
+    fetch_community_announcement, fetch_latest_github_release, import_package_zip,
+    should_update_engine,
 };
 use crate::scanner::{
     create_manual_game_entry, deduplicate_games, load_game_artwork, scan_all_games,
@@ -2446,6 +2447,14 @@ fn uninstall_arabic_patch_cmd(
 }
 
 #[tauri::command]
+async fn get_community_announcement_cmd() -> Option<CommunityAnnouncement> {
+    tauri::async_runtime::spawn_blocking(fetch_community_announcement)
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
 async fn get_save_catalog_cmd(
     force_refresh: bool,
     ctx: State<'_, Mutex<ManagerContext>>,
@@ -2560,7 +2569,13 @@ async fn install_save_file_cmd(
         let _ = guard.save();
     }
 
-    let install_res = install_save_from_file(
+    let install_options = SaveInstallOptions {
+        clean_before_extract: verified_entry.clean_before_extract,
+        expected_files: verified_entry.expected_files.clone(),
+        rebind_steam_id: verified_entry.rebind_steam_id.clone(),
+    };
+
+    let install_res = install_save_from_file_with_options(
         &verified_entry.id,
         &verified_entry.name,
         &verified_entry.title,
@@ -2573,6 +2588,7 @@ async fn install_save_file_cmd(
         matched_root.as_deref(),
         matched_exe.as_deref(),
         &backups_dir,
+        &install_options,
     );
     let _ = std::fs::remove_file(&tmp_file);
     let manifest = install_res?;
@@ -2927,6 +2943,7 @@ pub fn run() {
             install_local_arabic_patch_cmd,
             uninstall_arabic_patch_cmd,
             get_save_catalog_cmd,
+            get_community_announcement_cmd,
             get_installed_saves_cmd,
             resolve_save_path_cmd,
             install_save_file_cmd,

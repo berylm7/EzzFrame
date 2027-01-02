@@ -88,12 +88,15 @@ export function DlssSwapperTab({
     <div className="space-y-6">
       {/* Header row */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="space-y-1 max-w-xl">
+        <div className="space-y-1.5 max-w-2xl">
           <h2 className="text-[18px] font-medium text-[#ededed]">
             {t.swapperTitle}
           </h2>
           <p className="text-[14px] text-[#a1a1a6] leading-[1.65]">
             {t.swapperSubtitle}
+          </p>
+          <p className="text-[13px] text-[#7e7e85] leading-[1.65]">
+            {t.swapperBenefitNote}
           </p>
         </div>
 
