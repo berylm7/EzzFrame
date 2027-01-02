@@ -2135,6 +2135,7 @@ enum InstallTarget {
     GameRoot,
     ExeDir,
     GameSubdir(&'static str),
+    ExeSubdir(&'static str),
 }
 
 fn resolve_install_target(target: InstallTarget, game_root: &Path, exe_dir: &Path) -> PathBuf {
@@ -2142,6 +2143,7 @@ fn resolve_install_target(target: InstallTarget, game_root: &Path, exe_dir: &Pat
         InstallTarget::GameRoot => game_root.to_path_buf(),
         InstallTarget::ExeDir => exe_dir.to_path_buf(),
         InstallTarget::GameSubdir(sub) => game_root.join(sub),
+        InstallTarget::ExeSubdir(sub) => exe_dir.join(sub),
     }
 }
 
@@ -2171,7 +2173,8 @@ impl AssetMatcher {
         let is_supported = low.ends_with(".zip")
             || low.ends_with(".7z")
             || low.ends_with(".dll")
-            || low.ends_with(".exe");
+            || low.ends_with(".exe")
+            || low.ends_with(".jar");
         if !is_supported {
             return false;
         }
@@ -2331,7 +2334,8 @@ fn detect_aw2_modloader(root: &Path, exe_dir: &Path) -> bool {
 fn detect_control_loose_loader(root: &Path, exe_dir: &Path) -> bool {
     root.join("plugins").join("LooseFileLoader.asi").is_file()
         || exe_dir.join("plugins").join("LooseFileLoader.asi").is_file()
-        || (has_file_ci(root, "dinput8.dll") && root.join("data_pc").is_dir())
+        || has_file_ci(root, "LooseFileLoader.asi")
+        || has_file_ci(exe_dir, "LooseFileLoader.asi")
 }
 fn detect_willow2_sdk(root: &Path, _exe_dir: &Path) -> bool {
     root.join("Binaries")
@@ -2415,9 +2419,7 @@ fn detect_mafiatoolkit(root: &Path, _exe_dir: &Path) -> bool {
     root.join("MafiaToolkit").is_dir() || has_file_ci(root, "MafiaToolkit.exe")
 }
 fn detect_dxhr_modhook(root: &Path, exe_dir: &Path) -> bool {
-    has_file_ci(exe_dir, "dinput8.dll")
-        || has_file_ci(root, "dinput8.dll")
-        || root.join("mods").is_dir()
+    has_file_ci(exe_dir, "dinput8.dll") || has_file_ci(root, "dinput8.dll")
 }
 fn detect_sleepingdogs_loader(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "SDModLoader.exe") || has_file_ci(root, "dinput8.dll")
@@ -2425,8 +2427,6 @@ fn detect_sleepingdogs_loader(root: &Path, _exe_dir: &Path) -> bool {
 fn detect_fluffy_mm(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(root, "Modmanager.exe")
         || has_file_ci(&root.join("FluffyModManager"), "Modmanager.exe")
-        || has_file_ci(root, "ndmodloader.dll")
-        || has_file_ci(root, "version.dll")
 }
 fn detect_som_loader(root: &Path, exe_dir: &Path) -> bool {
     exe_dir.join("plugins").is_dir() || root.join("plugins").is_dir()
@@ -2549,9 +2549,9 @@ fn detect_rdr2_shdn(root: &Path, _exe_dir: &Path) -> bool {
         || has_file_ci(root, "ScriptHookRDR2DotNet2.asi")
 }
 fn detect_rdr2_ocu(root: &Path, _exe_dir: &Path) -> bool {
-    has_file_ci(root, "version.dll")
-        || root.join("lml").join("Online Content Unlocker").is_dir()
+    root.join("lml").join("Online Content Unlocker").is_dir()
         || dir_has_file_containing_ci(&root.join("lml"), "online_content")
+        || dir_has_file_containing_ci(&root.join("lml"), "online content unlocker")
 }
 fn detect_bepinex6_il2cpp(root: &Path, exe_dir: &Path) -> bool {
     root.join("BepInEx").join("core").join("BepInEx.Core.dll").is_file()
@@ -2592,9 +2592,7 @@ fn detect_p5r_costume_framework(root: &Path, _exe_dir: &Path) -> bool {
         .is_dir()
 }
 fn detect_ndmodloader(root: &Path, exe_dir: &Path) -> bool {
-    has_file_ci(root, "ndmodloader.dll")
-        || has_file_ci(exe_dir, "ndmodloader.dll")
-        || root.join("mods").is_dir()
+    has_file_ci(root, "ndmodloader.dll") || has_file_ci(exe_dir, "ndmodloader.dll")
 }
 fn detect_bannerlord_harmony(root: &Path, _exe_dir: &Path) -> bool {
     root.join("Modules").join("Bannerlord.Harmony").is_dir()
@@ -2653,6 +2651,84 @@ fn detect_nms_amumss(root: &Path, _exe_dir: &Path) -> bool {
 }
 fn detect_totalwar_rpfm(root: &Path, _exe_dir: &Path) -> bool {
     has_file_ci(&root.join("RPFM"), "rpfm_ui.exe") || has_file_ci(root, "rpfm_ui.exe")
+}
+fn detect_bepinex_config_manager(root: &Path, exe_dir: &Path) -> bool {
+    root.join("BepInEx")
+        .join("plugins")
+        .join("ConfigurationManager")
+        .join("ConfigurationManager.dll")
+        .is_file()
+        || has_file_ci(&root.join("BepInEx").join("plugins"), "ConfigurationManager.dll")
+        || exe_dir
+            .join("BepInEx")
+            .join("plugins")
+            .join("ConfigurationManager")
+            .join("ConfigurationManager.dll")
+            .is_file()
+}
+fn detect_redloader(root: &Path, exe_dir: &Path) -> bool {
+    root.join("_Redloader").is_dir() || exe_dir.join("_Redloader").is_dir()
+}
+fn detect_palworld_palschema(root: &Path, exe_dir: &Path) -> bool {
+    exe_dir.join("ue4ss").join("Mods").join("PalSchema").is_dir()
+        || root.join("ue4ss").join("Mods").join("PalSchema").is_dir()
+}
+fn detect_satisfactory_smm(root: &Path, _exe_dir: &Path) -> bool {
+    if has_file_ci(&root.join("SMM"), "SatisfactoryModManager.exe")
+        || has_file_ci(&root.join("SatisfactoryModManager"), "SatisfactoryModManager.exe")
+        || root.join("FactoryGame").join("Mods").join("SML").is_dir()
+    {
+        return true;
+    }
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local_app_data.trim();
+        if !trimmed.is_empty() {
+            let smm_dir = PathBuf::from(trimmed)
+                .join("Programs")
+                .join("satisfactory-mod-manager");
+            if has_file_ci(&smm_dir, "SatisfactoryModManager.exe") {
+                return true;
+            }
+        }
+    }
+    false
+}
+fn detect_obse64(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(exe_dir, "obse64_loader.exe") || has_file_ci(root, "obse64_loader.exe")
+}
+fn detect_gtav_gameconfig(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("mods"), "gameconfig.xml")
+        || root
+            .join("mods")
+            .join("update")
+            .join("update.rpf")
+            .is_file()
+}
+fn detect_gta4_fusionfix(root: &Path, exe_dir: &Path) -> bool {
+    root.join("plugins")
+        .join("GTAIV.EFLC.FusionFix.asi")
+        .is_file()
+        || exe_dir
+            .join("plugins")
+            .join("GTAIV.EFLC.FusionFix.asi")
+            .is_file()
+        || has_file_ci(root, "GTAIV.EFLC.FusionFix.asi")
+}
+fn detect_gtasa_cleo5(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(root, "CLEO.asi")
+        || has_file_ci(exe_dir, "CLEO.asi")
+        || root.join("cleo").is_dir()
+}
+fn detect_gta_modloader(root: &Path, exe_dir: &Path) -> bool {
+    has_file_ci(root, "modloader.asi")
+        || has_file_ci(exe_dir, "modloader.asi")
+        || root.join("modloader").is_dir()
+}
+fn detect_sts_basemod(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("mods"), "BaseMod.jar")
+}
+fn detect_sts_stslib(root: &Path, _exe_dir: &Path) -> bool {
+    has_file_ci(&root.join("mods"), "StSLib.jar")
 }
 
 fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
@@ -2797,43 +2873,120 @@ fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
                 spec: PrereqDownloadSpec::ManualDrop,
                 detect_fn: detect_gtav_packfile_limit,
             },
+            PrereqDef {
+                id: "gtav-gameconfig",
+                name: "Gameconfig (GTA V)",
+                description_ar: "تعديل ملف gameconfig.xml لمنع كراش GTA V عند إضافة عدد كبير من السيارات والمودات (يُطبّق عبر OpenIV داخل mods/update/update.rpf)",
+                description_en: "Custom gameconfig.xml to prevent crashes with heavy add-on vehicle/map setups (applied via OpenIV into mods/update/update.rpf)",
+                official_url: "https://www.gta5-mods.com/misc/gta-5-gameconfig-300-cars",
+                drop_hint_ar: Some("حمّل Gameconfig المناسب لإصدار لعبتك من GTA5-Mods وثبّته عبر OpenIV داخل mods/update/update.rpf"),
+                drop_hint_en: Some("Download the Gameconfig matching your GTA V build from GTA5-Mods and install it via OpenIV into mods/update/update.rpf"),
+                spec: PrereqDownloadSpec::ManualDrop,
+                detect_fn: detect_gtav_gameconfig,
+            },
         ],
-        ProfileKind::RockstarAsi { x64 } => vec![PrereqDef {
-            id: if x64 {
-                "ultimate-asi-loader-x64"
-            } else {
-                "ultimate-asi-loader-x86"
-            },
-            name: if x64 {
-                "Ultimate ASI Loader (x64)"
-            } else {
-                "Ultimate ASI Loader (x86)"
-            },
-            description_ar: "مشغّل ملفات .asi الأساسي — مفتوح المصدر ويُثبّت بضغطة زر من GitHub",
-            description_en: "Core .asi plugin loader — open-source, 1-click install from GitHub",
-            official_url: "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "ThirteenAG/Ultimate-ASI-Loader",
-                asset_match: if x64 {
-                    AssetMatcher::ExactOrFallback(
-                        "Ultimate-ASI-Loader-NoPDB_x64.zip",
-                        "Ultimate-ASI-Loader_x64.zip",
-                    )
+        ProfileKind::RockstarAsi { x64 } => {
+            let mut list = vec![PrereqDef {
+                id: if x64 {
+                    "ultimate-asi-loader-x64"
                 } else {
-                    AssetMatcher::ExactOrFallback(
-                        "Ultimate-ASI-Loader-NoPDB.zip",
-                        "Ultimate-ASI-Loader.zip",
-                    )
+                    "ultimate-asi-loader-x86"
                 },
-                extract_only_file: Some("dinput8.dll"),
-                create_subdirs: &["scripts"],
-                install_target: InstallTarget::ExeDir,
-                unwrap_single_root: false,
-            },
-            detect_fn: detect_asi_loader_exe,
-        }],
+                name: if x64 {
+                    "Ultimate ASI Loader (x64)"
+                } else {
+                    "Ultimate ASI Loader (x86)"
+                },
+                description_ar: "مشغّل ملفات .asi الأساسي — مفتوح المصدر ويُثبّت بضغطة زر من GitHub",
+                description_en: "Core .asi plugin loader — open-source, 1-click install from GitHub",
+                official_url: "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "ThirteenAG/Ultimate-ASI-Loader",
+                    asset_match: if x64 {
+                        AssetMatcher::ExactOrFallback(
+                            "Ultimate-ASI-Loader-NoPDB_x64.zip",
+                            "Ultimate-ASI-Loader_x64.zip",
+                        )
+                    } else {
+                        AssetMatcher::ExactOrFallback(
+                            "Ultimate-ASI-Loader-NoPDB.zip",
+                            "Ultimate-ASI-Loader.zip",
+                        )
+                    },
+                    extract_only_file: Some("dinput8.dll"),
+                    create_subdirs: &["scripts"],
+                    install_target: InstallTarget::ExeDir,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_asi_loader_exe,
+            }];
+            if profile_id == "gta4" {
+                list.push(PrereqDef {
+                    id: "gta4-fusionfix",
+                    name: "FusionFix (GTA IV)",
+                    description_ar: "الحزمة الأساسية لإصلاح مشاكل الرسوم والظلال والتوافق ومودات مجلد update/ في GTA IV — تُثبّت بضغطة زر",
+                    description_en: "Essential visual/bug fix & mod base for GTA IV (update/ + shaders) — 1-click install from GitHub",
+                    official_url: "https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "ThirteenAG/GTAIV.EFLC.FusionFix",
+                        asset_match: AssetMatcher::ExactOrFallback(
+                            "GTAIV.EFLC.FusionFix.zip",
+                            "GTAIV.EFLC.FusionFix.zip",
+                        ),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_gta4_fusionfix,
+                });
+            }
+            if profile_id == "gtasa" {
+                list.push(PrereqDef {
+                    id: "gtasa-cleo5",
+                    name: "CLEO 5 (GTA: San Andreas)",
+                    description_ar: "المشغّل الأساسي لمودات سكربتات .cs داخل مجلد cleo/ في GTA: San Andreas — يُثبّت بضغطة زر",
+                    description_en: "Core .cs script loader (cleo/) for GTA: San Andreas — 1-click install from GitHub",
+                    official_url: "https://github.com/cleolibrary/CLEO5/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "cleolibrary/CLEO5",
+                        asset_match: AssetMatcher::PrefixAndNotContains("SA.CLEO-v", "+"),
+                        extract_only_file: None,
+                        create_subdirs: &["cleo"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_gtasa_cleo5,
+                });
+            }
+            if matches!(profile_id, "gtasa" | "gtavc") {
+                list.push(PrereqDef {
+                    id: "gta-modloader",
+                    name: "ModLoader (GTA Classic)",
+                    description_ar: "مشغّل مودات مجلد modloader/ للسيارات والشخصيات والخرائط بدون تعديل الملفات الأصلية — يُثبّت بضغطة زر",
+                    description_en: "Non-destructive modloader/ folder plugin for cars, skins & assets — 1-click install from GitHub",
+                    official_url: "https://github.com/thelink2012/modloader/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "thelink2012/modloader",
+                        asset_match: AssetMatcher::ExactOrFallback("modloader.zip", "modloader.zip"),
+                        extract_only_file: None,
+                        create_subdirs: &["modloader"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_gta_modloader,
+                });
+            }
+            list
+        }
         ProfileKind::Cyberpunk2077 => vec![
             PrereqDef {
                 id: "red4ext",
@@ -3165,37 +3318,60 @@ fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
                 detect_fn: detect_fo76_quickconfig,
             }],
         },
-        ProfileKind::ReEngine(asset_name) => vec![
-            PrereqDef {
-                id: "reframework",
-                name: "REFramework",
-                description_ar: "المشغّل المفتوح المصدر لمودات السكربتات (.lua) والـ Loose File Loader — يُثبّت بضغطة زر من GitHub",
-                description_en: "Open-source loader for .lua script mods, plugins & Loose File Loader — 1-click install from GitHub",
-                official_url: "https://github.com/praydog/REFramework/releases",
-                drop_hint_ar: None,
-                drop_hint_en: None,
-                spec: PrereqDownloadSpec::GitHubZip {
-                    repo: "praydog/REFramework",
-                    asset_match: AssetMatcher::ExactOrFallback(asset_name, "REFramework.zip"),
-                    extract_only_file: Some("dinput8.dll"),
-                    create_subdirs: &["reframework/autorun"],
-                    install_target: InstallTarget::GameRoot,
-                    unwrap_single_root: false,
+        ProfileKind::ReEngine(asset_name) => {
+            let is_auto_unknown = asset_name.eq_ignore_ascii_case("REFramework.zip");
+            vec![
+                PrereqDef {
+                    id: "reframework",
+                    name: "REFramework",
+                    description_ar: if is_auto_unknown {
+                        "المشغّل المفتوح المصدر لمودات السكربتات (.lua) والـ Loose File Loader — حمّل ملف لعبتك من GitHub واسحبه هنا"
+                    } else {
+                        "المشغّل المفتوح المصدر لمودات السكربتات (.lua) والـ Loose File Loader — يُثبّت بضغطة زر من GitHub"
+                    },
+                    description_en: if is_auto_unknown {
+                        "Open-source loader for .lua script mods & Loose File Loader — download your game's ZIP from GitHub and drop it here"
+                    } else {
+                        "Open-source loader for .lua script mods, plugins & Loose File Loader — 1-click install from GitHub"
+                    },
+                    official_url: "https://github.com/praydog/REFramework/releases",
+                    drop_hint_ar: if is_auto_unknown {
+                        Some("اختر ملف ZIP المطابق للعبتك من صفحة REFramework على GitHub واسحبه هنا ليقوم EzzFrame بتثبيت dinput8.dll تلقائياً")
+                    } else {
+                        None
+                    },
+                    drop_hint_en: if is_auto_unknown {
+                        Some("Download the ZIP matching your specific RE Engine game from REFramework GitHub releases and drop it here")
+                    } else {
+                        None
+                    },
+                    spec: if is_auto_unknown {
+                        PrereqDownloadSpec::ManualDrop
+                    } else {
+                        PrereqDownloadSpec::GitHubZip {
+                            repo: "praydog/REFramework",
+                            asset_match: AssetMatcher::ExactOrFallback(asset_name, asset_name),
+                            extract_only_file: Some("dinput8.dll"),
+                            create_subdirs: &["reframework/autorun"],
+                            install_target: InstallTarget::GameRoot,
+                            unwrap_single_root: false,
+                        }
+                    },
+                    detect_fn: detect_reframework,
                 },
-                detect_fn: detect_reframework,
-            },
-            PrereqDef {
-                id: "fluffy-mod-manager",
-                name: "Fluffy Mod Manager",
-                description_ar: "مدير المودات الرسمي لمودات الملابس والشخصيات والملفات (modinfo.ini / natives) — يُثبّت مرة واحدة ويعمل مع جميع ألعاب RE Engine",
-                description_en: "Standard mod manager for outfit, skin, character & asset packs (modinfo.ini / natives) — installed once and shared across all RE Engine games",
-                official_url: "https://www.fluffyquack.com/",
-                drop_hint_ar: Some("حمّل Fluffy Mod Manager (.zip) من الموقع الرسمي أو Nexus Mods ثم اسحبه هنا — سيتعرف عليه EzzFrame ويثبّته تلقائياً ويُظهر زر تشغيله"),
-                drop_hint_en: Some("Download Fluffy Mod Manager (.zip) from the official site or Nexus Mods and drop it here — EzzFrame installs it automatically and lets you launch it directly"),
-                spec: PrereqDownloadSpec::ManualDrop,
-                detect_fn: detect_fluffy_mm,
-            },
-        ],
+                PrereqDef {
+                    id: "fluffy-mod-manager",
+                    name: "Fluffy Mod Manager",
+                    description_ar: "مدير المودات الرسمي لمودات الملابس والشخصيات والملفات (modinfo.ini / natives) — يُثبّت مرة واحدة ويعمل مع جميع ألعاب RE Engine",
+                    description_en: "Standard mod manager for outfit, skin, character & asset packs (modinfo.ini / natives) — installed once and shared across all RE Engine games",
+                    official_url: "https://www.fluffyquack.com/",
+                    drop_hint_ar: Some("حمّل Fluffy Mod Manager (.zip) من الموقع الرسمي أو Nexus Mods ثم اسحبه هنا — سيتعرف عليه EzzFrame ويثبّته تلقائياً ويُظهر زر تشغيله"),
+                    drop_hint_en: Some("Download Fluffy Mod Manager (.zip) from the official site or Nexus Mods and drop it here — EzzFrame installs it automatically and lets you launch it directly"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_fluffy_mm,
+                },
+            ]
+        }
         ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => {
             let mut list = vec![PrereqDef {
                 id: "ue4ss",
@@ -3233,6 +3409,52 @@ fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
                         unwrap_single_root: true,
                     },
                     detect_fn: detect_reloaded2,
+                });
+            }
+            if profile_id == "palworld" {
+                list.push(PrereqDef {
+                    id: "palworld-palschema",
+                    name: "PalSchema (Palworld Framework)",
+                    description_ar: "مكتبة أساسية تعمل مع UE4SS ومطلوبة لأغلب مودات البيانات والعناصر في Palworld — تُثبّت بضغطة زر",
+                    description_en: "Core UE4SS framework required by modern Palworld data & item mods — 1-click install from GitHub",
+                    official_url: "https://github.com/Okaetsu/PalSchema/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "Okaetsu/PalSchema",
+                        asset_match: AssetMatcher::PrefixAndNotContains("PalSchema_", "Dev"),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::ExeSubdir("ue4ss/Mods"),
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_palworld_palschema,
+                });
+            }
+            if profile_id == "satisfactory" {
+                list.push(PrereqDef {
+                    id: "satisfactory-smm",
+                    name: "Satisfactory Mod Manager (SMM / SML)",
+                    description_ar: "مدير ومشغّل المودات الرسمي لـ Satisfactory (يثبّت SML ويدير كل مودات ficsit.app)",
+                    description_en: "Official Satisfactory Mod Manager & SML installer required by ficsit.app mods",
+                    official_url: "https://github.com/satisfactorymodding/SatisfactoryModManager/releases",
+                    drop_hint_ar: Some("حمّل وثبّت SatisfactoryModManager-Setup.exe من GitHub لتثبيت SML ومودات Satisfactory"),
+                    drop_hint_en: Some("Download and run SatisfactoryModManager-Setup.exe from GitHub to install SML and manage Satisfactory mods"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_satisfactory_smm,
+                });
+            }
+            if profile_id == "oblivionremastered" {
+                list.push(PrereqDef {
+                    id: "obse64",
+                    name: "OBSE64 (Oblivion Remastered Script Extender)",
+                    description_ar: "موسّع السكربتات الرسمي لـ Oblivion Remastered — مطلوب لمودات الـ plugins المتقدمة (شغّل عبر obse64_loader.exe)",
+                    description_en: "Official Script Extender for Oblivion Remastered — required by native plugin mods (launch via obse64_loader.exe)",
+                    official_url: "https://www.nexusmods.com/oblivionremastered/mods/282",
+                    drop_hint_ar: Some("حمّل OBSE64 من Nexus Mods واسحب ملفه هنا لتثبيته في مجلد Win64"),
+                    drop_hint_en: Some("Download OBSE64 from Nexus Mods and drop the archive here to install into Win64"),
+                    spec: PrereqDownloadSpec::ManualDrop,
+                    detect_fn: detect_obse64,
                 });
             }
             list
@@ -3275,7 +3497,48 @@ fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
                     },
                     detect_fn: detect_bepinex6_il2cpp,
                 },
+                PrereqDef {
+                    id: "bepinex-config-manager",
+                    name: "BepInEx Configuration Manager",
+                    description_ar: "قائمة إعدادات (زر F1 داخل اللعبة) لتعديل خيارات جميع إضافات BepInEx — تُثبّت بضغطة زر من GitHub",
+                    description_en: "In-game F1 settings overlay for configuring BepInEx plugins — 1-click install from GitHub",
+                    official_url: "https://github.com/BepInEx/BepInEx.ConfigurationManager/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "BepInEx/BepInEx.ConfigurationManager",
+                        asset_match: AssetMatcher::PrefixAndNotContains(
+                            "BepInEx.ConfigurationManager_BepInEx5_",
+                            "IL2CPP",
+                        ),
+                        extract_only_file: None,
+                        create_subdirs: &[],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_bepinex_config_manager,
+                },
             ];
+            if profile_id == "sonsoftheforest" {
+                list.push(PrereqDef {
+                    id: "redloader",
+                    name: "RedLoader (Sons Of The Forest)",
+                    description_ar: "المشغّل الرئيسي الأكثر انتشاراً لمودات Sons Of The Forest — يُثبّت بضغطة زر من GitHub",
+                    description_en: "Primary mod loader used by most modern Sons Of The Forest mods — 1-click install from GitHub",
+                    official_url: "https://github.com/ToniMacaroni/RedLoader/releases",
+                    drop_hint_ar: None,
+                    drop_hint_en: None,
+                    spec: PrereqDownloadSpec::GitHubZip {
+                        repo: "ToniMacaroni/RedLoader",
+                        asset_match: AssetMatcher::ExactOrFallback("Redloader.zip", "Redloader.zip"),
+                        extract_only_file: None,
+                        create_subdirs: &["Mods"],
+                        install_target: InstallTarget::GameRoot,
+                        unwrap_single_root: false,
+                    },
+                    detect_fn: detect_redloader,
+                });
+            }
             if matches!(
                 profile_id,
                 "thelongdark" | "schedule1" | "houseflipper2" | "supermarketsimulator" | "sonsoftheforest" | "vrising"
@@ -3756,24 +4019,62 @@ fn prereqs_for_profile(kind: ProfileKind, profile_id: &str) -> Vec<PrereqDef> {
             spec: PrereqDownloadSpec::ManualDrop,
             detect_fn: detect_tmodloader,
         }],
-        ProfileKind::SlayTheSpire => vec![PrereqDef {
-            id: "modthespire",
-            name: "ModTheSpire",
-            description_ar: "المشغّل الرسمي المفتوح المصدر لمودات Slay the Spire (.jar) — يُثبّت بضغطة زر من GitHub",
-            description_en: "Official open-source mod loader for Slay the Spire (.jar) — 1-click install from GitHub",
-            official_url: "https://github.com/kiooeht/ModTheSpire/releases",
-            drop_hint_ar: None,
-            drop_hint_en: None,
-            spec: PrereqDownloadSpec::GitHubZip {
-                repo: "kiooeht/ModTheSpire",
-                asset_match: AssetMatcher::ExactOrFallback("ModTheSpire.zip", "ModTheSpire.zip"),
-                extract_only_file: None,
-                create_subdirs: &["mods"],
-                install_target: InstallTarget::GameRoot,
-                unwrap_single_root: false,
+        ProfileKind::SlayTheSpire => vec![
+            PrereqDef {
+                id: "modthespire",
+                name: "ModTheSpire",
+                description_ar: "المشغّل الرسمي المفتوح المصدر لمودات Slay the Spire (.jar) — يُثبّت بضغطة زر من GitHub",
+                description_en: "Official open-source mod loader for Slay the Spire (.jar) — 1-click install from GitHub",
+                official_url: "https://github.com/kiooeht/ModTheSpire/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "kiooeht/ModTheSpire",
+                    asset_match: AssetMatcher::ExactOrFallback("ModTheSpire.zip", "ModTheSpire.zip"),
+                    extract_only_file: None,
+                    create_subdirs: &["mods"],
+                    install_target: InstallTarget::GameRoot,
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_modthespire,
             },
-            detect_fn: detect_modthespire,
-        }],
+            PrereqDef {
+                id: "sts-basemod",
+                name: "BaseMod (Slay the Spire)",
+                description_ar: "المكتبة الأساسية المطلوبة لتشغيل 99% من مودات Slay the Spire — تُثبّت بضغطة زر داخل mods/",
+                description_en: "Core API library required by nearly all Slay the Spire mods — 1-click install into mods/",
+                official_url: "https://github.com/daviscook477/BaseMod/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "daviscook477/BaseMod",
+                    asset_match: AssetMatcher::ExactOrFallback("BaseMod.jar", "BaseMod.jar"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("mods"),
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_sts_basemod,
+            },
+            PrereqDef {
+                id: "sts-stslib",
+                name: "StSLib (Slay the Spire)",
+                description_ar: "مكتبة الكلمات المفتاحية والميكانيكيات المشتركة المطلوبة لأغلب مودات الشخصيات والبطاقات — بضغطة زر",
+                description_en: "Shared keywords & mechanics library required by most character & card mods — 1-click install",
+                official_url: "https://github.com/kiooeht/StSLib/releases",
+                drop_hint_ar: None,
+                drop_hint_en: None,
+                spec: PrereqDownloadSpec::GitHubZip {
+                    repo: "kiooeht/StSLib",
+                    asset_match: AssetMatcher::ExactOrFallback("StSLib.jar", "StSLib.jar"),
+                    extract_only_file: None,
+                    create_subdirs: &[],
+                    install_target: InstallTarget::GameSubdir("mods"),
+                    unwrap_single_root: false,
+                },
+                detect_fn: detect_sts_stslib,
+            },
+        ],
         ProfileKind::Re4Classic => vec![PrereqDef {
             id: "re4-tweaks",
             name: "re4_tweaks",
@@ -5064,6 +5365,26 @@ pub fn build_game_mod_status_with_data_dir(
         meta.default_destination_hint.to_string()
     };
 
+    let mut guide_note_ar = meta.guide_note_ar.to_string();
+    let mut guide_note_en = meta.guide_note_en.to_string();
+    if matches!(
+        profile.profile_id.as_str(),
+        "wukong"
+            | "stellarblade"
+            | "stalker2"
+            | "silenthill2"
+            | "expedition33"
+            | "mgsdelta"
+            | "silenthillf"
+    ) {
+        guide_note_ar.push_str(
+            " • ملاحظة مهمة: إذا لم تعمل مودات .pak، أضف -fileopenlog في خيارات التشغيل (Launch Options) داخل Steam/Epic.",
+        );
+        guide_note_en.push_str(
+            " • Tip: If .pak mods do not load, add -fileopenlog to your Steam/Epic Launch Options.",
+        );
+    }
+
     GameModStatus {
         profile_id: profile.profile_id,
         engine_label: meta.engine_label.into(),
@@ -5077,8 +5398,8 @@ pub fn build_game_mod_status_with_data_dir(
         install_destination_hint,
         online_warning_ar: meta.online_warning_ar.map(str::to_string),
         online_warning_en: meta.online_warning_en.map(str::to_string),
-        guide_note_ar: meta.guide_note_ar.into(),
-        guide_note_en: meta.guide_note_en.into(),
+        guide_note_ar,
+        guide_note_en,
         allows_offline_mods: profile_allows_offline_mods(profile.kind),
         prerequisites,
         installed_mods: installed_mods.to_vec(),
@@ -5684,6 +6005,170 @@ fn ensure_sekiro_modengine_ini(exe_dir: &Path) {
     }
     let updated = out_lines.join("\r\n");
     let _ = std::fs::write(&ini_path, updated);
+}
+
+/// Ensures `[Archive]` contains `bInvalidateOlderFiles=1` and `sResourceDataDirsFinal=`
+/// inside `<my_games_dir>/<Game>/<Game>Custom.ini` so loose-file mods load properly
+/// in Skyrim SE, Fallout 4, and Starfield without clobbering existing INI entries.
+fn ensure_bethesda_archive_invalidation_in_dir(my_games_dir: &Path, bg: BethesdaGame) {
+    let (folder, ini_name) = match bg {
+        BethesdaGame::SkyrimSe => ("Skyrim Special Edition", "SkyrimCustom.ini"),
+        BethesdaGame::Fallout4 => ("Fallout4", "Fallout4Custom.ini"),
+        BethesdaGame::Starfield => ("Starfield", "StarfieldCustom.ini"),
+        BethesdaGame::FalloutNv | BethesdaGame::Fallout76 => return,
+    };
+    let game_docs_dir = my_games_dir.join(folder);
+    if !my_games_dir.is_dir() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&game_docs_dir);
+    let ini_path = game_docs_dir.join(ini_name);
+    let existing = std::fs::read_to_string(&ini_path).unwrap_or_default();
+
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut in_archive = false;
+    let mut saw_archive = false;
+    let mut has_invalidate = false;
+    let mut has_res_dirs = false;
+
+    for line in existing.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if in_archive {
+                if !has_invalidate {
+                    out_lines.push("bInvalidateOlderFiles=1".to_string());
+                    has_invalidate = true;
+                }
+                if !has_res_dirs {
+                    out_lines.push("sResourceDataDirsFinal=".to_string());
+                    has_res_dirs = true;
+                }
+            }
+            in_archive = trimmed.eq_ignore_ascii_case("[Archive]");
+            if in_archive {
+                saw_archive = true;
+            }
+            out_lines.push(line.to_string());
+            continue;
+        }
+        if in_archive {
+            let low = trimmed.to_ascii_lowercase();
+            if low.starts_with("binvalidateolderfiles") {
+                out_lines.push("bInvalidateOlderFiles=1".to_string());
+                has_invalidate = true;
+                continue;
+            }
+            if low.starts_with("sresourcedatadirsfinal") {
+                out_lines.push("sResourceDataDirsFinal=".to_string());
+                has_res_dirs = true;
+                continue;
+            }
+        }
+        out_lines.push(line.to_string());
+    }
+
+    if !saw_archive {
+        if !out_lines.is_empty() && !out_lines.last().map(|l| l.is_empty()).unwrap_or(true) {
+            out_lines.push(String::new());
+        }
+        out_lines.push("[Archive]".to_string());
+        out_lines.push("bInvalidateOlderFiles=1".to_string());
+        out_lines.push("sResourceDataDirsFinal=".to_string());
+    } else if in_archive {
+        if !has_invalidate {
+            out_lines.push("bInvalidateOlderFiles=1".to_string());
+        }
+        if !has_res_dirs {
+            out_lines.push("sResourceDataDirsFinal=".to_string());
+        }
+    }
+
+    let updated = format!("{}\r\n", out_lines.join("\r\n"));
+    let _ = std::fs::write(&ini_path, updated);
+}
+
+fn ensure_bethesda_archive_invalidation(bg: BethesdaGame) {
+    if let Ok(up) = std::env::var("USERPROFILE") {
+        let trimmed = up.trim();
+        if !trimmed.is_empty() {
+            let my_games = PathBuf::from(trimmed).join("Documents").join("My Games");
+            ensure_bethesda_archive_invalidation_in_dir(&my_games, bg);
+        }
+    }
+}
+
+/// Ensures any newly installed UE4SS Lua mod folder under `<exe_dir>/ue4ss/Mods/<ModName>/`
+/// is enabled inside `<exe_dir>/ue4ss/Mods/mods.txt` (creating or updating `<ModName> : 1`).
+fn ensure_ue4ss_mods_txt(exe_dir: &Path, installed_files: &[String]) {
+    let mods_dir = exe_dir.join("ue4ss").join("Mods");
+    if !mods_dir.is_dir() {
+        return;
+    }
+
+    let mut mod_folders: Vec<String> = Vec::new();
+    for file_str in installed_files {
+        let p = Path::new(file_str);
+        if let Ok(rel) = p.strip_prefix(&mods_dir) {
+            if let Some(std::path::Component::Normal(first)) = rel.components().next() {
+                if let Some(name) = first.to_str() {
+                    // Only treat subdirectories (not loose files like mods.txt/mods.json) as mod folders
+                    if rel.components().count() > 1
+                        && !name.eq_ignore_ascii_case("shared")
+                        && !mod_folders.iter().any(|m| m.eq_ignore_ascii_case(name))
+                    {
+                        let mod_dir = mods_dir.join(name);
+                        // Skip folders that manage activation via enabled.txt directly (e.g. PalSchema)
+                        if !mod_dir.join("enabled.txt").is_file() {
+                            mod_folders.push(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if mod_folders.is_empty() {
+        return;
+    }
+
+    let mods_txt = mods_dir.join("mods.txt");
+    let existing = std::fs::read_to_string(&mods_txt).unwrap_or_default();
+    let mut out_lines: Vec<String> = existing.lines().map(|l| l.to_string()).collect();
+
+    for folder in mod_folders {
+        let mut found = false;
+        for line in &mut out_lines {
+            let trimmed = line.trim();
+            if trimmed.starts_with(';') || trimmed.is_empty() {
+                continue;
+            }
+            if let Some((lhs, _)) = trimmed.split_once(':') {
+                if lhs.trim().eq_ignore_ascii_case(&folder) {
+                    *line = format!("{folder} : 1");
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if !found {
+            // Insert before Keybinds : 1 if present (UE4SS convention), otherwise append
+            let insert_pos = out_lines.iter().position(|l| {
+                l.trim()
+                    .split_once(':')
+                    .map(|(lhs, _)| lhs.trim().eq_ignore_ascii_case("Keybinds"))
+                    .unwrap_or(false)
+            });
+            let entry = format!("{folder} : 1");
+            if let Some(idx) = insert_pos {
+                out_lines.insert(idx, entry);
+            } else {
+                out_lines.push(entry);
+            }
+        }
+    }
+
+    let updated = format!("{}\r\n", out_lines.join("\r\n"));
+    let _ = std::fs::write(&mods_txt, updated);
 }
 
 fn resolve_bg3_mods_dir(game_root: &Path) -> PathBuf {
@@ -6404,6 +6889,15 @@ fn plan_mod_routing(
                     "ndmodloader (Game Root)",
                     "ndmodloader",
                     "ndmodloader (TLOU .psarc Loader)",
+                ));
+            }
+            "obse64" if profile_id == "oblivionremastered" => {
+                return Ok(build_named_prereq_plan(
+                    &allowed_refs,
+                    exe_dir,
+                    "OBSE64 (Win64)",
+                    "obse64",
+                    "OBSE64 (Oblivion Remastered Script Extender)",
                 ));
             }
             _ => {}
@@ -7883,6 +8377,14 @@ pub fn install_local_mod_for_game(
         _ => {}
     }
 
+    match profile.kind {
+        ProfileKind::Bethesda(bg) => ensure_bethesda_archive_invalidation(bg),
+        ProfileKind::UnrealEngine | ProfileKind::UnrealEngineOnline => {
+            ensure_ue4ss_mods_txt(exe_dir, &installed_files);
+        }
+        _ => {}
+    }
+
     let source_filename = src_file
         .file_name()
         .and_then(|s| s.to_str())
@@ -8319,21 +8821,24 @@ pub fn inspect_local_mod_for_game(
                 p.installed
                     && matches!(
                         p.id.as_str(),
-                        "bepinex5" | "bepinex6-il2cpp" | "melonloader"
+                        "bepinex5" | "bepinex6-il2cpp" | "melonloader" | "redloader"
                     )
             });
             if !any_unity_loader_ready {
-                if find_dir_parent(&safe_files, "mods").is_some()
-                    && !has_bepinex_dir
-                    && status.prerequisites.iter().any(|p| p.id == "melonloader")
-                {
-                    req_ids.push("melonloader");
+                if find_dir_parent(&safe_files, "mods").is_some() && !has_bepinex_dir {
+                    if status.prerequisites.iter().any(|p| p.id == "redloader") {
+                        req_ids.push("redloader");
+                    } else if status.prerequisites.iter().any(|p| p.id == "melonloader") {
+                        req_ids.push("melonloader");
+                    } else {
+                        req_ids.push("bepinex5");
+                    }
                 } else {
                     req_ids.push("bepinex5");
                 }
             }
-            format_ar = "إضافة Unity (BepInEx / MelonLoader)".into();
-            format_en = "Unity plugin mod (BepInEx / MelonLoader)".into();
+            format_ar = "إضافة Unity (BepInEx / MelonLoader / RedLoader)".into();
+            format_en = "Unity plugin mod (BepInEx / MelonLoader / RedLoader)".into();
         }
         ProfileKind::Cyberpunk2077 => {
             let mut tags: Vec<&str> = Vec::new();
@@ -9728,7 +10233,7 @@ mod tests {
         let by_id = |id: &str| catalog.iter().find(|g| g.profile_id == id).unwrap();
 
         assert_eq!(by_id("rdr2").prerequisites.len(), 5);
-        assert_eq!(by_id("gta5").prerequisites.len(), 5);
+        assert_eq!(by_id("gta5").prerequisites.len(), 6);
         assert_eq!(by_id("cyberpunk2077").prerequisites.len(), 9);
         assert_eq!(by_id("sekiro").prerequisites.len(), 1);
         assert_eq!(by_id("eldenring").prerequisites.len(), 2);
@@ -9800,7 +10305,15 @@ mod tests {
         assert!(by_id("oriwillowisps").prerequisites[0].auto_installable);
         assert!(by_id("rdr1").prerequisites[0].auto_installable);
         assert!(by_id("gta4").prerequisites[0].auto_installable);
-        assert!(by_id("slaythespire").prerequisites[0].auto_installable);
+        assert!(by_id("gta4").prerequisites.iter().any(|p| p.id == "gta4-fusionfix" && p.auto_installable));
+        assert!(by_id("gtasa").prerequisites.iter().any(|p| p.id == "gtasa-cleo5" && p.auto_installable));
+        assert!(by_id("gtasa").prerequisites.iter().any(|p| p.id == "gta-modloader" && p.auto_installable));
+        assert_eq!(by_id("slaythespire").prerequisites.len(), 3);
+        assert!(by_id("slaythespire").prerequisites.iter().all(|p| p.auto_installable));
+        assert!(by_id("sonsoftheforest").prerequisites.iter().any(|p| p.id == "redloader" && p.auto_installable));
+        assert!(by_id("palworld").prerequisites.iter().any(|p| p.id == "palworld-palschema" && p.auto_installable));
+        assert!(by_id("satisfactory").prerequisites.iter().any(|p| p.id == "satisfactory-smm"));
+        assert!(by_id("oblivionremastered").prerequisites.iter().any(|p| p.id == "obse64"));
         assert!(by_id("re4_2005").prerequisites[0].auto_installable);
         assert!(by_id("hitmanwoa").prerequisites[0].auto_installable);
         assert!(by_id("deadspace").prerequisites[0].auto_installable);
@@ -10058,5 +10571,163 @@ mod tests {
         write_zip(&vr_plugin, &[("BepInEx/plugins/ModernCamera.dll", b"MZ")]);
         let insp_vr = inspect_local_mod_for_game(&vr, &vr_plugin, &data_dir, &[]).unwrap();
         assert!(insp_vr.missing_prerequisites.is_empty());
+    }
+
+    #[test]
+    fn prerelease_audit_fixes_auto_config_and_new_loaders() {
+        let tmp = tempdir().unwrap();
+        let data_dir = tmp.path().join("AppData");
+
+        // 1. Bethesda ArchiveInvalidation INI helper preserves existing settings and enables loose files
+        let my_games = tmp.path().join("My Games");
+        std::fs::create_dir_all(my_games.join("Fallout4")).unwrap();
+        let fo4_ini = my_games.join("Fallout4").join("Fallout4Custom.ini");
+        std::fs::write(
+            &fo4_ini,
+            "[General]\r\nsStartingConsoleCommand=bat test\r\n[Archive]\r\nbInvalidateOlderFiles=0\r\n",
+        )
+        .unwrap();
+        ensure_bethesda_archive_invalidation_in_dir(&my_games, BethesdaGame::Fallout4);
+        let fo4_text = std::fs::read_to_string(&fo4_ini).unwrap();
+        assert!(fo4_text.contains("sStartingConsoleCommand=bat test"));
+        assert!(fo4_text.contains("bInvalidateOlderFiles=1"));
+        assert!(fo4_text.contains("sResourceDataDirsFinal="));
+        assert!(!fo4_text.contains("bInvalidateOlderFiles=0"));
+
+        // Fresh StarfieldCustom.ini creation
+        ensure_bethesda_archive_invalidation_in_dir(&my_games, BethesdaGame::Starfield);
+        let sf_text =
+            std::fs::read_to_string(my_games.join("Starfield").join("StarfieldCustom.ini"))
+                .unwrap();
+        assert!(sf_text.contains("[Archive]"));
+        assert!(sf_text.contains("bInvalidateOlderFiles=1"));
+        assert!(sf_text.contains("sResourceDataDirsFinal="));
+
+        // 2. UE4SS mods.txt auto-enabler inserts before Keybinds, updates : 0 -> : 1, skips enabled.txt mods
+        let ue_exe_dir = tmp.path().join("UEGame").join("Binaries").join("Win64");
+        let ue_mods_dir = ue_exe_dir.join("ue4ss").join("Mods");
+        std::fs::create_dir_all(ue_mods_dir.join("CoolLuaMod").join("Scripts")).unwrap();
+        std::fs::create_dir_all(ue_mods_dir.join("DisabledMod").join("Scripts")).unwrap();
+        std::fs::create_dir_all(ue_mods_dir.join("PalSchema").join("dlls")).unwrap();
+        std::fs::write(ue_mods_dir.join("PalSchema").join("enabled.txt"), "").unwrap();
+        std::fs::write(
+            ue_mods_dir.join("mods.txt"),
+            "DisabledMod : 0\r\nKeybinds : 1\r\n",
+        )
+        .unwrap();
+        let installed = vec![
+            ue_mods_dir
+                .join("CoolLuaMod")
+                .join("Scripts")
+                .join("main.lua")
+                .to_string_lossy()
+                .to_string(),
+            ue_mods_dir
+                .join("DisabledMod")
+                .join("Scripts")
+                .join("main.lua")
+                .to_string_lossy()
+                .to_string(),
+            ue_mods_dir
+                .join("PalSchema")
+                .join("dlls")
+                .join("main.dll")
+                .to_string_lossy()
+                .to_string(),
+        ];
+        ensure_ue4ss_mods_txt(&ue_exe_dir, &installed);
+        let mods_txt = std::fs::read_to_string(ue_mods_dir.join("mods.txt")).unwrap();
+        assert!(mods_txt.contains("DisabledMod : 1"));
+        assert!(!mods_txt.contains("DisabledMod : 0"));
+        assert!(mods_txt.contains("CoolLuaMod : 1"));
+        assert!(!mods_txt.contains("PalSchema"));
+        assert!(mods_txt.find("CoolLuaMod : 1").unwrap() < mods_txt.find("Keybinds : 1").unwrap());
+
+        // 3. Detection false-positive regressions
+        let ctrl_root = tmp.path().join("Control");
+        std::fs::create_dir_all(ctrl_root.join("data_pc")).unwrap();
+        std::fs::write(ctrl_root.join("dinput8.dll"), b"MZ").unwrap();
+        assert!(!detect_control_loose_loader(&ctrl_root, &ctrl_root));
+        std::fs::create_dir_all(ctrl_root.join("plugins")).unwrap();
+        std::fs::write(ctrl_root.join("plugins").join("LooseFileLoader.asi"), b"MZ").unwrap();
+        assert!(detect_control_loose_loader(&ctrl_root, &ctrl_root));
+
+        let re4_root = tmp.path().join("RE4");
+        std::fs::create_dir_all(&re4_root).unwrap();
+        std::fs::write(re4_root.join("version.dll"), b"MZ").unwrap();
+        assert!(!detect_fluffy_mm(&re4_root, &re4_root));
+
+        let rdr2_root = tmp.path().join("RDR2");
+        std::fs::create_dir_all(&rdr2_root).unwrap();
+        std::fs::write(rdr2_root.join("version.dll"), b"MZ").unwrap();
+        assert!(!detect_rdr2_ocu(&rdr2_root, &rdr2_root));
+
+        let tlou_root = tmp.path().join("TLOU1");
+        std::fs::create_dir_all(tlou_root.join("mods")).unwrap();
+        assert!(!detect_ndmodloader(&tlou_root, &tlou_root));
+        assert!(!detect_dxhr_modhook(&tlou_root, &tlou_root));
+
+        // 4. ME3TweaksModManager subfolder resolves launch_path
+        let me_root = tmp.path().join("MELE");
+        std::fs::create_dir_all(me_root.join("ME3TweaksModManager")).unwrap();
+        std::fs::write(
+            me_root
+                .join("ME3TweaksModManager")
+                .join("ME3TweaksModManager.exe"),
+            b"MZ",
+        )
+        .unwrap();
+        let db = load_db(Some(&data_dir));
+        assert!(db
+            .resolve_launch_path("me3tweaks", &me_root, &me_root, Some(&data_dir))
+            .is_some());
+
+        // 5. re-engine-auto falls back to ManualDrop (no broken REFramework.zip 1-click), curated RE4 stays 1-click
+        let auto_re_root = tmp.path().join("UnknownREGame");
+        std::fs::create_dir_all(&auto_re_root).unwrap();
+        std::fs::write(auto_re_root.join("re_chunk_000.pak"), b"KPKA").unwrap();
+        let auto_re = make_game("Unknown Capcom RE Title", &auto_re_root, "game.exe", None);
+        let auto_st = build_game_mod_status_with_data_dir(&auto_re, &[], Some(&data_dir));
+        let auto_rf = auto_st
+            .prerequisites
+            .iter()
+            .find(|p| p.id == "reframework")
+            .unwrap();
+        assert!(!auto_rf.auto_installable);
+
+        let re4_game = make_game("Resident Evil 4", &re4_root, "re4.exe", Some("2050650"));
+        let re4_st = build_game_mod_status_with_data_dir(&re4_game, &[], Some(&data_dir));
+        let re4_rf = re4_st
+            .prerequisites
+            .iter()
+            .find(|p| p.id == "reframework")
+            .unwrap();
+        assert!(re4_rf.auto_installable);
+
+        // 6. -fileopenlog guidance & new loaders registered in embedded DB
+        let wk_root = tmp.path().join("Wukong");
+        let wk = make_game("Black Myth: Wukong", &wk_root, "b1.exe", Some("2358720"));
+        let wk_st = build_game_mod_status_with_data_dir(&wk, &[], Some(&data_dir));
+        assert!(wk_st.guide_note_en.contains("-fileopenlog"));
+        assert!(wk_st.guide_note_ar.contains("-fileopenlog"));
+
+        for new_id in [
+            "bepinex-config-manager",
+            "redloader",
+            "palworld-palschema",
+            "satisfactory-smm",
+            "obse64",
+            "gtav-gameconfig",
+            "gta4-fusionfix",
+            "gtasa-cleo5",
+            "gta-modloader",
+            "sts-basemod",
+            "sts-stslib",
+        ] {
+            assert!(
+                db.get_engine(new_id).is_some(),
+                "Engine '{new_id}' missing from mod_engines_db.json"
+            );
+        }
     }
 }

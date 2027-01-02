@@ -16,6 +16,35 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.5",
+    items: [
+      {
+        titleAr: "تهيئة تلقائية لملفات INI في ألعاب Bethesda وتفعيل مودات Lua في UE4SS",
+        detailAr:
+          "تفعيل ArchiveInvalidation تلقائياً في SkyrimCustom.ini و Fallout4Custom.ini و StarfieldCustom.ini، وتسجيل مودات Lua تلقائياً داخل ue4ss/Mods/mods.txt مع إضافة تنبيه -fileopenlog لألعاب UE4/UE5 التي تتطلبه",
+        titleEn: "Automatic Bethesda ArchiveInvalidation INI setup & UE4SS mods.txt activation",
+        detailEn:
+          "Automatically enables loose-file ArchiveInvalidation in Skyrim SE, Fallout 4, and Starfield Custom.ini files, registers installed Lua mods in ue4ss/Mods/mods.txt, and adds -fileopenlog launch guidance for UE4/UE5 titles that need it",
+      },
+      {
+        titleAr: "إضافة 11 مشغّلاً ومكتبة مودات أساسية جديدة (106 محركاً في قاعدة البيانات)",
+        detailAr:
+          "تثبيت بضغطة زر لـ BaseMod و StSLib (Slay the Spire)، و RedLoader (Sons Of The Forest)، و PalSchema (Palworld)، و FusionFix (GTA IV)، و CLEO 5 و ModLoader (GTA SA/VC)، و BepInEx Configuration Manager (Unity)، مع دعم OBSE64 و Satisfactory Mod Manager و GTA V Gameconfig",
+        titleEn: "11 new core mod loaders & frameworks added (106 engines in catalog)",
+        detailEn:
+          "Adds 1-click GitHub installs for BaseMod & StSLib (Slay the Spire), RedLoader (Sons Of The Forest), PalSchema (Palworld), FusionFix (GTA IV), CLEO 5 & ModLoader (GTA SA/VC), and BepInEx Configuration Manager (Unity), plus guided support for OBSE64, Satisfactory Mod Manager, and GTA V Gameconfig",
+      },
+      {
+        titleAr: "إصلاح دقة كشف المشغّلات ومسارات التشغيل و REFramework التلقائي",
+        detailAr:
+          "إزالة الكشف الخاطئ لـ Fluffy Mod Manager و Online Content Unlocker و Control Loose Files Loader و ndmodloader و DXHR ModHook، وتصحيح مسار تشغيل ME3TweaksModManager، ومعالجة ألعاب RE Engine المكتشفة تلقائياً بسلاسة",
+        titleEn: "Fixed prerequisite detection accuracy, launch paths & auto RE Engine handling",
+        detailEn:
+          "Eliminated false positives in Fluffy Mod Manager, RDR2 Online Content Unlocker, Control Loose Files Loader, ndmodloader, and DXHR ModHook detection, fixed ME3TweaksModManager launch path discovery, and fixed fallback handling for auto-detected RE Engine games",
+      },
+    ],
+  },
+  {
     version: "1.6.4",
     items: [
       {

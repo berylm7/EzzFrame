@@ -254,8 +254,27 @@ impl ModEngineDb {
                 search_dirs.push(game_root.to_path_buf());
             }
             "me3tweaks" => {
+                search_dirs.push(game_root.join("ME3TweaksModManager"));
                 search_dirs.push(game_root.join("ME3Tweaks"));
                 search_dirs.push(game_root.to_path_buf());
+            }
+            "modengine2" => {
+                search_dirs.push(game_root.join("Game"));
+                search_dirs.push(game_root.join("ModEngine2"));
+            }
+            "satisfactory-smm" => {
+                search_dirs.push(game_root.join("SMM"));
+                search_dirs.push(game_root.join("SatisfactoryModManager"));
+                if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+                    let trimmed = local_app_data.trim();
+                    if !trimmed.is_empty() {
+                        search_dirs.push(
+                            PathBuf::from(trimmed)
+                                .join("Programs")
+                                .join("satisfactory-mod-manager"),
+                        );
+                    }
+                }
             }
             "bg3mm" => {
                 search_dirs.push(game_root.join("BG3ModManager"));
