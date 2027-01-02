@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
 import { RefreshCw, Search, X } from "lucide-react";
-import type { Dictionary } from "../i18n";
+import type { Dictionary, Lang } from "../i18n";
 import {
   isHybridWarning,
+  resolveSteamCoverUrl,
   type ArabicCatalog,
   type ArabicPatchEntry,
   type ArabicPatchManifest,
+  type DownloadProgressEvent,
   type GameEntry,
 } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 export interface ArabicDefenderNotice {
   kind: "threat" | "unavailable";
@@ -22,11 +25,13 @@ export interface ArabicInstallNoteNotice {
 
 interface ArabicPatchesViewProps {
   t: Dictionary;
+  lang: Lang;
   catalog: ArabicCatalog | null;
   loading: boolean;
   games: GameEntry[];
   installedManifests: ArabicPatchManifest[];
   busyPatchKey: string | null;
+  downloadProgress?: DownloadProgressEvent | null;
   defenderNotice: ArabicDefenderNotice | null;
   onDismissDefenderNotice: () => void;
   installNote: ArabicInstallNoteNotice | null;
@@ -50,11 +55,13 @@ function normalizeName(s: string): string {
 
 export function ArabicPatchesView({
   t,
+  lang,
   catalog,
   loading,
   games,
   installedManifests,
   busyPatchKey,
+  downloadProgress = null,
   defenderNotice,
   onDismissDefenderNotice,
   installNote,
@@ -140,19 +147,7 @@ export function ArabicPatchesView({
     const isHybrid = Boolean(
       matchedGame && isHybridWarning(matchedGame.anticheat)
     );
-    const safeCoverUrl =
-      entry.coverUrl && entry.coverUrl.trim().startsWith("https://")
-        ? entry.coverUrl.trim()
-        : null;
-    const safeSteamId =
-      entry.steamAppId && /^\d+$/.test(entry.steamAppId.trim())
-        ? entry.steamAppId.trim()
-        : null;
-    const rawCoverSrc =
-      safeCoverUrl ||
-      (safeSteamId
-        ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${safeSteamId}/header.jpg`
-        : null);
+    const rawCoverSrc = resolveSteamCoverUrl(entry.steamAppId, entry.coverUrl);
     const coverSrc = failedCovers[entry.id] ? null : rawCoverSrc;
 
     return (
@@ -251,7 +246,7 @@ export function ArabicPatchesView({
             )}
           </div>
 
-          <div>
+          <div className="space-y-2">
             {installed ? (
               <button
                 type="button"
@@ -306,6 +301,9 @@ export function ArabicPatchesView({
                     : t.arabicPickFolderAndInstall}
               </button>
             )}
+            {isBusy && downloadProgress && (
+              <DownloadProgressBar t={t} progress={downloadProgress} compact />
+            )}
           </div>
         </div>
       </article>
@@ -314,7 +312,10 @@ export function ArabicPatchesView({
 
   return (
     <div dir="ltr" className="flex-1 overflow-y-auto">
-      <div dir="rtl" className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full">
+      <div
+        dir={lang === "en" ? "ltr" : "rtl"}
+        className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full"
+      >
         {/* Page Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1 max-w-2xl">

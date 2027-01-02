@@ -1,7 +1,7 @@
 use crate::analyzer::detect_anticheat_for_game;
 use crate::models::{
     AppError, ArabicCatalog, ArabicInstallerLaunchResult, ArabicPatchEntry, ArabicPatchManifest,
-    BackupRecord,
+    BackupRecord, DownloadProgressEvent,
 };
 use crate::packages::sha256_file;
 use sha2::{Digest, Sha256};
@@ -141,7 +141,93 @@ pub fn resolve_arabic_install_dir(
     Ok(game_root.join(rel))
 }
 
-fn download_patch_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
+/// Executable / script extensions rejected inside direct-extracted Arabic patch archives.
+const FORBIDDEN_ARABIC_ARCHIVE_EXTENSIONS: &[&str] = &[
+    "exe", "msi", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "scr", "com", "pif",
+    "hta",
+];
+
+fn check_forbidden_arabic_extension(path: &Path) -> Result<(), AppError> {
+    let raw_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim_end_matches([' ', '.']);
+    let ext = Path::new(raw_name)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if FORBIDDEN_ARABIC_ARCHIVE_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(AppError::Validation(format!(
+            "Blocked unsafe executable or script '{}' inside Arabic patch archive.",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn infer_patch_archive_kind(src_file: &Path, archive_type: &str) -> String {
+    if !archive_type.trim().is_empty() {
+        archive_type.trim().to_ascii_lowercase()
+    } else {
+        src_file
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("zip")
+            .to_ascii_lowercase()
+    }
+}
+
+/// Pre-validates an Arabic patch archive/file for Zip-Slip path traversal and
+/// forbidden executable/script payloads before modifying any existing files.
+pub fn prevalidate_arabic_patch_file(src_file: &Path, archive_type: &str) -> Result<(), AppError> {
+    if !src_file.is_file() {
+        return Err(AppError::NotFound(format!(
+            "Arabic patch file not found: {}",
+            src_file.display()
+        )));
+    }
+    let kind = infer_patch_archive_kind(src_file, archive_type);
+    match kind.as_str() {
+        "pak" | "ucas" | "utoc" | "file" => {
+            check_forbidden_arabic_extension(src_file)?;
+        }
+        "7z" => {
+            let mut f = File::open(src_file)?;
+            let len = f.metadata()?.len();
+            let password = sevenz_rust::Password::empty();
+            let reader = sevenz_rust::SevenZReader::new(&mut f, len, password).map_err(|e| {
+                AppError::Validation(format!("Failed inspecting .7z Arabic patch archive: {e}"))
+            })?;
+            for entry in &reader.archive().files {
+                let rel = safe_rel_path(entry.name())?;
+                if !rel.as_os_str().is_empty() && !entry.is_directory() {
+                    check_forbidden_arabic_extension(&rel)?;
+                }
+            }
+        }
+        _ => {
+            let f = File::open(src_file)?;
+            let mut archive = zip::ZipArchive::new(f)?;
+            for i in 0..archive.len() {
+                let entry = archive.by_index(i)?;
+                let rel = safe_rel_path(entry.name())?;
+                if !rel.as_os_str().is_empty() && !entry.is_dir() {
+                    check_forbidden_arabic_extension(&rel)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn download_patch_file_with_progress(
+    url: &str,
+    dest_path: &Path,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(), AppError> {
     let trimmed = url.trim();
     if !trimmed.starts_with("https://") {
         return Err(AppError::Validation(
@@ -152,10 +238,10 @@ fn download_patch_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
         trimmed,
         dest_path,
         "arabicPatch",
-        "Arabic Patch",
+        label,
         None,
         3,
-        None,
+        on_progress,
     )
 }
 
@@ -165,7 +251,17 @@ fn extract_patch_file_to_dir(
     install_dir: &Path,
     backup_root: &Path,
 ) -> Result<(Vec<String>, Vec<BackupRecord>), AppError> {
-    std::fs::create_dir_all(install_dir)?;
+    prevalidate_arabic_patch_file(src_file, archive_type)?;
+
+    let map_perm = |e: std::io::Error, target: &Path| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            AppError::AccessDenied(target.to_string_lossy().to_string())
+        } else {
+            AppError::Io(e)
+        }
+    };
+
+    std::fs::create_dir_all(install_dir).map_err(|e| map_perm(e, install_dir))?;
     std::fs::create_dir_all(backup_root)?;
 
     let mut installed_files: Vec<String> = Vec::new();
@@ -187,15 +283,7 @@ fn extract_patch_file_to_dir(
         Ok(())
     };
 
-    let kind = if !archive_type.trim().is_empty() {
-        archive_type.trim().to_ascii_lowercase()
-    } else {
-        src_file
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("zip")
-            .to_ascii_lowercase()
-    };
+    let kind = infer_patch_archive_kind(src_file, archive_type);
 
     match kind.as_str() {
         "pak" | "ucas" | "utoc" | "file" => {
@@ -205,18 +293,12 @@ fn extract_patch_file_to_dir(
                 .ok_or_else(|| AppError::Validation("Invalid patch filename".into()))?;
             let target = install_dir.join(fname);
             record_backup(&target, fname)?;
-            if let Err(e) = std::fs::copy(src_file, &target) {
-                if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    return Err(AppError::AccessDenied(
-                        install_dir.to_string_lossy().to_string(),
-                    ));
-                }
-                return Err(AppError::Io(e));
-            }
+            std::fs::copy(src_file, &target).map_err(|e| map_perm(e, install_dir))?;
             installed_files.push(target.to_string_lossy().to_string());
         }
         "7z" => {
-            sevenz_rust::decompress_file_with_extract_fn(
+            let mut perm_denied_path: Option<String> = None;
+            let res = sevenz_rust::decompress_file_with_extract_fn(
                 src_file,
                 install_dir,
                 |entry, reader, _dest| {
@@ -224,31 +306,53 @@ fn extract_patch_file_to_dir(
                         .map_err(|e| sevenz_rust::Error::other(e.to_string()))?;
                     let target = install_dir.join(&rel);
                     if entry.is_directory() {
-                        std::fs::create_dir_all(&target)?;
+                        if let Err(e) = std::fs::create_dir_all(&target) {
+                            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                                perm_denied_path = Some(target.to_string_lossy().to_string());
+                            }
+                            return Err(e.into());
+                        }
                     } else {
+                        check_forbidden_arabic_extension(&rel)
+                            .map_err(|e| sevenz_rust::Error::other(e.to_string()))?;
                         if let Some(parent) = target.parent() {
-                            std::fs::create_dir_all(parent)?;
+                            if let Err(e) = std::fs::create_dir_all(parent) {
+                                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                                    perm_denied_path = Some(parent.to_string_lossy().to_string());
+                                }
+                                return Err(e.into());
+                            }
                         }
                         let rel_str = rel.to_string_lossy().to_string();
                         record_backup(&target, &rel_str)
                             .map_err(|e| sevenz_rust::Error::other(e.to_string()))?;
-                        let mut out = File::create(&target)?;
+                        let mut out = match File::create(&target) {
+                            Ok(f) => f,
+                            Err(e) => {
+                                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                                    perm_denied_path = Some(target.to_string_lossy().to_string());
+                                }
+                                return Err(e.into());
+                            }
+                        };
                         std::io::copy(reader, &mut out)?;
                         installed_files.push(target.to_string_lossy().to_string());
                     }
                     Ok(true)
                 },
-            )
-            .map_err(|e| AppError::Validation(format!("Failed extracting .7z patch: {e}")))?;
+            );
+            if let Err(e) = res {
+                if let Some(denied) = perm_denied_path {
+                    return Err(AppError::AccessDenied(denied));
+                }
+                return Err(AppError::Validation(format!(
+                    "Failed extracting .7z patch: {e}"
+                )));
+            }
         }
         _ => {
             let f = File::open(src_file)?;
             let mut archive = zip::ZipArchive::new(f)?;
-            // Pre-validate every entry for zip-slip before writing anything
-            for i in 0..archive.len() {
-                let entry = archive.by_index(i)?;
-                let _ = safe_rel_path(entry.name())?;
-            }
             for i in 0..archive.len() {
                 let mut entry = archive.by_index(i)?;
                 let rel = safe_rel_path(entry.name())?;
@@ -257,32 +361,15 @@ fn extract_patch_file_to_dir(
                 }
                 let target = install_dir.join(&rel);
                 if entry.is_dir() {
-                    std::fs::create_dir_all(&target).map_err(|e| {
-                        if e.kind() == std::io::ErrorKind::PermissionDenied {
-                            AppError::AccessDenied(target.to_string_lossy().to_string())
-                        } else {
-                            AppError::Io(e)
-                        }
-                    })?;
+                    std::fs::create_dir_all(&target).map_err(|e| map_perm(e, &target))?;
                 } else {
+                    check_forbidden_arabic_extension(&rel)?;
                     if let Some(parent) = target.parent() {
-                        std::fs::create_dir_all(parent).map_err(|e| {
-                            if e.kind() == std::io::ErrorKind::PermissionDenied {
-                                AppError::AccessDenied(parent.to_string_lossy().to_string())
-                            } else {
-                                AppError::Io(e)
-                            }
-                        })?;
+                        std::fs::create_dir_all(parent).map_err(|e| map_perm(e, parent))?;
                     }
                     let rel_str = rel.to_string_lossy().to_string();
                     record_backup(&target, &rel_str)?;
-                    let mut out = File::create(&target).map_err(|e| {
-                        if e.kind() == std::io::ErrorKind::PermissionDenied {
-                            AppError::AccessDenied(target.to_string_lossy().to_string())
-                        } else {
-                            AppError::Io(e)
-                        }
-                    })?;
+                    let mut out = File::create(&target).map_err(|e| map_perm(e, &target))?;
                     std::io::copy(&mut entry, &mut out)?;
                     installed_files.push(target.to_string_lossy().to_string());
                 }
@@ -362,7 +449,8 @@ pub fn install_arabic_patch_from_file(
     translator: &str,
     backups_dir: &Path,
 ) -> Result<ArabicPatchManifest, AppError> {
-    install_arabic_patch_from_file_inner(
+    let mut prev_uninstalled = false;
+    install_arabic_patch_from_file_with_prev(
         patch_key,
         game_name,
         game_root,
@@ -373,6 +461,60 @@ pub fn install_arabic_patch_from_file(
         translator,
         backups_dir,
         true,
+        None,
+        &mut prev_uninstalled,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn install_arabic_patch_from_file_with_prev(
+    patch_key: &str,
+    game_name: &str,
+    game_root: &Path,
+    src_file: &Path,
+    archive_type: &str,
+    install_subdir: &str,
+    version: &str,
+    translator: &str,
+    backups_dir: &Path,
+    check_anticheat: bool,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+) -> Result<ArabicPatchManifest, AppError> {
+    if !game_root.is_dir() {
+        return Err(AppError::NotFound(format!(
+            "Game folder not found: {}",
+            game_root.display()
+        )));
+    }
+    if check_anticheat {
+        let ac = detect_anticheat_for_game(game_name, game_root, game_root);
+        if ac.is_hard_blocked() {
+            return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+        }
+    }
+
+    // Validate new archive BEFORE uninstalling any previous local/catalog patch so a bad archive never wipes a working install!
+    prevalidate_arabic_patch_file(src_file, archive_type)?;
+
+    if let Some(prev) = existing_manifest {
+        if !*prev_uninstalled {
+            uninstall_arabic_patch(prev)?;
+            *prev_uninstalled = true;
+        }
+    }
+
+    install_arabic_patch_from_file_inner(
+        patch_key,
+        game_name,
+        game_root,
+        src_file,
+        archive_type,
+        install_subdir,
+        version,
+        translator,
+        backups_dir,
+        check_anticheat,
     )
 }
 
@@ -1270,6 +1412,26 @@ pub fn run_arabic_installer_from_catalog_with_prev(
     existing_manifest: Option<&ArabicPatchManifest>,
     prev_uninstalled: &mut bool,
 ) -> Result<ArabicInstallerLaunchResult, AppError> {
+    run_arabic_installer_from_catalog_with_progress(
+        entry,
+        game_root,
+        backups_dir,
+        cache_dir,
+        existing_manifest,
+        prev_uninstalled,
+        None,
+    )
+}
+
+pub fn run_arabic_installer_from_catalog_with_progress(
+    entry: &ArabicPatchEntry,
+    game_root: Option<&Path>,
+    backups_dir: &Path,
+    cache_dir: &Path,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<ArabicInstallerLaunchResult, AppError> {
     if !is_installer_archive_type(&entry.archive_type) {
         return Err(AppError::Validation(
             "This entry is not marked as an external installer.".into(),
@@ -1334,7 +1496,7 @@ pub fn run_arabic_installer_from_catalog_with_prev(
     let safe_dl_name = safe_rel_path(&dl_name)?;
     let dl_path = work_dir.join(&safe_dl_name);
 
-    download_patch_file(&entry.download_url, &dl_path)?;
+    download_patch_file_with_progress(&entry.download_url, &dl_path, &entry.name, on_progress)?;
 
     // Stage into isolated temp directory (never into game folder)
     let dl_lower = dl_name.to_ascii_lowercase();
@@ -1540,14 +1702,11 @@ pub fn install_arabic_patch_from_catalog(
     )
 }
 
-pub fn install_arabic_patch_from_catalog_with_prev(
+pub fn download_and_verify_catalog_arabic_patch(
     entry: &ArabicPatchEntry,
-    game_root: &Path,
-    backups_dir: &Path,
     cache_dir: &Path,
-    existing_manifest: Option<&ArabicPatchManifest>,
-    prev_uninstalled: &mut bool,
-) -> Result<ArabicPatchManifest, AppError> {
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(PathBuf, String), AppError> {
     if is_installer_archive_type(&entry.archive_type) {
         return Err(AppError::Validation(
             "This entry uses an external installer (.exe) and cannot be extracted directly into the game folder."
@@ -1582,7 +1741,7 @@ pub fn install_arabic_patch_from_catalog_with_prev(
     );
 
     let tmp_file = cache_dir.join("arabic_dl").join(&dl_name);
-    download_patch_file(&entry.download_url, &tmp_file)?;
+    download_patch_file_with_progress(&entry.download_url, &tmp_file, &entry.name, on_progress)?;
 
     if let Some(ref expected) = entry.sha256 {
         let trimmed_exp = expected.trim();
@@ -1599,18 +1758,44 @@ pub fn install_arabic_patch_from_catalog_with_prev(
         }
     }
 
-    // Only uninstall the previous patch AFTER download & SHA-256 verification succeed
-    if let Some(prev) = existing_manifest {
-        if !*prev_uninstalled {
-            if let Err(e) = uninstall_arabic_patch(prev) {
-                let _ = std::fs::remove_file(&tmp_file);
-                return Err(e);
-            }
-            *prev_uninstalled = true;
-        }
+    if let Err(e) = prevalidate_arabic_patch_file(&tmp_file, &ext) {
+        let _ = std::fs::remove_file(&tmp_file);
+        return Err(e);
     }
 
-    let res = install_arabic_patch_from_file_inner(
+    Ok((tmp_file, ext))
+}
+
+pub fn install_arabic_patch_from_catalog_with_prev(
+    entry: &ArabicPatchEntry,
+    game_root: &Path,
+    backups_dir: &Path,
+    cache_dir: &Path,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+) -> Result<ArabicPatchManifest, AppError> {
+    install_arabic_patch_from_catalog_with_progress(
+        entry,
+        game_root,
+        backups_dir,
+        cache_dir,
+        existing_manifest,
+        prev_uninstalled,
+        None,
+    )
+}
+
+pub fn install_arabic_patch_from_catalog_with_progress(
+    entry: &ArabicPatchEntry,
+    game_root: &Path,
+    backups_dir: &Path,
+    cache_dir: &Path,
+    existing_manifest: Option<&ArabicPatchManifest>,
+    prev_uninstalled: &mut bool,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<ArabicPatchManifest, AppError> {
+    let (tmp_file, ext) = download_and_verify_catalog_arabic_patch(entry, cache_dir, on_progress)?;
+    let res = install_arabic_patch_from_file_with_prev(
         &entry.id,
         &entry.name,
         game_root,
@@ -1621,6 +1806,8 @@ pub fn install_arabic_patch_from_catalog_with_prev(
         &entry.translator,
         backups_dir,
         false,
+        existing_manifest,
+        prev_uninstalled,
     );
     let _ = std::fs::remove_file(&tmp_file);
     res
@@ -2311,5 +2498,120 @@ mod tests {
         assert!(matches!(err, AppError::Validation(_)));
         assert!(!prev_uninstalled);
         assert!(prev_file.exists(), "previous patch must stay intact when reinstall fails early");
+    }
+
+    #[test]
+    fn blocks_hidden_executables_and_scripts_in_local_arabic_archives_and_cleans_previous_local_patch() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("SilentHill2");
+        std::fs::create_dir_all(&game_root).unwrap();
+        let backups_dir = tmp.path().join("backups");
+
+        // Original game file that patch v1 overwrites
+        let orig_loc = game_root.join("data_en.loc");
+        std::fs::write(&orig_loc, b"ORIGINAL_ENGLISH").unwrap();
+
+        // 1. Patch v1 installs data_en.loc + extra_v1.font
+        let zip1 = tmp.path().join("patch_v1.zip");
+        {
+            let f = File::create(&zip1).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            w.start_file("data_en.loc", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"ARABIC_V1").unwrap();
+            w.start_file("extra_v1.font", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"FONT_V1").unwrap();
+            w.finish().unwrap();
+        }
+        let mut prev_uninstalled = false;
+        let m1 = install_arabic_patch_from_file_with_prev(
+            "local-sh2",
+            "Silent Hill 2",
+            &game_root,
+            &zip1,
+            "",
+            "",
+            "Local",
+            "Local file",
+            &backups_dir,
+            true,
+            None,
+            &mut prev_uninstalled,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&orig_loc).unwrap(), b"ARABIC_V1");
+        assert!(game_root.join("extra_v1.font").is_file());
+
+        // 2. Malicious archive containing hidden .exe / .ps1 must be rejected BEFORE uninstalling m1!
+        for bad_entry in ["payload.exe", "scripts/run.ps1", "dropper.bat", "hook.cmd"] {
+            let bad_zip = tmp.path().join("evil_patch.zip");
+            {
+                let f = File::create(&bad_zip).unwrap();
+                let mut w = zip::ZipWriter::new(f);
+                w.start_file("safe.pak", SimpleFileOptions::default()).unwrap();
+                w.write_all(b"SAFE").unwrap();
+                w.start_file(bad_entry, SimpleFileOptions::default()).unwrap();
+                w.write_all(b"MZ_EVIL").unwrap();
+                w.finish().unwrap();
+            }
+            let mut uninstalled_on_bad = false;
+            let err = install_arabic_patch_from_file_with_prev(
+                "local-sh2",
+                "Silent Hill 2",
+                &game_root,
+                &bad_zip,
+                "",
+                "",
+                "Local",
+                "Local file",
+                &backups_dir,
+                true,
+                Some(&m1),
+                &mut uninstalled_on_bad,
+            )
+            .unwrap_err();
+            assert!(matches!(err, AppError::Validation(_)));
+            assert!(!uninstalled_on_bad, "m1 must NOT be uninstalled when new archive is rejected");
+            assert!(!game_root.join("safe.pak").exists());
+            assert!(!game_root.join(bad_entry).exists());
+            assert!(game_root.join("extra_v1.font").is_file());
+        }
+
+        // 3. Patch v2 replaces m1 cleanly: removes extra_v1.font, installs data_en.loc (v2) + extra_v2.font,
+        //    and uninstalling m2 restores ORIGINAL_ENGLISH!
+        let zip2 = tmp.path().join("patch_v2.zip");
+        {
+            let f = File::create(&zip2).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            w.start_file("data_en.loc", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"ARABIC_V2").unwrap();
+            w.start_file("extra_v2.font", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"FONT_V2").unwrap();
+            w.finish().unwrap();
+        }
+        let mut uninstalled_v1 = false;
+        let m2 = install_arabic_patch_from_file_with_prev(
+            "local-sh2",
+            "Silent Hill 2",
+            &game_root,
+            &zip2,
+            "",
+            "",
+            "Local",
+            "Local file",
+            &backups_dir,
+            true,
+            Some(&m1),
+            &mut uninstalled_v1,
+        )
+        .unwrap();
+        assert!(uninstalled_v1);
+        assert!(!game_root.join("extra_v1.font").exists(), "orphaned file from v1 must be cleaned");
+        assert!(game_root.join("extra_v2.font").is_file());
+        assert_eq!(std::fs::read(&orig_loc).unwrap(), b"ARABIC_V2");
+
+        // Uninstalling m2 restores ORIGINAL_ENGLISH
+        uninstall_arabic_patch(&m2).unwrap();
+        assert_eq!(std::fs::read(&orig_loc).unwrap(), b"ORIGINAL_ENGLISH");
+        assert!(!game_root.join("extra_v2.font").exists());
     }
 }

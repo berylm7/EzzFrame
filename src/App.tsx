@@ -98,6 +98,54 @@ const SEEN_SAVE_IDS_KEY = "ezzframe_seen_save_ids_v1";
 const SEEN_MOD_IDS_KEY = "ezzframe_seen_mod_ids_v1";
 const SEEN_ANNOUNCEMENT_ID_KEY = "ezzframe_seen_announcement_id_v1";
 
+const STARTUP_PROBE_CONCURRENCY = 4;
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  isCancelled: () => boolean,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let index = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (!isCancelled() && index < items.length) {
+        const item = items[index++];
+        await worker(item);
+      }
+    }
+  );
+  await Promise.all(runners);
+}
+
+const MOD_ARCHIVE_EXTENSIONS = new Set([
+  "zip",
+  "7z",
+  "rar",
+  "pak",
+  "ucas",
+  "utoc",
+  "asi",
+  "lua",
+  "dll",
+  "fbmod",
+  "scs",
+  "package",
+  "ts4script",
+  "jar",
+  "oiv",
+]);
+
+const LOCAL_ARABIC_EXTENSIONS = new Set(["zip", "7z", "pak", "ucas", "utoc"]);
+
+function getLowerExtension(filePath: string): string {
+  const leaf = filePath.split(/[\\/]/).pop() ?? "";
+  const dot = leaf.lastIndexOf(".");
+  return dot > 0 ? leaf.slice(dot + 1).toLowerCase() : "";
+}
+
 function readSeenIdSet(storageKey: string): Set<string> | null {
   try {
     const raw = window.localStorage.getItem(storageKey);
@@ -215,6 +263,7 @@ export default function App() {
   );
   const [busyDllOp, setBusyDllOp] = useState<{
     kind: SwappableDllKind;
+    path: string;
     op: "swap" | "restore";
   } | null>(null);
   const [dlssPresets, setDlssPresets] = useState<
@@ -255,6 +304,10 @@ export default function App() {
   const gameModStatusesRef = useRef<Record<string, GameModStatus>>({});
   const busyActionRef = useRef<string | null>(null);
   const busyModOpRef = useRef<string | null>(null);
+  const busyArabicKeyRef = useRef<string | null>(null);
+  const busySaveKeyRef = useRef<string | null>(null);
+  const artworkRunIdRef = useRef(0);
+  const probeRunIdRef = useRef(0);
   const langRef = useRef<Lang>(lang);
   const toastTimerRef = useRef<number | null>(null);
   const engineSyncedRef = useRef(false);
@@ -287,6 +340,12 @@ export default function App() {
     busyModOpRef.current = busyModOp;
   }, [busyModOp]);
   useEffect(() => {
+    busyArabicKeyRef.current = busyArabicKey;
+  }, [busyArabicKey]);
+  useEffect(() => {
+    busySaveKeyRef.current = busySaveKey;
+  }, [busySaveKey]);
+  useEffect(() => {
     langRef.current = lang;
   }, [lang]);
 
@@ -305,8 +364,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    // Keep layout direction fixed (EN button stays left, icons never flip on language toggle)
-    document.documentElement.dir = "rtl";
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
   }, [lang]);
 
   const activePackage = useMemo(() => {
@@ -326,16 +384,24 @@ export default function App() {
   const selectedAnalysis = activeGameId ? analyses[activeGameId] ?? null : null;
 
   const loadArtworksForGames = useCallback(async (list: GameEntry[]) => {
-    for (const g of list) {
-      api
-        .getGameArtwork(g.id)
-        .then((art) => {
-          if (art.coverDataUri || art.heroDataUri) {
+    const runId = ++artworkRunIdRef.current;
+    const isCancelled = () =>
+      !mountedRef.current || artworkRunIdRef.current !== runId;
+    await runWithConcurrency(
+      list,
+      STARTUP_PROBE_CONCURRENCY,
+      isCancelled,
+      async (g) => {
+        try {
+          const art = await api.getGameArtwork(g.id);
+          if (!isCancelled() && (art.coverDataUri || art.heroDataUri)) {
             setArtworks((prev) => ({ ...prev, [g.id]: art }));
           }
-        })
-        .catch(() => {});
-    }
+        } catch {
+          // Ignore individual artwork fetch failures
+        }
+      }
+    );
   }, []);
 
   const refreshAnalysis = useCallback(
@@ -365,26 +431,39 @@ export default function App() {
   );
 
   const probeStatusesForGames = useCallback((list: GameEntry[]) => {
-    for (const g of list) {
-      if (!isOnlineBlocked(g.anticheat)) {
-        api
-          .analyzeGame(g.id)
-          .then((res) => setAnalyses((prev) => ({ ...prev, [g.id]: res })))
-          .catch(() => {});
-        api
-          .getOptiScalerStatus(g.id)
-          .then((st) => setOptiStatuses((prev) => ({ ...prev, [g.id]: st })))
-          .catch(() => {});
-        api
-          .getMfgUnlockerStatus(g.id)
-          .then((st) => setMfgStatuses((prev) => ({ ...prev, [g.id]: st })))
-          .catch(() => {});
-        api
-          .getGameModStatus(g.id)
-          .then((st) => setGameModStatuses((prev) => ({ ...prev, [g.id]: st })))
-          .catch(() => {});
+    const runId = ++probeRunIdRef.current;
+    const isCancelled = () =>
+      !mountedRef.current || probeRunIdRef.current !== runId;
+    const candidates = list.filter((g) => !isOnlineBlocked(g.anticheat));
+    void runWithConcurrency(
+      candidates,
+      STARTUP_PROBE_CONCURRENCY,
+      isCancelled,
+      async (g) => {
+        await Promise.allSettled([
+          api.analyzeGame(g.id).then((res) => {
+            if (!isCancelled()) {
+              setAnalyses((prev) => ({ ...prev, [g.id]: res }));
+            }
+          }),
+          api.getOptiScalerStatus(g.id).then((st) => {
+            if (!isCancelled()) {
+              setOptiStatuses((prev) => ({ ...prev, [g.id]: st }));
+            }
+          }),
+          api.getMfgUnlockerStatus(g.id).then((st) => {
+            if (!isCancelled()) {
+              setMfgStatuses((prev) => ({ ...prev, [g.id]: st }));
+            }
+          }),
+          api.getGameModStatus(g.id).then((st) => {
+            if (!isCancelled()) {
+              setGameModStatuses((prev) => ({ ...prev, [g.id]: st }));
+            }
+          }),
+        ]);
       }
-    }
+    );
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -803,7 +882,12 @@ export default function App() {
         await loadBootstrap();
         pushToast("ok", t.toastPackageImported);
       } catch (e) {
-        pushToast("err", String(e));
+        const msg = String(e);
+        if (msg.includes("missing dlssg_sm86")) {
+          pushToast("err", dict[langRef.current].toastDropNotEngineZip);
+        } else {
+          pushToast("err", msg);
+        }
       } finally {
         setBusyAction(null);
       }
@@ -1024,56 +1108,6 @@ export default function App() {
     },
     []
   );
-
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    getCurrentWebview()
-      .onDragDropEvent((event) => {
-        if (disposed) return;
-        if (event.payload.type === "over") {
-          setDragging(true);
-        } else if (event.payload.type === "leave") {
-          setDragging(false);
-        } else if (event.payload.type === "drop") {
-          setDragging(false);
-          if (busyActionRef.current !== null || busyModOpRef.current !== null)
-            return;
-          const first = event.payload.paths?.[0];
-          if (!first) return;
-          if (
-            activeSectionRef.current === "mods" &&
-            activeModsGameIdRef.current
-          ) {
-            if (
-              !gameModStatusesRef.current[activeModsGameIdRef.current]
-                ?.nexusDirectMatch
-            ) {
-              return;
-            }
-            void handleInstallGameModFile(activeModsGameIdRef.current, first);
-            return;
-          }
-          if (first.toLowerCase().endsWith(".zip")) {
-            void handleImportSpecificZip(first);
-          } else {
-            void handleAddManualPath(first);
-          }
-        }
-      })
-      .then((fn) => {
-        if (disposed) {
-          fn();
-        } else {
-          unlisten = fn;
-        }
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      if (unlisten) unlisten();
-    };
-  }, [handleImportSpecificZip, handleAddManualPath, handleInstallGameModFile]);
 
   const handleToggleLang = async () => {
     const next: Lang = lang === "ar" ? "en" : "ar";
@@ -1386,7 +1420,7 @@ export default function App() {
     record: ManifestDllRecord
   ) => {
     if (!selectedGame) return;
-    setBusyDllOp({ kind: record.kind, op: "swap" });
+    setBusyDllOp({ kind: record.kind, path: targetPath, op: "swap" });
     try {
       const updated = await api.swapGameDlss({
         gameId: selectedGame.id,
@@ -1408,7 +1442,7 @@ export default function App() {
     targetPath: string
   ) => {
     if (!selectedGame) return;
-    setBusyDllOp({ kind, op: "restore" });
+    setBusyDllOp({ kind, path: targetPath, op: "restore" });
     try {
       const updated = await api.restoreGameDlss({
         gameId: selectedGame.id,
@@ -1699,49 +1733,58 @@ export default function App() {
     }
   };
 
-  const handleInstallLocalArabic = async () => {
-    let gameRoot: string | null = null;
-    let patchPath: string | null = null;
-    try {
-      gameRoot = await api.pickFolder(t.arabicLocalSelectGame);
-      if (!gameRoot) return;
-      patchPath = await api.pickArabicPatchFile(t.arabicLocalPickPatch);
-      if (!patchPath) return;
-    } catch (e) {
-      pushToast("err", String(e));
-      return;
-    }
-    const gameName = gameRoot.split(/[\\/]/).filter(Boolean).pop() ?? "Game";
-    const slug = gameName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    // Deterministic FNV-1a hash of normalized path prevents collisions on Arabic/non-ASCII folder names
-    const normPath = gameRoot.replace(/\\/g, "/").toLowerCase();
-    let h = 2166136261;
-    for (let i = 0; i < normPath.length; i++) {
-      h ^= normPath.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
-    const gameId = slug ? `${slug}-${hashSuffix}` : `game-${hashSuffix}`;
-    setBusyArabicKey(`local-${gameId}`);
-    try {
-      await api.installLocalArabicPatch({
-        patchPath,
-        gameRoot,
-        gameName,
-        gameId,
-      });
-      const installed = await api.getInstalledArabicPatches();
-      setInstalledArabic(installed);
-      pushToast("ok", t.toastArabicInstalled);
-    } catch (e) {
-      pushToast("err", String(e));
-    } finally {
-      setBusyArabicKey(null);
-    }
-  };
+  const handleInstallLocalArabic = useCallback(
+    async (droppedPatchPath?: string) => {
+      let gameRoot: string | null = null;
+      let patchPath: string | null = droppedPatchPath ?? null;
+      try {
+        gameRoot = await api.pickFolder(
+          dict[langRef.current].arabicLocalSelectGame
+        );
+        if (!gameRoot) return;
+        if (!patchPath) {
+          patchPath = await api.pickArabicPatchFile(
+            dict[langRef.current].arabicLocalPickPatch
+          );
+          if (!patchPath) return;
+        }
+      } catch (e) {
+        pushToast("err", String(e));
+        return;
+      }
+      const gameName = gameRoot.split(/[\\/]/).filter(Boolean).pop() ?? "Game";
+      const slug = gameName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      // Deterministic FNV-1a hash of normalized path prevents collisions on Arabic/non-ASCII folder names
+      const normPath = gameRoot.replace(/\\/g, "/").toLowerCase();
+      let h = 2166136261;
+      for (let i = 0; i < normPath.length; i++) {
+        h ^= normPath.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
+      const gameId = slug ? `${slug}-${hashSuffix}` : `game-${hashSuffix}`;
+      setBusyArabicKey(`local-${gameId}`);
+      try {
+        await api.installLocalArabicPatch({
+          patchPath,
+          gameRoot,
+          gameName,
+          gameId,
+        });
+        const installed = await api.getInstalledArabicPatches();
+        setInstalledArabic(installed);
+        pushToast("ok", dict[langRef.current].toastArabicInstalled);
+      } catch (e) {
+        pushToast("err", String(e));
+      } finally {
+        setBusyArabicKey(null);
+      }
+    },
+    [pushToast]
+  );
 
   const handleInstallSaveEntry = async (
     entry: SaveFileEntry,
@@ -1794,55 +1837,165 @@ export default function App() {
     }
   };
 
-  const handleInstallLocalSave = async () => {
-    let targetDir: string | null = null;
-    let savePath: string | null = null;
-    try {
-      targetDir = await api.pickFolder(t.savesLocalSelectTarget);
-      if (!targetDir) return;
-      savePath = await api.pickSaveFile(t.savesLocalPickFile);
-      if (!savePath) return;
-    } catch (e) {
-      pushToast("err", String(e));
-      return;
-    }
-    const folderName = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? "Save";
-    const fileName = savePath.split(/[\\/]/).filter(Boolean).pop() ?? "Local Save";
-    const slug = folderName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    const normPath = targetDir.replace(/\\/g, "/").toLowerCase();
-    let h = 2166136261;
-    for (let i = 0; i < normPath.length; i++) {
-      h ^= normPath.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
-    const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
-    setBusySaveKey(`local-${saveId}`);
-    try {
-      const manifest = await api.installLocalSaveFile({
-        savePath,
-        targetDir,
-        gameName: folderName,
-        saveTitle: fileName,
-        saveId,
-      });
-      const installed = await api.getInstalledSaves();
-      setInstalledSaves(installed);
-      pushToast(
-        "ok",
-        manifest.reboundSteamId
-          ? t.toastSaveInstalledRebound
-          : t.toastSaveInstalled
-      );
-    } catch (e) {
-      pushToast("err", String(e));
-    } finally {
-      setBusySaveKey(null);
-    }
-  };
+  const handleInstallLocalSave = useCallback(
+    async (droppedSavePath?: string) => {
+      let targetDir: string | null = null;
+      let savePath: string | null = droppedSavePath ?? null;
+      try {
+        targetDir = await api.pickFolder(
+          dict[langRef.current].savesLocalSelectTarget
+        );
+        if (!targetDir) return;
+        if (!savePath) {
+          savePath = await api.pickSaveFile(
+            dict[langRef.current].savesLocalPickFile
+          );
+          if (!savePath) return;
+        }
+      } catch (e) {
+        pushToast("err", String(e));
+        return;
+      }
+      const folderName =
+        targetDir.split(/[\\/]/).filter(Boolean).pop() ?? "Save";
+      const fileName =
+        savePath.split(/[\\/]/).filter(Boolean).pop() ?? "Local Save";
+      const slug = folderName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const normPath = targetDir.replace(/\\/g, "/").toLowerCase();
+      let h = 2166136261;
+      for (let i = 0; i < normPath.length; i++) {
+        h ^= normPath.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const hashSuffix = (h >>> 0).toString(16).padStart(8, "0");
+      const saveId = slug ? `${slug}-${hashSuffix}` : `save-${hashSuffix}`;
+      setBusySaveKey(`local-${saveId}`);
+      try {
+        const manifest = await api.installLocalSaveFile({
+          savePath,
+          targetDir,
+          gameName: folderName,
+          saveTitle: fileName,
+          saveId,
+        });
+        const installed = await api.getInstalledSaves();
+        setInstalledSaves(installed);
+        pushToast(
+          "ok",
+          manifest.reboundSteamId
+            ? dict[langRef.current].toastSaveInstalledRebound
+            : dict[langRef.current].toastSaveInstalled
+        );
+      } catch (e) {
+        pushToast("err", String(e));
+      } finally {
+        setBusySaveKey(null);
+      }
+    },
+    [pushToast]
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (disposed) return;
+        if (event.payload.type === "over") {
+          setDragging(true);
+        } else if (event.payload.type === "leave") {
+          setDragging(false);
+        } else if (event.payload.type === "drop") {
+          setDragging(false);
+          if (
+            busyActionRef.current !== null ||
+            busyModOpRef.current !== null ||
+            busyArabicKeyRef.current !== null ||
+            busySaveKeyRef.current !== null
+          ) {
+            return;
+          }
+          const first = event.payload.paths?.[0];
+          if (!first) return;
+          const ext = getLowerExtension(first);
+          const section = activeSectionRef.current;
+
+          if (section === "mods") {
+            const targetModGameId = activeModsGameIdRef.current;
+            if (targetModGameId) {
+              if (
+                !gameModStatusesRef.current[targetModGameId]?.nexusDirectMatch
+              ) {
+                pushToast(
+                  "err",
+                  dict[langRef.current].toastDropModGameUnsupported
+                );
+                return;
+              }
+              void handleInstallGameModFile(targetModGameId, first);
+              return;
+            }
+            if (MOD_ARCHIVE_EXTENSIONS.has(ext)) {
+              pushToast(
+                "err",
+                dict[langRef.current].toastDropSelectModGameFirst
+              );
+              return;
+            }
+            void handleAddManualPath(first, true);
+            return;
+          }
+
+          if (section === "arabic") {
+            if (LOCAL_ARABIC_EXTENSIONS.has(ext)) {
+              void handleInstallLocalArabic(first);
+            } else {
+              pushToast(
+                "err",
+                dict[langRef.current].toastDropArabicUnsupportedExt
+              );
+            }
+            return;
+          }
+
+          if (section === "saves") {
+            void handleInstallLocalSave(first);
+            return;
+          }
+
+          // section === "library"
+          if (ext === "zip") {
+            void handleImportSpecificZip(first);
+          } else if (MOD_ARCHIVE_EXTENSIONS.has(ext) && ext !== "exe") {
+            pushToast("err", dict[langRef.current].toastDropNotEngineZip);
+          } else {
+            void handleAddManualPath(first, false);
+          }
+        }
+      })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [
+    handleImportSpecificZip,
+    handleAddManualPath,
+    handleInstallGameModFile,
+    handleInstallLocalArabic,
+    handleInstallLocalSave,
+    pushToast,
+  ]);
 
   const handleInstallLocalSaveForGame = async (
     gameName: string,
@@ -1960,6 +2113,16 @@ export default function App() {
       setBusySaveKey(null);
     }
   };
+
+  const swappedGameIds = useMemo(() => {
+    const out: Record<string, boolean> = {};
+    for (const [gid, list] of Object.entries(gameDlls)) {
+      if (list.some((d) => d.hasBackup)) {
+        out[gid] = true;
+      }
+    }
+    return out;
+  }, [gameDlls]);
 
   if (!boot) {
     return (
@@ -2095,11 +2258,13 @@ export default function App() {
       {activeSection === "arabic" ? (
         <ArabicPatchesView
           t={t}
+          lang={lang}
           catalog={arabicCatalog}
           loading={loadingArabic}
           games={games}
           installedManifests={installedArabic}
           busyPatchKey={busyArabicKey}
+          downloadProgress={downloadsByTask["arabicPatch"] ?? null}
           defenderNotice={arabicDefenderNotice}
           onDismissDefenderNotice={() => setArabicDefenderNotice(null)}
           installNote={arabicInstallNote}
@@ -2123,11 +2288,13 @@ export default function App() {
       ) : activeSection === "saves" ? (
         <SaveFilesView
           t={t}
+          lang={lang}
           catalog={saveCatalog}
           loading={loadingSaves}
           games={games}
           installedManifests={installedSaves}
           busySaveKey={busySaveKey}
+          downloadProgress={downloadsByTask["saveFile"] ?? null}
           resetSignal={savesResetTick}
           onRefresh={() => {
             void loadSaveCatalog(true);
@@ -2164,6 +2331,7 @@ export default function App() {
           resetSignal={modsResetTick}
           scanning={scanning}
           busyOp={busyModOp}
+          downloadProgress={downloadsByTask["gameMod"] ?? null}
           onSelectGame={handleSelectModsGame}
           onScanGames={() => void handleScanGames(false)}
           onAddFolder={handlePickFolderForMods}
@@ -2197,16 +2365,20 @@ export default function App() {
       ) : !selectedGame ? (
         <GameLibraryView
           t={t}
+          lang={lang}
           games={games}
           artworks={artworks}
           analyses={analyses}
           optiStatuses={optiStatuses}
           mfgStatuses={mfgStatuses}
+          swappedGameIds={swappedGameIds}
           scanning={scanning}
           restoringAll={restoringAll}
           hasAnyModified={games.some(
             (g) =>
               analyses[g.id]?.installed ||
+              analyses[g.id]?.hasSwappedDlls ||
+              swappedGameIds[g.id] ||
               optiStatuses[g.id]?.installed ||
               mfgStatuses[g.id]?.installed
           )}
@@ -2221,7 +2393,7 @@ export default function App() {
       ) : (
         /* VIEW 2: Game Detail Workspace (Hero Banner + 2 Clean Mode Tabs) */
         <div dir="ltr" className="flex-1 overflow-y-auto">
-          <div dir="rtl">
+          <div dir={lang === "en" ? "ltr" : "rtl"}>
           {/* Widescreen Game Hero Banner seamlessly masked into canvas */}
           <div className="relative h-52 w-full bg-[#0f0f10] overflow-hidden border-b border-white/[0.08]">
             {(selectedArtwork?.heroDataUri || selectedArtwork?.coverDataUri) && (
@@ -2268,6 +2440,8 @@ export default function App() {
                     {isBlocked ? (
                       <span className="text-[#f29ca0]">{t.blockedBadge}</span>
                     ) : selectedAnalysis?.installed ||
+                      selectedAnalysis?.hasSwappedDlls ||
+                      (activeGameId && swappedGameIds[activeGameId]) ||
                       (activeGameId && optiStatuses[activeGameId]?.installed) ||
                       (activeGameId && mfgStatuses[activeGameId]?.installed) ? (
                       <span className="text-[#4cc38a]">
@@ -2417,6 +2591,7 @@ export default function App() {
                 ) : activeTab === "swapper" ? (
                   <DlssSwapperTab
                     t={t}
+                    gameRoot={selectedGame.rootDir}
                     dlls={gameDlls[selectedGame.id] ?? []}
                     manifest={manifest}
                     loadingManifest={loadingManifest}
@@ -2832,14 +3007,26 @@ export default function App() {
         ) && (
         <div className="fixed inset-0 z-50 bg-[#141415]/90 border-2 border-dashed border-[#76b900] m-4 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <div className="text-[18px] font-semibold text-[#ededed]">
-            {activeSection === "mods" && activeModsGameId
-              ? t.modsDropOverlayTitle
-              : t.dropOverlayTitle}
+            {activeSection === "mods"
+              ? activeModsGameId
+                ? t.modsDropOverlayTitle
+                : t.modsGridDropOverlayTitle
+              : activeSection === "arabic"
+                ? t.arabicDropOverlayTitle
+                : activeSection === "saves"
+                  ? t.savesDropOverlayTitle
+                  : t.dropOverlayTitle}
           </div>
           <div className="text-[14px] text-[#a1a1a6]">
-            {activeSection === "mods" && activeModsGameId
-              ? t.modsDropOverlaySub
-              : t.dropOverlaySub}
+            {activeSection === "mods"
+              ? activeModsGameId
+                ? t.modsDropOverlaySub
+                : t.modsGridDropOverlaySub
+              : activeSection === "arabic"
+                ? t.arabicDropOverlaySub
+                : activeSection === "saves"
+                  ? t.savesDropOverlaySub
+                  : t.dropOverlaySub}
           </div>
         </div>
       )}
@@ -2937,6 +3124,7 @@ export default function App() {
       {logDiag && (
         <LogDrawer
           t={t}
+          lang={lang}
           diag={logDiag}
           busy={busyAction !== null}
           onRefresh={handleInspectLog}

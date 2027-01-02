@@ -1,7 +1,8 @@
 use crate::analyzer::detect_anticheat_for_game;
 use crate::installer::is_game_exe_running;
 use crate::models::{
-    AppError, BackupRecord, ResolvedSavePath, SaveFileCatalog, SaveFileEntry, SaveFileManifest,
+    AppError, BackupRecord, DownloadProgressEvent, ResolvedSavePath, SaveFileCatalog,
+    SaveFileEntry, SaveFileManifest,
 };
 use crate::packages::sha256_file;
 use crate::scanner::find_steam_install_roots;
@@ -864,7 +865,12 @@ pub fn backup_save_directory_to_zip(
     Ok(true)
 }
 
-fn download_save_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
+fn download_save_file_with_progress(
+    url: &str,
+    dest_path: &Path,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(), AppError> {
     let trimmed = url.trim();
     if !trimmed.starts_with("https://") {
         return Err(AppError::Validation(
@@ -875,10 +881,10 @@ fn download_save_file(url: &str, dest_path: &Path) -> Result<(), AppError> {
         trimmed,
         dest_path,
         "saveFile",
-        "Save File",
+        label,
         None,
         3,
-        None,
+        on_progress,
     )
 }
 
@@ -1202,6 +1208,14 @@ pub fn download_and_verify_catalog_save(
     entry: &SaveFileEntry,
     cache_dir: &Path,
 ) -> Result<(PathBuf, String), AppError> {
+    download_and_verify_catalog_save_with_progress(entry, cache_dir, None)
+}
+
+pub fn download_and_verify_catalog_save_with_progress(
+    entry: &SaveFileEntry,
+    cache_dir: &Path,
+    on_progress: Option<&mut dyn FnMut(DownloadProgressEvent)>,
+) -> Result<(PathBuf, String), AppError> {
     let ext = if !entry.archive_type.trim().is_empty() {
         entry.archive_type.trim().to_ascii_lowercase()
     } else if entry.download_url.to_ascii_lowercase().ends_with(".7z") {
@@ -1253,7 +1267,12 @@ pub fn download_and_verify_catalog_save(
     let safe_dl_name = safe_rel_path(&dl_name)?;
     let tmp_file = cache_dir.join("save_dl").join(&safe_dl_name);
 
-    download_save_file(&entry.download_url, &tmp_file)?;
+    let label = if entry.title.trim().is_empty() {
+        entry.name.clone()
+    } else {
+        format!("{} — {}", entry.name, entry.title)
+    };
+    download_save_file_with_progress(&entry.download_url, &tmp_file, &label, on_progress)?;
 
     if let Some(ref expected) = entry.sha256 {
         let trimmed_exp = expected.trim();

@@ -29,6 +29,16 @@ export interface Dictionary {
   emptyLibraryHint: string;
   dropOverlayTitle: string;
   dropOverlaySub: string;
+  arabicDropOverlayTitle: string;
+  arabicDropOverlaySub: string;
+  savesDropOverlayTitle: string;
+  savesDropOverlaySub: string;
+  modsGridDropOverlayTitle: string;
+  modsGridDropOverlaySub: string;
+  toastDropSelectModGameFirst: string;
+  toastDropModGameUnsupported: string;
+  toastDropNotEngineZip: string;
+  toastDropArabicUnsupportedExt: string;
   installedBadge: string;
   installedExternalBadge: string;
   notInstalledBadge: string;
@@ -947,6 +957,20 @@ export const dict: Record<Lang, Dictionary> = {
     modsInspectBlockedTitle: "لا يمكن تثبيت هذا الملف مباشرة",
     toastModToolLaunched: "تم تشغيل أداة المودات",
     toastModEngineInstalled: "تم التعرف على أداة المودات وتثبيتها بنجاح",
+    arabicDropOverlayTitle: "أفلت ملف التعريب هنا لتثبيته",
+    arabicDropOverlaySub: "اختر مجلد اللعبة بعد الإفلات لتثبيت التعريب (.zip / .7z / .pak) مع نسخة احتياطية",
+    savesDropOverlayTitle: "أفلت ملف الحفظ هنا لتثبيته",
+    savesDropOverlaySub: "اختر مجلد التخزين بعد الإفلات لاستيراد ملف الحفظ مع نسخة احتياطية تلقائية",
+    modsGridDropOverlayTitle: "أفلت مجلد اللعبة لإضافتها إلى قسم المودات",
+    modsGridDropOverlaySub: "لتثبيت ملف مود، افتح صفحة اللعبة أولاً ثم اسحب المود بداخلها",
+    toastDropSelectModGameFirst:
+      "افتح صفحة اللعبة المطلوبة داخل قسم المودات أولاً، ثم اسحب ملف المود لتثبيته.",
+    toastDropModGameUnsupported:
+      "هذه اللعبة غير مدعومة حالياً لتثبيت المودات المباشر عبر السحب والإفلات.",
+    toastDropNotEngineZip:
+      "هذا الملف ليس حزمة محرك dlssg_for_sm86 — لتثبيت مود أو تعريب أو تخزينة، افتح القسم المخصص من الشريط العلوي.",
+    toastDropArabicUnsupportedExt:
+      "لتثبيت تعريب محلي اسحب ملف أرشيف (.zip أو .7z أو .pak). المثبّتات التنفيذية (.exe) تُشغَّل من كتالوج التعريبات الموثّق.",
   },
   en: {
     appName: "EzzFrame",
@@ -1464,5 +1488,22 @@ export const dict: Record<Lang, Dictionary> = {
     modsInspectBlockedTitle: "Cannot install this file directly",
     toastModToolLaunched: "Launched mod tool",
     toastModEngineInstalled: "Mod engine detected and installed",
+    arabicDropOverlayTitle: "Drop Arabic patch file to install",
+    arabicDropOverlaySub:
+      "Select the game folder after dropping to install (.zip / .7z / .pak) with automatic backup",
+    savesDropOverlayTitle: "Drop save file to install",
+    savesDropOverlaySub:
+      "Select the target save folder after dropping to install with automatic backup",
+    modsGridDropOverlayTitle: "Drop a game folder to add it to Mods",
+    modsGridDropOverlaySub:
+      "To install a mod archive, open the target game card first and drop the mod inside it",
+    toastDropSelectModGameFirst:
+      "Open the target game inside the Mods tab first, then drop your mod archive to install it.",
+    toastDropModGameUnsupported:
+      "This game is not currently supported for direct drag-and-drop mod installation.",
+    toastDropNotEngineZip:
+      "This ZIP is not a dlssg_for_sm86 engine package — to install a mod, Arabic patch, or save file, open the matching tab at the top.",
+    toastDropArabicUnsupportedExt:
+      "Drop a .zip, .7z, or .pak patch archive for local Arabic install. External .exe installers run via verified catalog entries.",
   },
 };

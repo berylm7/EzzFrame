@@ -1,7 +1,9 @@
 use crate::analyzer::{classify_existing_dll, detect_anticheat_for_game, PROXY_ORDER};
 use crate::ini::{serialize_ini, validate_and_sanitize};
 use crate::models::{
-    AppError, BackupRecord, IniConfig, InstallManifest, PackageCapabilities, PackageInfo, ProxyRole,
+    AppError, ArabicPatchManifest, BackupRecord, GameEntry, IniConfig, InstallManifest,
+    InstalledGameMod, MfgUnlockerManifest, MfgUnlockerPackageInfo, OptiScalerConfig,
+    OptiScalerManifest, OptiScalerPackageInfo, PackageCapabilities, PackageInfo, ProxyRole,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -66,6 +68,62 @@ pub enum ElevatedOperation {
         src_path: PathBuf,
         dst_path: PathBuf,
     },
+    InstallOptiScaler {
+        game: GameEntry,
+        pkg: OptiScalerPackageInfo,
+        cfg: OptiScalerConfig,
+        backups_dir: PathBuf,
+        existing_manifest: Option<OptiScalerManifest>,
+    },
+    UninstallOptiScaler {
+        manifest: OptiScalerManifest,
+        exe_path: PathBuf,
+    },
+    InstallMfgUnlocker {
+        game: GameEntry,
+        pkg: MfgUnlockerPackageInfo,
+        proxy_name: String,
+        backups_dir: PathBuf,
+        existing_manifest: Option<MfgUnlockerManifest>,
+    },
+    UninstallMfgUnlocker {
+        manifest: MfgUnlockerManifest,
+        exe_path: PathBuf,
+    },
+    InstallArabicPatchFromFile {
+        patch_key: String,
+        game_name: String,
+        game_root: PathBuf,
+        src_file: PathBuf,
+        archive_type: String,
+        install_subdir: String,
+        version: String,
+        translator: String,
+        backups_dir: PathBuf,
+        check_anticheat: bool,
+        existing_manifest: Option<ArabicPatchManifest>,
+    },
+    UninstallArabicPatch {
+        manifest: ArabicPatchManifest,
+    },
+    InstallLocalMod {
+        game: GameEntry,
+        src_file: PathBuf,
+        data_dir: PathBuf,
+        active_proxies: Vec<String>,
+    },
+    InstallModPrerequisite {
+        game: GameEntry,
+        prerequisite_id: String,
+        data_dir: PathBuf,
+        active_proxies: Vec<String>,
+    },
+    UninstallGameModEntry {
+        entry: InstalledGameMod,
+        game_root: PathBuf,
+        exe_path: PathBuf,
+        other_mods: Vec<InstalledGameMod>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,13 +133,21 @@ pub struct ElevatedPlan {
     pub result_path: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ElevatedResult {
     pub ok: bool,
     pub error: Option<String>,
     pub manifest: Option<InstallManifest>,
     pub backups: Option<Vec<BackupRecord>>,
+    #[serde(default)]
+    pub optiscaler_manifest: Option<OptiScalerManifest>,
+    #[serde(default)]
+    pub mfg_manifest: Option<MfgUnlockerManifest>,
+    #[serde(default)]
+    pub arabic_manifest: Option<ArabicPatchManifest>,
+    #[serde(default)]
+    pub installed_game_mod: Option<InstalledGameMod>,
 }
 
 fn map_io_err(e: std::io::Error) -> AppError {
@@ -466,6 +532,16 @@ pub fn uninstall_mod(
 pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
     let raw = std::fs::read_to_string(plan_path)?;
     let plan: ElevatedPlan = serde_json::from_str(&raw)?;
+    let ok_res = || ElevatedResult {
+        ok: true,
+        ..ElevatedResult::default()
+    };
+    let err_res = |e: AppError| ElevatedResult {
+        ok: false,
+        error: Some(e.to_string()),
+        ..ElevatedResult::default()
+    };
+
     let res = match plan.operation {
         ElevatedOperation::Install {
             req,
@@ -474,32 +550,15 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
             known_hashes,
         } => match install_mod(&req, &pkg, &backups_dir, &known_hashes) {
             Ok(m) => ElevatedResult {
-                ok: true,
-                error: None,
                 manifest: Some(m),
-                backups: None,
+                ..ok_res()
             },
-            Err(e) => ElevatedResult {
-                ok: false,
-                error: Some(e.to_string()),
-                manifest: None,
-                backups: None,
-            },
+            Err(e) => err_res(e),
         },
         ElevatedOperation::ApplyIni { exe_dir, cfg, caps } => {
             match apply_ini_only(&exe_dir, &cfg, &caps) {
-                Ok(()) => ElevatedResult {
-                    ok: true,
-                    error: None,
-                    manifest: None,
-                    backups: None,
-                },
-                Err(e) => ElevatedResult {
-                    ok: false,
-                    error: Some(e.to_string()),
-                    manifest: None,
-                    backups: None,
-                },
+                Ok(()) => ok_res(),
+                Err(e) => err_res(e),
             }
         }
         ElevatedOperation::Upgrade {
@@ -509,17 +568,10 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
             pkg,
         } => match upgrade_mod(&exe_dir, &game_id, &current_proxy, &pkg) {
             Ok(m) => ElevatedResult {
-                ok: true,
-                error: None,
                 manifest: Some(m),
-                backups: None,
+                ..ok_res()
             },
-            Err(e) => ElevatedResult {
-                ok: false,
-                error: Some(e.to_string()),
-                manifest: None,
-                backups: None,
-            },
+            Err(e) => err_res(e),
         },
         ElevatedOperation::SwitchProxy {
             exe_dir,
@@ -539,35 +591,18 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
             allow_backup_foreign,
         ) {
             Ok(baks) => ElevatedResult {
-                ok: true,
-                error: None,
-                manifest: None,
                 backups: Some(baks),
+                ..ok_res()
             },
-            Err(e) => ElevatedResult {
-                ok: false,
-                error: Some(e.to_string()),
-                manifest: None,
-                backups: None,
-            },
+            Err(e) => err_res(e),
         },
         ElevatedOperation::Uninstall {
             exe_dir,
             installed_proxies,
             backups,
         } => match uninstall_mod(&exe_dir, &installed_proxies, &backups) {
-            Ok(()) => ElevatedResult {
-                ok: true,
-                error: None,
-                manifest: None,
-                backups: None,
-            },
-            Err(e) => ElevatedResult {
-                ok: false,
-                error: Some(e.to_string()),
-                manifest: None,
-                backups: None,
-            },
+            Ok(()) => ok_res(),
+            Err(e) => err_res(e),
         },
         ElevatedOperation::SwapDll { src_path, dst_path } => {
             let validated = (|| -> Result<(), AppError> {
@@ -605,20 +640,149 @@ pub fn run_elevated_op_file(plan_path: &Path) -> Result<(), AppError> {
                 Ok(())
             })();
             match validated {
-                Ok(()) => ElevatedResult {
-                    ok: true,
-                    error: None,
-                    manifest: None,
-                    backups: None,
-                },
-                Err(e) => ElevatedResult {
-                    ok: false,
-                    error: Some(e.to_string()),
-                    manifest: None,
-                    backups: None,
-                },
+                Ok(()) => ok_res(),
+                Err(e) => err_res(e),
             }
         }
+        ElevatedOperation::InstallOptiScaler {
+            game,
+            pkg,
+            cfg,
+            backups_dir,
+            existing_manifest,
+        } => match crate::optiscaler::install_optiscaler(
+            &game,
+            &pkg,
+            &cfg,
+            &backups_dir,
+            existing_manifest.as_ref(),
+        ) {
+            Ok(m) => ElevatedResult {
+                optiscaler_manifest: Some(m),
+                ..ok_res()
+            },
+            Err(e) => err_res(e),
+        },
+        ElevatedOperation::UninstallOptiScaler { manifest, exe_path } => {
+            match crate::optiscaler::uninstall_optiscaler(&manifest, &exe_path) {
+                Ok(()) => ok_res(),
+                Err(e) => err_res(e),
+            }
+        }
+        ElevatedOperation::InstallMfgUnlocker {
+            game,
+            pkg,
+            proxy_name,
+            backups_dir,
+            existing_manifest,
+        } => match crate::mfg_unlocker::install_mfg_unlocker(
+            &game,
+            &pkg,
+            &proxy_name,
+            &backups_dir,
+            existing_manifest.as_ref(),
+        ) {
+            Ok(m) => ElevatedResult {
+                mfg_manifest: Some(m),
+                ..ok_res()
+            },
+            Err(e) => err_res(e),
+        },
+        ElevatedOperation::UninstallMfgUnlocker { manifest, exe_path } => {
+            match crate::mfg_unlocker::uninstall_mfg_unlocker(&manifest, &exe_path) {
+                Ok(()) => ok_res(),
+                Err(e) => err_res(e),
+            }
+        }
+        ElevatedOperation::InstallArabicPatchFromFile {
+            patch_key,
+            game_name,
+            game_root,
+            src_file,
+            archive_type,
+            install_subdir,
+            version,
+            translator,
+            backups_dir,
+            check_anticheat,
+            existing_manifest,
+        } => {
+            let mut prev_uninstalled = false;
+            match crate::arabic_patches::install_arabic_patch_from_file_with_prev(
+                &patch_key,
+                &game_name,
+                &game_root,
+                &src_file,
+                &archive_type,
+                &install_subdir,
+                &version,
+                &translator,
+                &backups_dir,
+                check_anticheat,
+                existing_manifest.as_ref(),
+                &mut prev_uninstalled,
+            ) {
+                Ok(m) => ElevatedResult {
+                    arabic_manifest: Some(m),
+                    ..ok_res()
+                },
+                Err(e) => err_res(e),
+            }
+        }
+        ElevatedOperation::UninstallArabicPatch { manifest } => {
+            match crate::arabic_patches::uninstall_arabic_patch(&manifest) {
+                Ok(()) => ok_res(),
+                Err(e) => err_res(e),
+            }
+        }
+        ElevatedOperation::InstallLocalMod {
+            game,
+            src_file,
+            data_dir,
+            active_proxies,
+        } => match crate::game_mods::install_local_mod_for_game(
+            &game,
+            &src_file,
+            &data_dir,
+            &active_proxies,
+        ) {
+            Ok(m) => ElevatedResult {
+                installed_game_mod: Some(m),
+                ..ok_res()
+            },
+            Err(e) => err_res(e),
+        },
+        ElevatedOperation::InstallModPrerequisite {
+            game,
+            prerequisite_id,
+            data_dir,
+            active_proxies,
+        } => match crate::game_mods::install_prerequisite_for_game(
+            &game,
+            &prerequisite_id,
+            &data_dir,
+            &active_proxies,
+        ) {
+            Ok(m) => ElevatedResult {
+                installed_game_mod: Some(m),
+                ..ok_res()
+            },
+            Err(e) => err_res(e),
+        },
+        ElevatedOperation::UninstallGameModEntry {
+            entry,
+            game_root,
+            exe_path,
+            other_mods,
+        } => match crate::game_mods::uninstall_game_mod_entry(
+            &entry,
+            &game_root,
+            &exe_path,
+            &other_mods,
+        ) {
+            Ok(()) => ok_res(),
+            Err(e) => err_res(e),
+        },
     };
     std::fs::write(&plan.result_path, serde_json::to_string_pretty(&res)?)?;
     Ok(())

@@ -677,6 +677,7 @@ pub fn analyze_game(
         recommendation,
         current_ini,
         ini_migration_notices,
+        has_swapped_dlls: false,
     }
 }
 

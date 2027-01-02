@@ -19,18 +19,19 @@ pub mod system;
 
 use crate::analyzer::{analyze_game, PROXY_ORDER};
 use crate::arabic_patches::{
-    fetch_or_load_arabic_catalog, install_arabic_patch_from_catalog_with_prev,
-    install_arabic_patch_from_file, run_arabic_installer_from_catalog_with_prev,
-    uninstall_arabic_patch,
+    download_and_verify_catalog_arabic_patch, fetch_or_load_arabic_catalog,
+    install_arabic_patch_from_file_with_prev, prevalidate_arabic_patch_file,
+    run_arabic_installer_from_catalog_with_progress, uninstall_arabic_patch,
 };
 use crate::dlss_swapper::{
-    ensure_cached_dll, fetch_or_load_manifest, resolve_authoritative_record, restore_game_dll,
+    ensure_cached_dll, fetch_or_load_manifest, has_any_swapped_dll_backup,
+    resolve_authoritative_record, resolve_existing_backup_dll_path, restore_game_dll,
     scan_game_swappable_dlls, swap_game_dll_with_progress, validate_swappable_target_path,
 };
 use crate::game_mods::{
     build_game_mod_status_with_data_dir, build_mod_catalog_games_with_data_dir,
-    inspect_local_mod_for_game, install_local_mod_for_game, install_prerequisite_for_game,
-    launch_mod_tool, uninstall_game_mod_entry,
+    inspect_local_mod_for_game, install_local_mod_for_game,
+    install_prerequisite_for_game_with_progress, launch_mod_tool, uninstall_game_mod_entry,
 };
 use crate::ini::{preset_config, PresetKind};
 use crate::installer::{
@@ -55,9 +56,10 @@ use crate::models::{
     SwappableDllKind, SystemReadiness,
 };
 use crate::save_files::{
-    download_and_verify_catalog_save, export_save_folder_to_zip, fetch_or_load_save_catalog,
-    install_save_from_file, install_save_from_file_with_options, normalize_dir_key,
-    resolve_save_target_dir, restore_save_backup, validate_save_target_dir, SaveInstallOptions,
+    download_and_verify_catalog_save_with_progress, export_save_folder_to_zip,
+    fetch_or_load_save_catalog, install_save_from_file, install_save_from_file_with_options,
+    normalize_dir_key, resolve_save_target_dir, restore_save_backup, validate_save_target_dir,
+    SaveInstallOptions,
 };
 use crate::nvapi_drs::{
     read_game_dlss_mfg_override, read_game_dlss_preset, set_game_dlss_mfg_override,
@@ -71,7 +73,7 @@ use crate::optiscaler::{
 use crate::packages::{
     check_app_update, detect_download_zips, download_release_zip_with_progress,
     fetch_community_announcement, fetch_latest_github_release, import_package_zip,
-    should_update_engine,
+    should_update_engine, verify_app_installer_sha256,
 };
 use crate::scanner::{
     create_manual_game_entry, deduplicate_games, load_game_artwork, scan_all_games,
@@ -238,46 +240,133 @@ impl ManagerContext {
     pub fn analyze_by_id(&self, game_id: &str) -> Result<GameAnalysis, AppError> {
         let game = self.find_game(game_id)?;
         let active_pkg = self.active_package();
-        let mut analysis = analyze_game(
-            Path::new(&game.root_dir),
-            Path::new(&game.exe_path),
+        let manifest_pkg_id = self
+            .state
+            .manifests
+            .get(game_id)
+            .map(|m| m.package_id.as_str());
+        let backups_dir = self.data_dir.join("backups");
+        Ok(analyze_game_snapshot(
+            &game,
             active_pkg.as_ref(),
             &self.state.known_hashes,
-        );
-        // Merge title-level anti-cheat detection (e.g. Steam name vs folder name)
-        let title_ac = crate::analyzer::detect_anticheat_for_game(
-            &game.name,
-            Path::new(&game.root_dir),
-            Path::new(&game.exe_path),
-        );
-        if title_ac.detected {
-            analysis.anticheat.detected = true;
-            for n in title_ac.names {
-                if !analysis.anticheat.names.contains(&n) {
-                    analysis.anticheat.names.push(n);
-                }
-            }
-            match (analysis.anticheat.tier, title_ac.tier) {
-                (crate::models::AntiCheatTier::OnlineBlocked, _)
-                | (_, crate::models::AntiCheatTier::OnlineBlocked) => {
-                    analysis.anticheat.tier = crate::models::AntiCheatTier::OnlineBlocked;
-                }
-                (crate::models::AntiCheatTier::HybridWarning, _)
-                | (_, crate::models::AntiCheatTier::HybridWarning) => {
-                    analysis.anticheat.tier = crate::models::AntiCheatTier::HybridWarning;
-                }
-                _ => {}
-            }
-        }
-        if let Some(manifest) = self.state.manifests.get(game_id) {
-            analysis.installed_package_id = Some(manifest.package_id.clone());
-            if let Some(ref active) = active_pkg {
-                if analysis.installed && manifest.package_id != active.id {
-                    analysis.needs_upgrade = true;
-                }
+            manifest_pkg_id,
+            &backups_dir,
+        ))
+    }
+}
+
+fn analyze_game_snapshot(
+    game: &GameEntry,
+    active_pkg: Option<&PackageInfo>,
+    known_hashes: &std::collections::HashMap<String, String>,
+    manifest_pkg_id: Option<&str>,
+    backups_dir: &Path,
+) -> GameAnalysis {
+    let mut analysis = analyze_game(
+        Path::new(&game.root_dir),
+        Path::new(&game.exe_path),
+        active_pkg,
+        known_hashes,
+    );
+    // Merge title-level anti-cheat detection (e.g. Steam name vs folder name)
+    let title_ac = crate::analyzer::detect_anticheat_for_game(
+        &game.name,
+        Path::new(&game.root_dir),
+        Path::new(&game.exe_path),
+    );
+    if title_ac.detected {
+        analysis.anticheat.detected = true;
+        for n in title_ac.names {
+            if !analysis.anticheat.names.contains(&n) {
+                analysis.anticheat.names.push(n);
             }
         }
-        Ok(analysis)
+        match (analysis.anticheat.tier, title_ac.tier) {
+            (crate::models::AntiCheatTier::OnlineBlocked, _)
+            | (_, crate::models::AntiCheatTier::OnlineBlocked) => {
+                analysis.anticheat.tier = crate::models::AntiCheatTier::OnlineBlocked;
+            }
+            (crate::models::AntiCheatTier::HybridWarning, _)
+            | (_, crate::models::AntiCheatTier::HybridWarning) => {
+                analysis.anticheat.tier = crate::models::AntiCheatTier::HybridWarning;
+            }
+            _ => {}
+        }
+    }
+    if let Some(pkg_id) = manifest_pkg_id {
+        analysis.installed_package_id = Some(pkg_id.to_string());
+        if let Some(active) = active_pkg {
+            if analysis.installed && pkg_id != active.id {
+                analysis.needs_upgrade = true;
+            }
+        }
+    }
+    analysis.has_swapped_dlls = has_any_swapped_dll_backup(backups_dir, &game.id);
+    analysis
+}
+
+fn uninstall_mod_with_elevation(
+    exe_dir: &Path,
+    proxies: &[String],
+    backups: &[crate::models::BackupRecord],
+) -> Result<(), AppError> {
+    match uninstall_mod(exe_dir, proxies, backups) {
+        Ok(()) => Ok(()),
+        Err(AppError::AccessDenied(_)) => dispatch_elevated_operation(ElevatedOperation::Uninstall {
+            exe_dir: exe_dir.to_path_buf(),
+            installed_proxies: proxies.to_vec(),
+            backups: backups.to_vec(),
+        })
+        .map(|_| ()),
+        Err(e) => Err(e),
+    }
+}
+
+fn uninstall_optiscaler_with_elevation(
+    manifest: &crate::models::OptiScalerManifest,
+    exe_path: &Path,
+) -> Result<(), AppError> {
+    match uninstall_optiscaler(manifest, exe_path) {
+        Ok(()) => Ok(()),
+        Err(AppError::AccessDenied(_)) => {
+            dispatch_elevated_operation(ElevatedOperation::UninstallOptiScaler {
+                manifest: manifest.clone(),
+                exe_path: exe_path.to_path_buf(),
+            })
+            .map(|_| ())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn uninstall_mfg_unlocker_with_elevation(
+    manifest: &crate::models::MfgUnlockerManifest,
+    exe_path: &Path,
+) -> Result<(), AppError> {
+    match uninstall_mfg_unlocker(manifest, exe_path) {
+        Ok(()) => Ok(()),
+        Err(AppError::AccessDenied(_)) => {
+            dispatch_elevated_operation(ElevatedOperation::UninstallMfgUnlocker {
+                manifest: manifest.clone(),
+                exe_path: exe_path.to_path_buf(),
+            })
+            .map(|_| ())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn uninstall_arabic_patch_with_elevation(manifest: &ArabicPatchManifest) -> Result<(), AppError> {
+    match uninstall_arabic_patch(manifest) {
+        Ok(()) => Ok(()),
+        Err(AppError::AccessDenied(_)) => {
+            dispatch_elevated_operation(ElevatedOperation::UninstallArabicPatch {
+                manifest: manifest.clone(),
+            })
+            .map(|_| ())
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -291,26 +380,44 @@ fn default_download_search_dirs() -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-fn get_bootstrap_state(ctx: State<'_, Mutex<ManagerContext>>) -> Result<BootstrapState, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let system = probe_system_readiness();
-    let detected = detect_download_zips(&default_download_search_dirs())
-        .into_iter()
-        .map(|p| p.to_string_lossy().to_string())
-        .collect();
+async fn get_bootstrap_state(
+    ctx: State<'_, Mutex<ManagerContext>>,
+) -> Result<BootstrapState, AppError> {
+    let (language, last_seen_app_version, active_package_id, packages, custom_scan_dirs, games) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.state.language.clone(),
+            guard.state.last_seen_app_version.clone(),
+            guard.state.active_package_id.clone(),
+            guard.state.packages.clone(),
+            guard.state.custom_scan_dirs.clone(),
+            guard.games_cache.clone(),
+        )
+    };
+
+    let (system, detected) = tauri::async_runtime::spawn_blocking(|| {
+        let sys = probe_system_readiness();
+        let det: Vec<String> = detect_download_zips(&default_download_search_dirs())
+            .into_iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+        (sys, det)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Bootstrap task failed: {e}")))?;
 
     Ok(BootstrapState {
         system,
-        language: guard.state.language.clone(),
+        language,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
-        last_seen_app_version: guard.state.last_seen_app_version.clone(),
-        active_package_id: guard.state.active_package_id.clone(),
-        packages: guard.state.packages.clone(),
+        last_seen_app_version,
+        active_package_id,
+        packages,
         detected_download_zips: detected,
-        custom_scan_dirs: guard.state.custom_scan_dirs.clone(),
-        games: guard.games_cache.clone(),
+        custom_scan_dirs,
+        games,
     })
 }
 
@@ -397,12 +504,54 @@ fn delete_package(
 }
 
 #[tauri::command]
-fn scan_games(ctx: State<'_, Mutex<ManagerContext>>) -> Result<Vec<GameEntry>, AppError> {
+async fn scan_games(ctx: State<'_, Mutex<ManagerContext>>) -> Result<Vec<GameEntry>, AppError> {
+    let (custom_dirs, manual_games, exe_overrides) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard
+                .state
+                .custom_scan_dirs
+                .iter()
+                .map(PathBuf::from)
+                .collect::<Vec<_>>(),
+            guard.state.manual_games.clone(),
+            guard.state.exe_overrides.clone(),
+        )
+    };
+
+    let scanned = tauri::async_runtime::spawn_blocking(move || {
+        let mut combined = scan_all_games(&custom_dirs);
+        for mg in &manual_games {
+            if Path::new(&mg.root_dir).exists() {
+                combined.push(mg.clone());
+            }
+        }
+        let mut deduped = deduplicate_games(combined);
+        for g in &mut deduped {
+            if let Some(override_exe) = exe_overrides.get(&g.id) {
+                if Path::new(override_exe).is_file() {
+                    g.exe_path = override_exe.clone();
+                }
+            }
+            g.anticheat = crate::analyzer::detect_anticheat_for_game(
+                &g.name,
+                Path::new(&g.root_dir),
+                Path::new(&g.exe_path),
+            );
+        }
+        deduped.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        deduped
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Game scan task failed: {e}")))?;
+
     let mut guard = ctx
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    guard.refresh_games_cache();
-    Ok(guard.games_cache.clone())
+    guard.games_cache = scanned.clone();
+    Ok(scanned)
 }
 
 #[tauri::command]
@@ -489,14 +638,38 @@ fn set_game_exe(
 }
 
 #[tauri::command]
-fn analyze_game_cmd(
+async fn analyze_game_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<GameAnalysis, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    guard.analyze_by_id(&game_id)
+    let (game, active_pkg, known_hashes, manifest_pkg_id, backups_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.find_game(&game_id)?,
+            guard.active_package(),
+            guard.state.known_hashes.clone(),
+            guard
+                .state
+                .manifests
+                .get(&game_id)
+                .map(|m| m.package_id.clone()),
+            guard.data_dir.join("backups"),
+        )
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        analyze_game_snapshot(
+            &game,
+            active_pkg.as_ref(),
+            &known_hashes,
+            manifest_pkg_id.as_deref(),
+            &backups_dir,
+        )
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Game analysis task failed: {e}")))
 }
 
 #[tauri::command]
@@ -560,14 +733,14 @@ fn install_game_mod(
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    // Prevent conflict: cleanly remove OptiScaler & MFG Unlocker first (propagate failures!)
+    // Prevent conflict: cleanly remove OptiScaler & MFG Unlocker first (propagate failures with UAC fallback!)
     if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
-        uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path))?;
+        uninstall_optiscaler_with_elevation(&opti_manifest, Path::new(&game.exe_path))?;
         guard.state.optiscaler_manifests.remove(&game_id);
         let _ = guard.save();
     }
     if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
-        uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path))?;
+        uninstall_mfg_unlocker_with_elevation(&mfg_manifest, Path::new(&game.exe_path))?;
         guard.state.mfg_unlocker_manifests.remove(&game_id);
         let _ = guard.save();
     }
@@ -800,15 +973,19 @@ fn uninstall_game_mod(
 }
 
 #[tauri::command]
-fn inspect_game_log_cmd(
+async fn inspect_game_log_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<LogDiagnostics, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    Ok(inspect_game_log(Path::new(&game.exe_path)))
+    let exe_path = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        guard.find_game(&game_id)?.exe_path
+    };
+    tauri::async_runtime::spawn_blocking(move || inspect_game_log(Path::new(&exe_path)))
+        .await
+        .map_err(|e| AppError::Validation(format!("Log inspection task failed: {e}")))
 }
 
 #[tauri::command]
@@ -1071,13 +1248,25 @@ async fn install_app_update_cmd(
         if !url.starts_with("https://github.com/berylm7/EzzFrame/releases/") {
             return Err(AppError::Validation("Unexpected update URL host".into()));
         }
+        let sums_url = info.sha256sums_url.ok_or_else(|| {
+            AppError::Validation(
+                "Official SHA256SUMS.txt asset missing from release — update blocked for your safety."
+                    .into(),
+            )
+        })?;
+        if !sums_url.starts_with("https://github.com/berylm7/EzzFrame/releases/") {
+            return Err(AppError::Validation("Unexpected SHA256SUMS.txt URL host".into()));
+        }
+        let sums_map = fetch_sha256sums(&sums_url)?;
+
         let raw_leaf = url
             .split('?')
             .next()
             .unwrap_or("")
             .rsplit('/')
             .next()
-            .unwrap_or("EzzFrame-setup.exe");
+            .unwrap_or("EzzFrame-setup.exe")
+            .to_string();
         let clean_name: String = raw_leaf
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_')
@@ -1103,6 +1292,19 @@ async fn install_app_update_cmd(
         );
         match dl_res {
             Ok(()) => {
+                emit_download_stage(&app_bg, "appUpdate", &filename, "verifying", None);
+                if let Err(e) =
+                    verify_app_installer_sha256(&dest, &[&raw_leaf, &filename], &sums_map)
+                {
+                    emit_download_stage(
+                        &app_bg,
+                        "appUpdate",
+                        &filename,
+                        "error",
+                        Some(e.to_string()),
+                    );
+                    return Err(e);
+                }
                 emit_download_stage(&app_bg, "appUpdate", &filename, "done", None);
                 Ok(dest)
             }
@@ -1301,7 +1503,7 @@ fn restore_all_games_cmd(
 
         // 2. Restore any OptiScaler install for this game
         if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game.id).cloned() {
-            match uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path)) {
+            match uninstall_optiscaler_with_elevation(&opti_manifest, Path::new(&game.exe_path)) {
                 Ok(()) => {
                     restored_frame_gen += 1;
                     guard.state.optiscaler_manifests.remove(&game.id);
@@ -1314,7 +1516,7 @@ fn restore_all_games_cmd(
 
         // 2b. Restore any MFG Unlocker install for this game
         if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game.id).cloned() {
-            match uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path)) {
+            match uninstall_mfg_unlocker_with_elevation(&mfg_manifest, Path::new(&game.exe_path)) {
                 Ok(()) => {
                     restored_frame_gen += 1;
                     guard.state.mfg_unlocker_manifests.remove(&game.id);
@@ -1326,13 +1528,15 @@ fn restore_all_games_cmd(
         }
 
         // 3. Restore any DLSS Swapper backups for this game
-        let dlls = scan_game_swappable_dlls(Path::new(&game.root_dir), &backups_dir, &game.id);
+        let game_root_path = Path::new(&game.root_dir);
+        let dlls = scan_game_swappable_dlls(game_root_path, &backups_dir, &game.id);
         for dll in dlls {
             if !dll.has_backup {
                 continue;
             }
             let dst = PathBuf::from(&dll.path);
             match restore_game_dll(
+                game_root_path,
                 Path::new(&game.exe_path),
                 &game.id,
                 dll.kind,
@@ -1341,18 +1545,25 @@ fn restore_all_games_cmd(
             ) {
                 Ok(()) => restored_dlls += 1,
                 Err(AppError::AccessDenied(_)) => {
-                    let bak = backups_dir
-                        .join(&game.id)
-                        .join("swapper")
-                        .join(format!("{}_orig.dll", dll.kind.cache_key()));
-                    if dispatch_elevated_operation(ElevatedOperation::SwapDll {
-                        src_path: bak.clone(),
-                        dst_path: dst,
-                    })
-                    .is_ok()
-                    {
-                        let _ = std::fs::remove_file(&bak);
-                        restored_dlls += 1;
+                    if let Some(bak) = resolve_existing_backup_dll_path(
+                        &backups_dir,
+                        &game.id,
+                        game_root_path,
+                        &dst,
+                        dll.kind,
+                        true,
+                    ) {
+                        if dispatch_elevated_operation(ElevatedOperation::SwapDll {
+                            src_path: bak.clone(),
+                            dst_path: dst,
+                        })
+                        .is_ok()
+                        {
+                            let _ = std::fs::remove_file(&bak);
+                            restored_dlls += 1;
+                        } else {
+                            skipped += 1;
+                        }
                     } else {
                         skipped += 1;
                     }
@@ -1391,20 +1602,21 @@ async fn get_dlss_manifest(
 }
 
 #[tauri::command]
-fn scan_game_dlss_dlls(
+async fn scan_game_dlss_dlls(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<Vec<GameSwappableDll>, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    let backups_dir = guard.data_dir.join("backups");
-    Ok(scan_game_swappable_dlls(
-        Path::new(&game.root_dir),
-        &backups_dir,
-        &game.id,
-    ))
+    let (game, backups_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (guard.find_game(&game_id)?, guard.data_dir.join("backups"))
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_game_swappable_dlls(Path::new(&game.root_dir), &backups_dir, &game.id)
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("DLSS scan task failed: {e}")))
 }
 
 #[tauri::command]
@@ -1503,16 +1715,29 @@ async fn restore_game_dlss_cmd(
     };
     tauri::async_runtime::spawn_blocking(move || -> Result<Vec<GameSwappableDll>, AppError> {
         let backups_dir = data_dir.join("backups");
+        let game_root_path = Path::new(&game.root_dir);
         let dst =
-            validate_swappable_target_path(Path::new(&game.root_dir), Path::new(&target_path), kind)?;
+            validate_swappable_target_path(game_root_path, Path::new(&target_path), kind)?;
 
-        match restore_game_dll(Path::new(&game.exe_path), &game.id, kind, &dst, &backups_dir) {
+        match restore_game_dll(
+            game_root_path,
+            Path::new(&game.exe_path),
+            &game.id,
+            kind,
+            &dst,
+            &backups_dir,
+        ) {
             Ok(()) => {}
             Err(AppError::AccessDenied(_)) => {
-                let bak = backups_dir
-                    .join(&game.id)
-                    .join("swapper")
-                    .join(format!("{}_orig.dll", kind.cache_key()));
+                let bak = resolve_existing_backup_dll_path(
+                    &backups_dir,
+                    &game.id,
+                    game_root_path,
+                    &dst,
+                    kind,
+                    true,
+                )
+                .ok_or_else(|| AppError::NotFound("No original backup found".into()))?;
                 dispatch_elevated_operation(ElevatedOperation::SwapDll {
                     src_path: bak.clone(),
                     dst_path: dst,
@@ -1812,23 +2037,48 @@ async fn auto_sync_optiscaler_cmd(
 }
 
 #[tauri::command]
-fn get_optiscaler_status_cmd(
+async fn get_optiscaler_status_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<OptiScalerGameStatus, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    let analysis = guard.analyze_by_id(&game_id)?;
-    let sys = probe_system_readiness();
-    Ok(build_optiscaler_status(
-        &game,
-        analysis.graphics_api,
-        sys.gpu_family,
-        guard.state.optiscaler_package.as_ref(),
-        guard.state.optiscaler_manifests.get(&game_id),
-    ))
+    let (game, active_pkg, known_hashes, manifest_pkg_id, backups_dir, opti_pkg, opti_manifest) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.find_game(&game_id)?,
+            guard.active_package(),
+            guard.state.known_hashes.clone(),
+            guard
+                .state
+                .manifests
+                .get(&game_id)
+                .map(|m| m.package_id.clone()),
+            guard.data_dir.join("backups"),
+            guard.state.optiscaler_package.clone(),
+            guard.state.optiscaler_manifests.get(&game_id).cloned(),
+        )
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let analysis = analyze_game_snapshot(
+            &game,
+            active_pkg.as_ref(),
+            &known_hashes,
+            manifest_pkg_id.as_deref(),
+            &backups_dir,
+        );
+        let sys = probe_system_readiness();
+        build_optiscaler_status(
+            &game,
+            analysis.graphics_api,
+            sys.gpu_family,
+            opti_pkg.as_ref(),
+            opti_manifest.as_ref(),
+        )
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("OptiScaler status task failed: {e}")))
 }
 
 #[tauri::command]
@@ -1870,7 +2120,7 @@ async fn install_optiscaler_cmd(
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    // Prevent conflict: cleanly remove dlssg_for_sm86 and MFG Unlocker first (propagate failures!)
+    // Prevent conflict: cleanly remove dlssg_for_sm86 and MFG Unlocker first (propagate failures with UAC fallback!)
     if analysis.installed {
         let exe_dir = PathBuf::from(&analysis.exe_dir);
         let mut proxies: Vec<String> = Vec::new();
@@ -1889,19 +2139,33 @@ async fn install_optiscaler_cmd(
             .get(&game_id)
             .map(|m| m.backups.clone())
             .unwrap_or_default();
-        uninstall_mod(&exe_dir, &proxies, &backups)?;
+        uninstall_mod_with_elevation(&exe_dir, &proxies, &backups)?;
         guard.state.manifests.remove(&game_id);
         let _ = guard.save();
     }
     if let Some(mfg_manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
-        uninstall_mfg_unlocker(&mfg_manifest, Path::new(&game.exe_path))?;
+        uninstall_mfg_unlocker_with_elevation(&mfg_manifest, Path::new(&game.exe_path))?;
         guard.state.mfg_unlocker_manifests.remove(&game_id);
         let _ = guard.save();
     }
 
     let backups_dir = guard.data_dir.join("backups");
     let prev = guard.state.optiscaler_manifests.get(&game_id).cloned();
-    let manifest = install_optiscaler(&game, &pkg, &config, &backups_dir, prev.as_ref())?;
+    let manifest = match install_optiscaler(&game, &pkg, &config, &backups_dir, prev.as_ref()) {
+        Ok(m) => m,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::InstallOptiScaler {
+                game: game.clone(),
+                pkg: pkg.clone(),
+                cfg: config.clone(),
+                backups_dir,
+                existing_manifest: prev,
+            })?;
+            res.optiscaler_manifest
+                .ok_or_else(|| AppError::Validation("Missing OptiScaler manifest".into()))?
+        }
+        Err(e) => return Err(e),
+    };
     guard
         .state
         .optiscaler_manifests
@@ -1929,7 +2193,7 @@ fn uninstall_optiscaler_cmd(
     let game = guard.find_game(&game_id)?;
     let analysis = guard.analyze_by_id(&game_id)?;
     if let Some(manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
-        uninstall_optiscaler(&manifest, Path::new(&game.exe_path))?;
+        uninstall_optiscaler_with_elevation(&manifest, Path::new(&game.exe_path))?;
         guard.state.optiscaler_manifests.remove(&game_id);
         guard.save()?;
     }
@@ -2086,21 +2350,46 @@ async fn auto_sync_mfg_unlocker_cmd(
 }
 
 #[tauri::command]
-fn get_mfg_unlocker_status_cmd(
+async fn get_mfg_unlocker_status_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<MfgUnlockerGameStatus, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    let analysis = guard.analyze_by_id(&game_id)?;
-    Ok(build_mfg_unlocker_status(
-        &game,
-        analysis.graphics_api,
-        guard.state.mfg_unlocker_package.as_ref(),
-        guard.state.mfg_unlocker_manifests.get(&game_id),
-    ))
+    let (game, active_pkg, known_hashes, manifest_pkg_id, backups_dir, mfg_pkg, mfg_manifest) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.find_game(&game_id)?,
+            guard.active_package(),
+            guard.state.known_hashes.clone(),
+            guard
+                .state
+                .manifests
+                .get(&game_id)
+                .map(|m| m.package_id.clone()),
+            guard.data_dir.join("backups"),
+            guard.state.mfg_unlocker_package.clone(),
+            guard.state.mfg_unlocker_manifests.get(&game_id).cloned(),
+        )
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let analysis = analyze_game_snapshot(
+            &game,
+            active_pkg.as_ref(),
+            &known_hashes,
+            manifest_pkg_id.as_deref(),
+            &backups_dir,
+        );
+        build_mfg_unlocker_status(
+            &game,
+            analysis.graphics_api,
+            mfg_pkg.as_ref(),
+            mfg_manifest.as_ref(),
+        )
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("MFG Unlocker status task failed: {e}")))
 }
 
 #[tauri::command]
@@ -2142,7 +2431,7 @@ async fn install_mfg_unlocker_cmd(
         return Err(AppError::GameRunning(game.exe_path.clone()));
     }
 
-    // Prevent conflict: cleanly remove dlssg_for_sm86 and OptiScaler first (propagate failures!)
+    // Prevent conflict: cleanly remove dlssg_for_sm86 and OptiScaler first (propagate failures with UAC fallback!)
     if analysis.installed {
         let exe_dir = PathBuf::from(&analysis.exe_dir);
         let mut proxies: Vec<String> = Vec::new();
@@ -2161,19 +2450,34 @@ async fn install_mfg_unlocker_cmd(
             .get(&game_id)
             .map(|m| m.backups.clone())
             .unwrap_or_default();
-        uninstall_mod(&exe_dir, &proxies, &backups)?;
+        uninstall_mod_with_elevation(&exe_dir, &proxies, &backups)?;
         guard.state.manifests.remove(&game_id);
         let _ = guard.save();
     }
     if let Some(opti_manifest) = guard.state.optiscaler_manifests.get(&game_id).cloned() {
-        uninstall_optiscaler(&opti_manifest, Path::new(&game.exe_path))?;
+        uninstall_optiscaler_with_elevation(&opti_manifest, Path::new(&game.exe_path))?;
         guard.state.optiscaler_manifests.remove(&game_id);
         let _ = guard.save();
     }
 
     let backups_dir = guard.data_dir.join("backups");
     let prev = guard.state.mfg_unlocker_manifests.get(&game_id).cloned();
-    let manifest = install_mfg_unlocker(&game, &pkg, &proxy_name, &backups_dir, prev.as_ref())?;
+    let manifest = match install_mfg_unlocker(&game, &pkg, &proxy_name, &backups_dir, prev.as_ref())
+    {
+        Ok(m) => m,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::InstallMfgUnlocker {
+                game: game.clone(),
+                pkg: pkg.clone(),
+                proxy_name: proxy_name.clone(),
+                backups_dir,
+                existing_manifest: prev,
+            })?;
+            res.mfg_manifest
+                .ok_or_else(|| AppError::Validation("Missing MFG Unlocker manifest".into()))?
+        }
+        Err(e) => return Err(e),
+    };
     guard
         .state
         .mfg_unlocker_manifests
@@ -2199,7 +2503,7 @@ fn uninstall_mfg_unlocker_cmd(
     let game = guard.find_game(&game_id)?;
     let analysis = guard.analyze_by_id(&game_id)?;
     if let Some(manifest) = guard.state.mfg_unlocker_manifests.get(&game_id).cloned() {
-        uninstall_mfg_unlocker(&manifest, Path::new(&game.exe_path))?;
+        uninstall_mfg_unlocker_with_elevation(&manifest, Path::new(&game.exe_path))?;
         guard.state.mfg_unlocker_manifests.remove(&game_id);
         guard.save()?;
     }
@@ -2242,6 +2546,7 @@ fn get_installed_arabic_patches_cmd(
 
 #[tauri::command]
 async fn install_arabic_patch_cmd(
+    app: tauri::AppHandle,
     entry: ArabicPatchEntry,
     game_root: String,
     ctx: State<'_, Mutex<ManagerContext>>,
@@ -2266,8 +2571,10 @@ async fn install_arabic_patch_cmd(
 
     let entry_id = entry.id.clone();
     let entry_id_bg = entry_id.clone();
+    let app_bg = app.clone();
     let (res, prev_uninstalled) = tauri::async_runtime::spawn_blocking(move || {
         let mut prev_uninstalled = false;
+        let label_hint = entry.name.clone();
         let run = (|| -> Result<ArabicPatchManifest, AppError> {
             // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
             let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
@@ -2280,15 +2587,85 @@ async fn install_arabic_patch_cmd(
                         "Arabic patch '{entry_id_bg}' not found in catalog"
                     ))
                 })?;
-            install_arabic_patch_from_catalog_with_prev(
+
+            let app_for_cb = app_bg.clone();
+            let mut emit_cb = move |ev: DownloadProgressEvent| {
+                let _ = app_for_cb.emit("download-progress", ev);
+            };
+            let (tmp_file, ext) = download_and_verify_catalog_arabic_patch(
                 &verified_entry,
-                &root_bg,
-                &backups_dir,
                 &cache_dir,
-                existing_manifest.as_ref(),
-                &mut prev_uninstalled,
-            )
+                Some(&mut emit_cb),
+            )?;
+            emit_download_stage(
+                &app_bg,
+                "arabicPatch",
+                &verified_entry.name,
+                "extracting",
+                None,
+            );
+
+            // Cleanly uninstall previous patch (with UAC fallback if in Program Files) now that download & SHA-256 passed
+            if let Some(ref prev) = existing_manifest {
+                if let Err(e) = uninstall_arabic_patch_with_elevation(prev) {
+                    let _ = std::fs::remove_file(&tmp_file);
+                    return Err(e);
+                }
+                prev_uninstalled = true;
+            }
+
+            let mut dummy_prev = false;
+            let install_res = match install_arabic_patch_from_file_with_prev(
+                &verified_entry.id,
+                &verified_entry.name,
+                &root_bg,
+                &tmp_file,
+                &ext,
+                &verified_entry.install_subdir,
+                &verified_entry.version,
+                &verified_entry.translator,
+                &backups_dir,
+                false,
+                None,
+                &mut dummy_prev,
+            ) {
+                Ok(m) => Ok(m),
+                Err(AppError::AccessDenied(_)) => dispatch_elevated_operation(
+                    ElevatedOperation::InstallArabicPatchFromFile {
+                        patch_key: verified_entry.id.clone(),
+                        game_name: verified_entry.name.clone(),
+                        game_root: root_bg.clone(),
+                        src_file: tmp_file.clone(),
+                        archive_type: ext.clone(),
+                        install_subdir: verified_entry.install_subdir.clone(),
+                        version: verified_entry.version.clone(),
+                        translator: verified_entry.translator.clone(),
+                        backups_dir: backups_dir.clone(),
+                        check_anticheat: false,
+                        existing_manifest: None,
+                    },
+                )
+                .and_then(|r| {
+                    r.arabic_manifest.ok_or_else(|| {
+                        AppError::Validation("Missing Arabic patch manifest".into())
+                    })
+                }),
+                Err(e) => Err(e),
+            };
+            let _ = std::fs::remove_file(&tmp_file);
+            install_res
         })();
+
+        match &run {
+            Ok(_) => emit_download_stage(&app_bg, "arabicPatch", &label_hint, "done", None),
+            Err(e) => emit_download_stage(
+                &app_bg,
+                "arabicPatch",
+                &label_hint,
+                "error",
+                Some(e.to_string()),
+            ),
+        }
         (run, prev_uninstalled)
     })
     .await
@@ -2320,6 +2697,7 @@ async fn install_arabic_patch_cmd(
 
 #[tauri::command]
 async fn run_arabic_installer_cmd(
+    app: tauri::AppHandle,
     entry: ArabicPatchEntry,
     game_root: Option<String>,
     ctx: State<'_, Mutex<ManagerContext>>,
@@ -2339,8 +2717,10 @@ async fn run_arabic_installer_cmd(
     let entry_id = entry.id.clone();
     let entry_id_bg = entry_id.clone();
     let root_bg = game_root.map(PathBuf::from);
+    let app_bg = app.clone();
     let (res, prev_uninstalled) = tauri::async_runtime::spawn_blocking(move || {
         let mut prev_uninstalled = false;
+        let label_hint = entry.name.clone();
         let run = (|| -> Result<ArabicInstallerLaunchResult, AppError> {
             // Resolve authoritative entry from official Arabic catalog (never trust frontend URLs/hashes)
             let catalog = fetch_or_load_arabic_catalog(&data_dir, false)?;
@@ -2353,15 +2733,30 @@ async fn run_arabic_installer_cmd(
                         "Arabic installer '{entry_id_bg}' not found in catalog"
                     ))
                 })?;
-            run_arabic_installer_from_catalog_with_prev(
+            let app_for_cb = app_bg.clone();
+            let mut emit_cb = move |ev: DownloadProgressEvent| {
+                let _ = app_for_cb.emit("download-progress", ev);
+            };
+            run_arabic_installer_from_catalog_with_progress(
                 &verified_entry,
                 root_bg.as_deref(),
                 &backups_dir,
                 &cache_dir,
                 existing_manifest.as_ref(),
                 &mut prev_uninstalled,
+                Some(&mut emit_cb),
             )
         })();
+        match &run {
+            Ok(_) => emit_download_stage(&app_bg, "arabicPatch", &label_hint, "done", None),
+            Err(e) => emit_download_stage(
+                &app_bg,
+                "arabicPatch",
+                &label_hint,
+                "error",
+                Some(e.to_string()),
+            ),
+        }
         (run, prev_uninstalled)
     })
     .await
@@ -2406,22 +2801,81 @@ fn install_local_arabic_patch_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<ArabicPatchManifest, AppError> {
+    let root_path = Path::new(&game_root);
+    let src_path = Path::new(&patch_path);
+    if !root_path.is_dir() {
+        return Err(AppError::NotFound(format!(
+            "Game folder not found: {game_root}"
+        )));
+    }
+    let ac = crate::analyzer::detect_anticheat_for_game(&game_name, root_path, root_path);
+    if ac.is_hard_blocked() {
+        return Err(AppError::AntiCheatBlocked(ac.names.join(", ")));
+    }
+    // Pre-validate archive for Zip-Slip & hidden executables BEFORE uninstalling any previous local patch!
+    prevalidate_arabic_patch_file(src_path, "")?;
+
     let mut guard = ctx
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
     let backups_dir = guard.data_dir.join("backups");
     let patch_key = format!("local-{game_id}");
-    let manifest = install_arabic_patch_from_file(
+    let root_norm = normalize_dir_key(root_path);
+
+    // Uninstall any previous local patch for this same game_id or game_root first so no orphaned files remain
+    let prev_local_keys: Vec<(String, ArabicPatchManifest)> = guard
+        .state
+        .arabic_manifests
+        .iter()
+        .filter(|(k, m)| {
+            *k == &patch_key
+                || (k.starts_with("local-")
+                    && normalize_dir_key(Path::new(&m.game_root)) == root_norm)
+        })
+        .map(|(k, m)| (k.clone(), m.clone()))
+        .collect();
+
+    for (prev_key, prev_manifest) in prev_local_keys {
+        uninstall_arabic_patch_with_elevation(&prev_manifest)?;
+        guard.state.arabic_manifests.remove(&prev_key);
+        let _ = guard.save();
+    }
+
+    let mut dummy_prev = false;
+    let manifest = match install_arabic_patch_from_file_with_prev(
         &patch_key,
         &game_name,
-        Path::new(&game_root),
-        Path::new(&patch_path),
+        root_path,
+        src_path,
         "",
         "auto_ue_mods",
         "Local",
         "Local file",
         &backups_dir,
-    )?;
+        true,
+        None,
+        &mut dummy_prev,
+    ) {
+        Ok(m) => m,
+        Err(AppError::AccessDenied(_)) => {
+            let res = dispatch_elevated_operation(ElevatedOperation::InstallArabicPatchFromFile {
+                patch_key: patch_key.clone(),
+                game_name: game_name.clone(),
+                game_root: root_path.to_path_buf(),
+                src_file: src_path.to_path_buf(),
+                archive_type: String::new(),
+                install_subdir: "auto_ue_mods".into(),
+                version: "Local".into(),
+                translator: "Local file".into(),
+                backups_dir,
+                check_anticheat: true,
+                existing_manifest: None,
+            })?;
+            res.arabic_manifest
+                .ok_or_else(|| AppError::Validation("Missing Arabic patch manifest".into()))?
+        }
+        Err(e) => return Err(e),
+    };
     guard
         .state
         .arabic_manifests
@@ -2439,7 +2893,7 @@ fn uninstall_arabic_patch_cmd(
         .lock()
         .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
     if let Some(manifest) = guard.state.arabic_manifests.get(&patch_key).cloned() {
-        uninstall_arabic_patch(&manifest)?;
+        uninstall_arabic_patch_with_elevation(&manifest)?;
         guard.state.arabic_manifests.remove(&patch_key);
         guard.save()?;
     }
@@ -2494,6 +2948,7 @@ fn resolve_save_path_cmd(
 
 #[tauri::command]
 async fn install_save_file_cmd(
+    app: tauri::AppHandle,
     entry_id: String,
     target_dir: String,
     game_id: Option<String>,
@@ -2527,6 +2982,7 @@ async fn install_save_file_cmd(
     }
 
     // 1. Download & verify the new save archive BEFORE modifying or restoring any existing saves
+    let app_bg = app.clone();
     let (verified_entry, tmp_file, ext) =
         tauri::async_runtime::spawn_blocking(move || {
             let catalog = fetch_or_load_save_catalog(&data_dir, false)?;
@@ -2537,8 +2993,31 @@ async fn install_save_file_cmd(
                 .ok_or_else(|| {
                     AppError::NotFound(format!("Save file '{entry_id}' not found in catalog"))
                 })?;
-            let (tmp_file, ext) = download_and_verify_catalog_save(&verified_entry, &cache_dir)?;
-            Ok::<_, AppError>((verified_entry, tmp_file, ext))
+            let app_for_cb = app_bg.clone();
+            let mut emit_cb = move |ev: DownloadProgressEvent| {
+                let _ = app_for_cb.emit("download-progress", ev);
+            };
+            let dl_res = download_and_verify_catalog_save_with_progress(
+                &verified_entry,
+                &cache_dir,
+                Some(&mut emit_cb),
+            );
+            match dl_res {
+                Ok((tmp, ext)) => {
+                    emit_download_stage(&app_bg, "saveFile", &verified_entry.name, "done", None);
+                    Ok::<_, AppError>((verified_entry, tmp, ext))
+                }
+                Err(e) => {
+                    emit_download_stage(
+                        &app_bg,
+                        "saveFile",
+                        &verified_entry.name,
+                        "error",
+                        Some(e.to_string()),
+                    );
+                    Err(e)
+                }
+            }
         })
         .await
         .map_err(|e| AppError::Validation(format!("Save file download task failed: {e}")))??;
@@ -2722,25 +3201,30 @@ async fn sync_mod_engines_db_cmd(
 }
 
 #[tauri::command]
-fn get_game_mod_status_cmd(
+async fn get_game_mod_status_cmd(
     game_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
 ) -> Result<GameModStatus, AppError> {
-    let guard = ctx
-        .lock()
-        .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
-    let game = guard.find_game(&game_id)?;
-    let mods = guard
-        .state
-        .game_mods
-        .get(&game_id)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    Ok(build_game_mod_status_with_data_dir(
-        &game,
-        mods,
-        Some(&guard.data_dir),
-    ))
+    let (game, mods, data_dir) = {
+        let guard = ctx
+            .lock()
+            .map_err(|_| AppError::Validation("State lock poisoned".into()))?;
+        (
+            guard.find_game(&game_id)?,
+            guard
+                .state
+                .game_mods
+                .get(&game_id)
+                .cloned()
+                .unwrap_or_default(),
+            guard.data_dir.clone(),
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        build_game_mod_status_with_data_dir(&game, &mods, Some(&data_dir))
+    })
+    .await
+    .map_err(|e| AppError::Validation(format!("Mod status task failed: {e}")))
 }
 
 #[tauri::command]
@@ -2808,8 +3292,23 @@ async fn install_game_mod_file_cmd(
     let game_clone = game.clone();
     let data_dir_clone = data_dir.clone();
     let src_pb = PathBuf::from(&file_path);
-    let installed = tauri::async_runtime::spawn_blocking(move || {
-        install_local_mod_for_game(&game_clone, &src_pb, &data_dir_clone, &active_proxies)
+    let installed = tauri::async_runtime::spawn_blocking(move || -> Result<_, AppError> {
+        match install_local_mod_for_game(&game_clone, &src_pb, &data_dir_clone, &active_proxies) {
+            Ok(m) => Ok(m),
+            Err(AppError::AccessDenied(_)) => dispatch_elevated_operation(
+                ElevatedOperation::InstallLocalMod {
+                    game: game_clone,
+                    src_file: src_pb,
+                    data_dir: data_dir_clone,
+                    active_proxies,
+                },
+            )
+            .and_then(|r| {
+                r.installed_game_mod
+                    .ok_or_else(|| AppError::Validation("Missing installed mod manifest".into()))
+            }),
+            Err(e) => Err(e),
+        }
     })
     .await
     .map_err(|e| AppError::Validation(format!("Mod install task failed: {e}")))??;
@@ -2833,6 +3332,7 @@ async fn install_game_mod_file_cmd(
 
 #[tauri::command]
 async fn install_mod_prerequisite_cmd(
+    app: tauri::AppHandle,
     game_id: String,
     prerequisite_id: String,
     ctx: State<'_, Mutex<ManagerContext>>,
@@ -2852,8 +3352,46 @@ async fn install_mod_prerequisite_cmd(
     let game_clone = game.clone();
     let data_dir_clone = data_dir.clone();
     let pid_clone = prerequisite_id.clone();
-    let installed = tauri::async_runtime::spawn_blocking(move || {
-        install_prerequisite_for_game(&game_clone, &pid_clone, &data_dir_clone, &active_proxies)
+    let app_bg = app.clone();
+    let installed = tauri::async_runtime::spawn_blocking(move || -> Result<_, AppError> {
+        let app_for_cb = app_bg.clone();
+        let mut emit_cb = move |ev: DownloadProgressEvent| {
+            let _ = app_for_cb.emit("download-progress", ev);
+        };
+        let res = match install_prerequisite_for_game_with_progress(
+            &game_clone,
+            &pid_clone,
+            &data_dir_clone,
+            &active_proxies,
+            Some(&mut emit_cb),
+        ) {
+            Ok(m) => Ok(m),
+            Err(AppError::AccessDenied(_)) => dispatch_elevated_operation(
+                ElevatedOperation::InstallModPrerequisite {
+                    game: game_clone,
+                    prerequisite_id: pid_clone.clone(),
+                    data_dir: data_dir_clone,
+                    active_proxies,
+                },
+            )
+            .and_then(|r| {
+                r.installed_game_mod.ok_or_else(|| {
+                    AppError::Validation("Missing installed prerequisite manifest".into())
+                })
+            }),
+            Err(e) => Err(e),
+        };
+        match &res {
+            Ok(_) => emit_download_stage(&app_bg, "gameMod", &pid_clone, "done", None),
+            Err(e) => emit_download_stage(
+                &app_bg,
+                "gameMod",
+                &pid_clone,
+                "error",
+                Some(e.to_string()),
+            ),
+        }
+        res
     })
     .await
     .map_err(|e| AppError::Validation(format!("Prerequisite install task failed: {e}")))??;
@@ -2891,12 +3429,23 @@ fn uninstall_game_mod_entry_cmd(
         .cloned()
         .unwrap_or_default();
     if let Some(target) = existing.iter().find(|m| m.mod_id == mod_id) {
-        uninstall_game_mod_entry(
+        match uninstall_game_mod_entry(
             target,
             Path::new(&game.root_dir),
             Path::new(&game.exe_path),
             &existing,
-        )?;
+        ) {
+            Ok(()) => {}
+            Err(AppError::AccessDenied(_)) => {
+                dispatch_elevated_operation(ElevatedOperation::UninstallGameModEntry {
+                    entry: target.clone(),
+                    game_root: PathBuf::from(&game.root_dir),
+                    exe_path: PathBuf::from(&game.exe_path),
+                    other_mods: existing.clone(),
+                })?;
+            }
+            Err(e) => return Err(e),
+        }
         let list = guard.state.game_mods.entry(game_id.clone()).or_default();
         list.retain(|m| m.mod_id != mod_id);
         let snapshot = list.clone();

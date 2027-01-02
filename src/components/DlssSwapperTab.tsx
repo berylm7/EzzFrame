@@ -14,10 +14,15 @@ import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface DlssSwapperTabProps {
   t: Dictionary;
+  gameRoot?: string;
   dlls: GameSwappableDll[];
   manifest: DlssManifestSummary | null;
   loadingManifest: boolean;
-  busyDllOp: { kind: SwappableDllKind; op: "swap" | "restore" } | null;
+  busyDllOp: {
+    kind: SwappableDllKind;
+    path: string;
+    op: "swap" | "restore";
+  } | null;
   downloadsByTask: Record<string, DownloadProgressEvent>;
   dlssPreset: DlssPresetStatus | null;
   savingPreset: boolean;
@@ -46,8 +51,21 @@ function recordsForKind(
   }
 }
 
+function formatRelativeDllPath(dllPath: string, gameRoot?: string): string {
+  const normDll = dllPath.replace(/\//g, "\\");
+  if (gameRoot) {
+    const normRoot = gameRoot.replace(/\//g, "\\").replace(/\\+$/, "");
+    if (normDll.toLowerCase().startsWith(normRoot.toLowerCase() + "\\")) {
+      return normDll.slice(normRoot.length + 1);
+    }
+  }
+  const parts = normDll.split("\\").filter(Boolean);
+  return parts.length > 3 ? parts.slice(-3).join("\\") : normDll;
+}
+
 export function DlssSwapperTab({
   t,
+  gameRoot,
   dlls,
   manifest,
   loadingManifest,
@@ -60,29 +78,34 @@ export function DlssSwapperTab({
   onRestore,
   onChangeDlssPreset,
 }: DlssSwapperTabProps) {
-  const [selectedByKind, setSelectedByKind] = useState<Record<string, string>>(
+  const [selectedByPath, setSelectedByPath] = useState<Record<string, string>>(
     {}
   );
 
-  // Auto-select latest official version for each detected DLL (and re-validate on manifest refresh)
+  // Auto-select latest official version for each detected DLL copy (and re-validate on manifest refresh)
   useEffect(() => {
     if (!manifest) return;
-    setSelectedByKind((prev) => {
+    setSelectedByPath((prev) => {
       const next = { ...prev };
       for (const dll of dlls) {
         const list = recordsForKind(manifest, dll.kind).slice(0, 40);
         if (list.length === 0) continue;
-        const current = next[dll.kind];
+        const current = next[dll.path];
         const stillValid =
           current &&
           list.some((r) => `${r.version}::${r.md5Hash}` === current);
         if (!stillValid) {
-          next[dll.kind] = `${list[0].version}::${list[0].md5Hash}`;
+          next[dll.path] = `${list[0].version}::${list[0].md5Hash}`;
         }
       }
       return next;
     });
   }, [manifest, dlls]);
+
+  const kindCounts = dlls.reduce<Record<string, number>>((acc, d) => {
+    acc[d.kind] = (acc[d.kind] ?? 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div className="space-y-6">
@@ -171,15 +194,15 @@ export function DlssSwapperTab({
         <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
           {dlls.map((dll) => {
             const options = recordsForKind(manifest, dll.kind);
-            const selectedKey = selectedByKind[dll.kind] ?? "";
+            const selectedKey = selectedByPath[dll.path] ?? "";
             const chosenRecord =
               options.find((r) => `${r.version}::${r.md5Hash}` === selectedKey) ??
               options[0];
             const anyBusy = busyDllOp !== null;
             const isSwappingThis =
-              busyDllOp?.kind === dll.kind && busyDllOp.op === "swap";
+              busyDllOp?.path === dll.path && busyDllOp.op === "swap";
             const isRestoringThis =
-              busyDllOp?.kind === dll.kind && busyDllOp.op === "restore";
+              busyDllOp?.path === dll.path && busyDllOp.op === "restore";
             const isSameAsCurrent =
               chosenRecord &&
               dll.md5Hash &&
@@ -187,9 +210,10 @@ export function DlssSwapperTab({
             const rowProgress = isSwappingThis
               ? downloadsByTask[`dlssSwap:${dll.kind}`] ?? null
               : null;
+            const hasMultipleOfKind = (kindCounts[dll.kind] ?? 0) > 1;
 
             return (
-              <div key={dll.kind} className="py-5 space-y-3">
+              <div key={dll.path} className="py-5 space-y-3">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2.5 flex-wrap">
@@ -200,7 +224,9 @@ export function DlssSwapperTab({
                       dir="ltr"
                       className="font-mono-data text-[12px] text-[#7e7e85]"
                     >
-                      {dll.filename}
+                      {hasMultipleOfKind
+                        ? formatRelativeDllPath(dll.path, gameRoot)
+                        : dll.filename}
                     </bdi>
                   </div>
 
@@ -238,9 +264,9 @@ export function DlssSwapperTab({
                     value={selectedKey}
                     disabled={options.length === 0 || anyBusy}
                     onChange={(e) =>
-                      setSelectedByKind((prev) => ({
+                      setSelectedByPath((prev) => ({
                         ...prev,
-                        [dll.kind]: e.target.value,
+                        [dll.path]: e.target.value,
                       }))
                     }
                     className="h-9 px-3 rounded-lg bg-[#1a1a1c] border border-white/[0.1] text-[13px] font-mono-data text-[#ededed] min-w-[185px] disabled:opacity-45"

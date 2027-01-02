@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, RefreshCw, Search } from "lucide-react";
 import { api } from "../api";
-import type { Dictionary } from "../i18n";
+import type { Dictionary, Lang } from "../i18n";
 import {
   isHybridWarning,
+  resolveSteamCoverUrl,
+  type DownloadProgressEvent,
   type GameEntry,
   type ResolvedSavePath,
   type SaveFileCatalog,
   type SaveFileEntry,
   type SaveFileManifest,
 } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface SaveFilesViewProps {
   t: Dictionary;
+  lang: Lang;
   catalog: SaveFileCatalog | null;
   loading: boolean;
   games: GameEntry[];
   installedManifests: SaveFileManifest[];
   busySaveKey: string | null;
+  downloadProgress?: DownloadProgressEvent | null;
   resetSignal?: number;
   onRefresh: () => void;
   onInstallEntry: (
@@ -65,25 +70,18 @@ function getSafeCoverSrc(
   coverUrl: string | null | undefined,
   steamAppId: string | null | undefined
 ): string | null {
-  const safeCoverUrl =
-    coverUrl && coverUrl.trim().startsWith("https://") ? coverUrl.trim() : null;
-  const safeSteamId =
-    steamAppId && /^\d+$/.test(steamAppId.trim()) ? steamAppId.trim() : null;
-  return (
-    safeCoverUrl ||
-    (safeSteamId
-      ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${safeSteamId}/header.jpg`
-      : null)
-  );
+  return resolveSteamCoverUrl(steamAppId, coverUrl);
 }
 
 export function SaveFilesView({
   t,
+  lang,
   catalog,
   loading,
   games,
   installedManifests,
   busySaveKey,
+  downloadProgress = null,
   resetSignal = 0,
   onRefresh,
   onInstallEntry,
@@ -347,7 +345,10 @@ export function SaveFilesView({
 
     return (
       <div dir="ltr" className="flex-1 overflow-y-auto">
-        <div dir="rtl" className="min-h-full flex flex-col">
+        <div
+          dir={lang === "en" ? "ltr" : "rtl"}
+          className="min-h-full flex flex-col"
+        >
           {/* Game Hero Banner — the single visual moment on the screen */}
           <div className="relative h-44 w-full bg-[#0f0f10] overflow-hidden border-b border-white/[0.08] shrink-0">
             {coverSrc && (
@@ -566,7 +567,7 @@ export function SaveFilesView({
                           </div>
 
                           {/* Quiet Row Action */}
-                          <div className="shrink-0">
+                          <div className="shrink-0 space-y-2 min-w-[130px] flex flex-col items-end">
                             {installed ? (
                               <button
                                 type="button"
@@ -597,6 +598,15 @@ export function SaveFilesView({
                                     ? t.savesInstallAction
                                     : t.savesPickFolderAndInstall}
                               </button>
+                            )}
+                            {isBusy && !installed && downloadProgress && (
+                              <div className="w-52">
+                                <DownloadProgressBar
+                                  t={t}
+                                  progress={downloadProgress}
+                                  compact
+                                />
+                              </div>
                             )}
                           </div>
                         </div>
@@ -788,7 +798,7 @@ export function SaveFilesView({
   return (
     <div dir="ltr" className="flex-1 overflow-y-auto">
       <div
-        dir="rtl"
+        dir={lang === "en" ? "ltr" : "rtl"}
         className="max-w-[1360px] mx-auto px-8 py-8 space-y-8 flex flex-col min-h-full"
       >
         {/* Page Header */}

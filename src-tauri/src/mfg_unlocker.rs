@@ -267,6 +267,16 @@ pub fn extract_mfg_unlocker_archive(
         }
     }
 
+    // Prune older cached MFG Unlocker version directories now that the new archive is verified
+    if let Ok(entries) = std::fs::read_dir(storage_root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path != staging_dir && path.is_dir() {
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+    }
+
     Ok(MfgUnlockerPackageInfo {
         version: version.to_string(),
         dll_path: dll_file.to_string_lossy().to_string(),
@@ -342,7 +352,7 @@ pub fn install_mfg_unlocker(
 
     // If previously installed (e.g. under another proxy), uninstall cleanly first
     if let Some(prev) = existing_manifest {
-        let _ = uninstall_mfg_unlocker(prev, Path::new(&game.exe_path));
+        uninstall_mfg_unlocker(prev, Path::new(&game.exe_path))?;
     }
 
     let game_backup_dir = backups_dir.join(&game.id).join("mfg_unlocker");
@@ -630,5 +640,25 @@ mod tests {
         let er = sample_game(&er_dir, &er_exe, "ELDEN RING");
         let ok = install_mfg_unlocker(&er, &pkg, "version.dll", &tmp.path().join("bak2"), None);
         assert!(ok.is_ok());
+
+        // Old MFG Unlocker cache folders are pruned automatically when extracting a newer version
+        let mfg_root = tmp.path().join("mfg_store");
+        let stale_dir = mfg_root.join("1.8.1-1000");
+        std::fs::create_dir_all(&stale_dir).unwrap();
+        std::fs::write(stale_dir.join("MFGUnlocker.dll"), b"OLD").unwrap();
+
+        let new_zip = tmp.path().join("mfg_1.8.2.zip");
+        {
+            use std::io::Write;
+            let f = std::fs::File::create(&new_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            w.start_file("MFGUnlocker.dll", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(b"NEW_MFG").unwrap();
+            w.finish().unwrap();
+        }
+        let extracted = extract_mfg_unlocker_archive(&new_zip, &mfg_root, "1.8.2", None).unwrap();
+        assert!(Path::new(&extracted.dll_path).is_file());
+        assert!(!stale_dir.exists(), "stale MFG Unlocker cache directory must be pruned");
     }
 }

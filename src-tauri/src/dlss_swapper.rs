@@ -163,11 +163,82 @@ pub fn resolve_authoritative_record(
         })
 }
 
-fn backup_dll_path(backups_dir: &Path, game_id: &str, kind: SwappableDllKind) -> PathBuf {
+fn legacy_backup_dll_path(backups_dir: &Path, game_id: &str, kind: SwappableDllKind) -> PathBuf {
     backups_dir
         .join(game_id)
         .join("swapper")
         .join(format!("{}_orig.dll", kind.cache_key()))
+}
+
+fn dll_rel_key_hash(game_root: &Path, target_path: &Path) -> String {
+    let rel = target_path
+        .strip_prefix(game_root)
+        .map(Path::to_path_buf)
+        .or_else(|_| {
+            let c_root = std::fs::canonicalize(game_root)?;
+            let c_target = std::fs::canonicalize(target_path)?;
+            c_target
+                .strip_prefix(&c_root)
+                .map(Path::to_path_buf)
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "outside root"))
+        })
+        .unwrap_or_else(|_| target_path.to_path_buf());
+    let norm = rel
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase();
+    let digest = hex::encode_upper(Md5::digest(norm.as_bytes()));
+    digest[..12].to_string()
+}
+
+pub fn specific_backup_dll_path(
+    backups_dir: &Path,
+    game_id: &str,
+    game_root: &Path,
+    target_path: &Path,
+    kind: SwappableDllKind,
+) -> PathBuf {
+    let hash12 = dll_rel_key_hash(game_root, target_path);
+    backups_dir
+        .join(game_id)
+        .join("swapper")
+        .join(format!("{}_{hash12}_orig.dll", kind.cache_key()))
+}
+
+pub fn resolve_existing_backup_dll_path(
+    backups_dir: &Path,
+    game_id: &str,
+    game_root: &Path,
+    target_path: &Path,
+    kind: SwappableDllKind,
+    allow_legacy_fallback: bool,
+) -> Option<PathBuf> {
+    let specific = specific_backup_dll_path(backups_dir, game_id, game_root, target_path, kind);
+    if specific.is_file() {
+        return Some(specific);
+    }
+    if allow_legacy_fallback {
+        let legacy = legacy_backup_dll_path(backups_dir, game_id, kind);
+        if legacy.is_file() {
+            return Some(legacy);
+        }
+    }
+    None
+}
+
+/// Fast O(1) check whether a game currently has any DLSS Swapper original DLL backups.
+pub fn has_any_swapped_dll_backup(backups_dir: &Path, game_id: &str) -> bool {
+    let swapper_dir = backups_dir.join(game_id).join("swapper");
+    let Ok(entries) = std::fs::read_dir(swapper_dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        e.path().is_file()
+            && e.file_name()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .ends_with("_orig.dll")
+    })
 }
 
 fn convert_entries(
@@ -298,7 +369,7 @@ pub fn scan_game_swappable_dlls(
     game_id: &str,
 ) -> Vec<GameSwappableDll> {
     let mut found = Vec::new();
-    let mut seen_kinds = HashSet::new();
+    let mut first_seen_kinds = HashSet::new();
 
     for entry in WalkDir::new(game_root)
         .max_depth(9)
@@ -312,6 +383,8 @@ pub fn scan_game_swappable_dlls(
                 return !matches!(
                     n.as_str(),
                     "dlssg_sm86"
+                        | "d3d12_optiscaler"
+                        | "dlssoverrides"
                         | "content"
                         | "paks"
                         | "movies"
@@ -341,19 +414,20 @@ pub fn scan_game_swappable_dlls(
             "amd_fidelityfx_dx12.dll" => SwappableDllKind::Fsr31Dx12,
             _ => continue,
         };
-        if !seen_kinds.insert(kind) {
-            continue;
-        }
+        let is_first_of_kind = first_seen_kinds.insert(kind);
         let p = entry.path();
         let current_version = read_dll_version(p);
         let md5_hash = md5_file(p).unwrap_or_default();
-        let bak = backup_dll_path(backups_dir, game_id, kind);
-        let has_backup = bak.is_file();
-        let original_version = if has_backup {
-            read_dll_version(&bak)
-        } else {
-            None
-        };
+        let existing_bak = resolve_existing_backup_dll_path(
+            backups_dir,
+            game_id,
+            game_root,
+            p,
+            kind,
+            is_first_of_kind,
+        );
+        let has_backup = existing_bak.is_some();
+        let original_version = existing_bak.as_deref().and_then(read_dll_version);
         found.push(GameSwappableDll {
             kind,
             filename: kind.filename().to_string(),
@@ -365,13 +439,18 @@ pub fn scan_game_swappable_dlls(
         });
     }
 
-    // Consistent display order: DLSS SR -> DLSS-G -> DLSS-D -> XeSS -> FSR
-    found.sort_by_key(|d| match d.kind {
-        SwappableDllKind::Dlss => 0,
-        SwappableDllKind::DlssG => 1,
-        SwappableDllKind::DlssD => 2,
-        SwappableDllKind::Xess => 3,
-        SwappableDllKind::Fsr31Dx12 => 4,
+    // Consistent display order: DLSS SR -> DLSS-G -> DLSS-D -> XeSS -> FSR, then path
+    found.sort_by(|a, b| {
+        let rank = |k: SwappableDllKind| match k {
+            SwappableDllKind::Dlss => 0,
+            SwappableDllKind::DlssG => 1,
+            SwappableDllKind::DlssD => 2,
+            SwappableDllKind::Xess => 3,
+            SwappableDllKind::Fsr31Dx12 => 4,
+        };
+        rank(a.kind)
+            .cmp(&rank(b.kind))
+            .then_with(|| a.path.to_ascii_lowercase().cmp(&b.path.to_ascii_lowercase()))
     });
     found
 }
@@ -608,8 +687,17 @@ pub fn swap_game_dll_with_progress(
     }
 
     let verified_src = ensure_cached_dll_with_progress(record, cache_dir, on_progress)?;
-    let bak = backup_dll_path(backups_dir, game_id, record.kind);
-    if !bak.is_file() {
+    if resolve_existing_backup_dll_path(
+        backups_dir,
+        game_id,
+        game_root,
+        target_path,
+        record.kind,
+        false,
+    )
+    .is_none()
+    {
+        let bak = specific_backup_dll_path(backups_dir, game_id, game_root, target_path, record.kind);
         if let Some(parent) = bak.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -628,6 +716,7 @@ pub fn swap_game_dll_with_progress(
 }
 
 pub fn restore_game_dll(
+    game_root: &Path,
     exe_path: &Path,
     game_id: &str,
     kind: SwappableDllKind,
@@ -639,10 +728,15 @@ pub fn restore_game_dll(
             exe_path.to_string_lossy().to_string(),
         ));
     }
-    let bak = backup_dll_path(backups_dir, game_id, kind);
-    if !bak.is_file() {
-        return Err(AppError::NotFound("No original backup found".into()));
-    }
+    let bak = resolve_existing_backup_dll_path(
+        backups_dir,
+        game_id,
+        game_root,
+        target_path,
+        kind,
+        true,
+    )
+    .ok_or_else(|| AppError::NotFound("No original backup found".into()))?;
     clear_readonly_if_needed(target_path);
     std::fs::copy(&bak, target_path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -737,10 +831,73 @@ mod tests {
         let dlls = scan_game_swappable_dlls(&game_root, &backups_dir, "rdr2");
         assert_eq!(dlls.len(), 1);
         assert!(dlls[0].has_backup);
+        assert!(has_any_swapped_dll_backup(&backups_dir, "rdr2"));
 
         // Restore brings back OLD_DLSS_2_2
-        restore_game_dll(&exe, "rdr2", SwappableDllKind::Dlss, &target_dll, &backups_dir).unwrap();
+        restore_game_dll(&game_root, &exe, "rdr2", SwappableDllKind::Dlss, &target_dll, &backups_dir).unwrap();
         assert_eq!(std::fs::read(&target_dll).unwrap(), b"OLD_DLSS_2_2");
+        assert!(!has_any_swapped_dll_backup(&backups_dir, "rdr2"));
+    }
+
+    #[test]
+    fn scans_and_swaps_multiple_copies_of_same_dll_independently_in_ue5_layout() {
+        let tmp = tempdir().unwrap();
+        let cache_dir = tmp.path().join("cache");
+        let backups_dir = tmp.path().join("backups");
+        let game_root = tmp.path().join("UE5Game");
+        let dir_engine = game_root.join("Engine/Plugins/Nvidia/DLSS/Binaries/ThirdParty/Win64");
+        let dir_streamline = game_root.join("MyGame/Plugins/Streamline/Binaries/ThirdParty/Win64");
+        std::fs::create_dir_all(&dir_engine).unwrap();
+        std::fs::create_dir_all(&dir_streamline).unwrap();
+        let exe = game_root.join("MyGame.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+
+        let dll1 = dir_engine.join("nvngx_dlss.dll");
+        let dll2 = dir_streamline.join("nvngx_dlss.dll");
+        std::fs::write(&dll1, b"ENGINE_DLSS_3_5").unwrap();
+        std::fs::write(&dll2, b"STREAMLINE_DLSS_3_7").unwrap();
+
+        let initial = scan_game_swappable_dlls(&game_root, &backups_dir, "ue5");
+        assert_eq!(initial.len(), 2, "must detect both nvngx_dlss.dll copies");
+
+        let new_payload = b"SIGNED_DLSS_310_NEW";
+        let expected_md5 = hex::encode_upper(Md5::digest(new_payload));
+        let record = ManifestDllRecord {
+            kind: SwappableDllKind::Dlss,
+            version: "310.9.16.0".into(),
+            version_number: 999,
+            md5_hash: expected_md5.clone(),
+            zip_md5_hash: String::new(),
+            download_url: "https://unused.local/dlss.zip".into(),
+            file_size: new_payload.len() as u64,
+            zip_file_size: 100,
+            signed_datetime: String::new(),
+            is_cached: true,
+        };
+        let zip_path = cache_zip_path(&cache_dir, record.kind, &record.version, &record.md5_hash);
+        std::fs::create_dir_all(zip_path.parent().unwrap()).unwrap();
+        {
+            let f = File::create(&zip_path).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            w.start_file("nvngx_dlss.dll", SimpleFileOptions::default()).unwrap();
+            w.write_all(new_payload).unwrap();
+            w.finish().unwrap();
+        }
+
+        // Swap only dll1 first -> dll2 must NOT falsely report has_backup
+        swap_game_dll("UE5Game", &game_root, &exe, "ue5", &dll1, &record, &cache_dir, &backups_dir).unwrap();
+        let after_first = scan_game_swappable_dlls(&game_root, &backups_dir, "ue5");
+        let s1 = after_first.iter().find(|d| Path::new(&d.path) == dll1).unwrap();
+        let s2 = after_first.iter().find(|d| Path::new(&d.path) == dll2).unwrap();
+        assert!(s1.has_backup);
+        assert!(!s2.has_backup, "second DLL copy must not falsely inherit first copy's backup");
+
+        // Swap dll2 too, then restore both and verify each gets its own distinct original back!
+        swap_game_dll("UE5Game", &game_root, &exe, "ue5", &dll2, &record, &cache_dir, &backups_dir).unwrap();
+        restore_game_dll(&game_root, &exe, "ue5", SwappableDllKind::Dlss, &dll1, &backups_dir).unwrap();
+        restore_game_dll(&game_root, &exe, "ue5", SwappableDllKind::Dlss, &dll2, &backups_dir).unwrap();
+        assert_eq!(std::fs::read(&dll1).unwrap(), b"ENGINE_DLSS_3_5");
+        assert_eq!(std::fs::read(&dll2).unwrap(), b"STREAMLINE_DLSS_3_7");
     }
 
     #[test]

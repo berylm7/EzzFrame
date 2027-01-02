@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FolderCog, RefreshCw, Search, X } from "lucide-react";
-import type { Dictionary } from "../i18n";
+import type { Dictionary, Lang } from "../i18n";
 import {
   isHybridWarning,
   isOnlineBlocked,
@@ -13,11 +13,13 @@ import {
 
 interface GameLibraryViewProps {
   t: Dictionary;
+  lang: Lang;
   games: GameEntry[];
   artworks: Record<string, GameArtwork>;
   analyses: Record<string, GameAnalysis>;
   optiStatuses: Record<string, OptiScalerGameStatus>;
   mfgStatuses: Record<string, MfgUnlockerGameStatus>;
+  swappedGameIds: Record<string, boolean>;
   scanning: boolean;
   restoringAll: boolean;
   hasAnyModified: boolean;
@@ -32,11 +34,13 @@ interface GameLibraryViewProps {
 
 export function GameLibraryView({
   t,
+  lang,
   games,
   artworks,
   analyses,
   optiStatuses,
   mfgStatuses,
+  swappedGameIds,
   scanning,
   restoringAll,
   hasAnyModified,
@@ -59,16 +63,21 @@ export function GameLibraryView({
     !isBlocked(g) &&
     (isHybridWarning(analyses[g.id]?.anticheat) || isHybridWarning(g.anticheat));
 
+  const isGameModified = (g: GameEntry) =>
+    Boolean(
+      analyses[g.id]?.installed ||
+        analyses[g.id]?.hasSwappedDlls ||
+        swappedGameIds[g.id] ||
+        optiStatuses[g.id]?.installed ||
+        mfgStatuses[g.id]?.installed
+    );
+
   const filtered = games
     .filter((g) => {
       const q = query.trim().toLowerCase();
       if (q && !g.name.toLowerCase().includes(q)) return false;
       const blocked = isBlocked(g);
-      const installed = Boolean(
-        analyses[g.id]?.installed ||
-          optiStatuses[g.id]?.installed ||
-          mfgStatuses[g.id]?.installed
-      );
+      const installed = isGameModified(g);
       if (filter === "safe") return !blocked;
       if (filter === "installed") return installed;
       return true;
@@ -82,7 +91,10 @@ export function GameLibraryView({
 
   return (
     <div dir="ltr" className="flex-1 overflow-y-auto">
-      <div dir="rtl" className="max-w-[1360px] mx-auto px-8 py-7 space-y-6">
+      <div
+        dir={lang === "en" ? "ltr" : "rtl"}
+        className="max-w-[1360px] mx-auto px-8 py-7 space-y-6"
+      >
         {/* Clean Page Header & Action Strip */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1">
@@ -250,14 +262,9 @@ export function GameLibraryView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filtered.map((game) => {
               const art = artworks[game.id];
-              const analysis = analyses[game.id];
               const blocked = isBlocked(game);
               const hybrid = isHybrid(game);
-              const installed = Boolean(
-                analysis?.installed ||
-                  optiStatuses[game.id]?.installed ||
-                  mfgStatuses[game.id]?.installed
-              );
+              const installed = isGameModified(game);
 
               return (
                 <button

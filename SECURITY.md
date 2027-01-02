@@ -10,7 +10,7 @@
 - **No Background Services or Kernel Drivers:** EzzFrame only runs when you open it and exits completely when closed. It never installs Windows services, scheduled tasks, or kernel drivers.
 - **Strict Anti-Cheat Protection:** Online / anti-cheat titles (Easy Anti-Cheat, BattlEye, Vanguard, VAC, Ricochet, etc.) are strictly blocked from DLL injection in both the UI and the Rust backend to protect your accounts.
 - **Automatic Backups & Clean Restore:** Before modifying or swapping any game file, EzzFrame creates a local backup and supports 1-click full restoration.
-- **Safe Mod & Archive Handling:** Path traversal (`Zip Slip`) is blocked, untrusted `.exe` / `.bat` scripts inside mod archives are rejected, and external Arabic translation installers are scanned via Windows Defender (`MpCmdRun.exe`) before execution (never bypassed).
+- **Safe Mod & Archive Handling:** Path traversal (`Zip Slip`) is blocked, untrusted executables and scripts (`.exe`, `.msi`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, etc.) inside mod, save-file, and direct Arabic patch archives are rejected prior to extraction, self-update installers are cryptographically verified against official `SHA256SUMS.txt` before execution, and external Arabic translation installers are scanned via Windows Defender (`MpCmdRun.exe`) before execution (never bypassed).
 
 ---
 
@@ -20,10 +20,12 @@ EzzFrame only communicates over `HTTPS` with the following public sources:
 
 | Domain | Purpose |
 | --- | --- |
-| `api.github.com`, `github.com`, `raw.githubusercontent.com`, `objects.githubusercontent.com` | Checking for EzzFrame updates and downloading official open-source engines (`dlssg_for_sm86`, `OptiScaler`, `MFG-Unlocker`, `dlss-swapper` signed DLL manifest, open-source mod loaders, and the `FrameShift-Arabic` / save-file catalogs). |
+| `api.github.com`, `github.com`, `raw.githubusercontent.com`, `objects.githubusercontent.com` | Checking for EzzFrame updates (`SHA256SUMS.txt` verified), reading optional developer announcements (`announcements.json`), and downloading user-requested open-source engines (`dlssg_for_sm86`, `OptiScaler`, `MFG-Unlocker`), the `dlss-swapper` signed DLL manifest, open-source mod loaders, and the `FrameShift-Arabic` / `SaveFile` catalogs. |
 | `store.steampowered.com`, `shared.akamai.steamstatic.com` | Fetching official HD game cover artwork and hero banners. |
+| `dlss-swapper-downloads.beeradmoore.com` | Downloading official NVIDIA, AMD, and Intel digitally signed upscaler / frame-generation DLL archives explicitly selected by the user in **DLSS Swapper** (verified against MD5 checksums and Authenticode signature metadata). |
+| `ta3reebat.net` | Downloading community Arabic game translation archives explicitly selected by the user from the **Arabic Patches** catalog (verified via SHA-256 and scanned with Windows Defender `MpCmdRun.exe` before running any external installer). |
 
-No other servers are contacted.
+No other servers are contacted directly by EzzFrame. External reference links (such as Nexus Mods pages, translator websites, Discord, or Ko-fi) are never fetched in the background and only open in your default web browser when you explicitly click them.
 
 ---
 
@@ -75,8 +77,8 @@ For independent security reviewers and automated audits, every potentially sensi
 | `arabic_patches.rs` | `Command::new` (user-selected installer) | Launches the scanned translation installer only when explicitly requested by the user. |
 | `game_mods.rs` | `Command::new` (`7z`, `unrar`, `tar.exe`, `CREATE_NO_WINDOW`) | Extracts user-downloaded mod archives into a temp folder after Zip-Slip validation. |
 | `game_mods.rs` | `Command::new` (user-selected mod tool / `cmd`) | Launches a mod manager tool explicitly clicked by the user. |
-| `installer.rs` | `unsafe` (`ShellExecuteExW`, `WaitForSingleObject`, `CloseHandle`) | Launches an official engine installer/uninstaller requested by the user and waits for it to exit cleanly. |
-| `lib.rs` | `Command::new` (`explorer.exe`, app/installer launch) | Opens a game folder in Windows Explorer or launches the user-confirmed EzzFrame update installer. |
+| `installer.rs` | `unsafe` (`ShellExecuteExW` with `runas`, `WaitForSingleObject`, `CloseHandle`) | Prompts Windows UAC elevation only when modifying a game installed inside a protected folder (e.g., `C:\Program Files`) for user-requested engine, DLL swapper, mod, or Arabic patch operations. |
+| `lib.rs` | `Command::new` (`explorer.exe`, app/game launch) | Opens a game folder in Windows Explorer, launches a user-selected game, or runs the `SHA256SUMS.txt`-verified EzzFrame update installer. |
 | `lib.rs` | `unsafe` (`ShellExecuteW`) | Opens validated `https://` links in the user's default browser. |
 | `nvapi_drs.rs` | `unsafe` (`LoadLibrary` / `GetProcAddress` on NVIDIA `nvapi64.dll`) | Reads/applies official NVIDIA Driver Settings (DRS) for RTX 5000 native MFG and DLSS 4 preset overrides — zero DLL injection. |
 | `http.rs`, `save_files.rs`, `scanner.rs`, `system.rs` | `winreg::RegKey` (**read-only**) | Reads system proxy settings, installed game library paths (Steam/Epic/GOG/Xbox), and Windows HAGS status. **EzzFrame performs zero registry writes** (`set_value` / `delete_value` are never called). |

@@ -960,7 +960,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
     CuratedGameDef {
         profile_id: "deadspace",
         display_name: "Dead Space",
-        nexus_domain: "deadspaceremake",
+        nexus_domain: "deadspace2023",
         kind: ProfileKind::FrostyModManager,
         steam_app_ids: &["1693980"],
         name_tokens: &["dead space"],
@@ -1203,7 +1203,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
     CuratedGameDef {
         profile_id: "hoi4",
         display_name: "Hearts of Iron IV",
-        nexus_domain: "heartsofiron4",
+        nexus_domain: "heartsofironiv",
         kind: ProfileKind::ParadoxDocuments("Hearts of Iron IV"),
         steam_app_ids: &["394360"],
         name_tokens: &["hearts of iron iv", "hearts of iron 4"],
@@ -1824,7 +1824,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
     CuratedGameDef {
         profile_id: "totalwarshogun2",
         display_name: "Total War: SHOGUN 2",
-        nexus_domain: "shogun2",
+        nexus_domain: "totalwarshogun2",
         kind: ProfileKind::TotalWarData,
         steam_app_ids: &["201270"],
         name_tokens: &["total war: shogun 2", "shogun 2"],
@@ -1932,7 +1932,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
     CuratedGameDef {
         profile_id: "gtavc",
         display_name: "GTA: Vice City",
-        nexus_domain: "gtavicecity",
+        nexus_domain: "grandtheftautovicecity",
         kind: ProfileKind::RockstarAsi { x64: false },
         steam_app_ids: &["1546990"],
         name_tokens: &["vice city"],
@@ -1959,7 +1959,7 @@ const CURATED_GAMES: &[CuratedGameDef] = &[
     CuratedGameDef {
         profile_id: "borderlandstps",
         display_name: "Borderlands: The Pre-Sequel",
-        nexus_domain: "borderlandsthepresequel",
+        nexus_domain: "borderlandspresequel",
         kind: ProfileKind::BorderlandsWillow2,
         steam_app_ids: &["261640"],
         name_tokens: &["borderlands: the pre-sequel", "the pre-sequel"],
@@ -5278,6 +5278,35 @@ fn enrich_prereq_status(
     }
 }
 
+/// Official Steam hashed CDN cover URLs for recent Steam titles where Valve disabled
+/// the legacy unhashed `/apps/{id}/header.jpg` path.
+pub fn steam_hashed_cover_override(steam_app_id: &str) -> Option<&'static str> {
+    match steam_app_id.trim() {
+        // The Elder Scrolls IV: Oblivion Remastered
+        "2623190" => Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2623190/a7cee9165bb1bfc092c390c5cff215ce0e381dfc/header.jpg"),
+        // The Blood of Dawnwalker
+        "3751260" => Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3751260/a7062f3b59d491c2678e3fd7ce2672858e480641/header.jpg"),
+        // Yakuza Kiwami
+        "3717330" => Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3717330/07bf98df23eb154febbf878a79ff02b915b6cc43/header.jpg"),
+        // Yakuza Kiwami 2
+        "3717340" => Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3717340/894621031b664c828e8114c42934a098e38d182b/header.jpg"),
+        _ => None,
+    }
+}
+
+pub fn resolve_default_steam_cover_url(steam_app_id: Option<&str>) -> Option<String> {
+    let sid = steam_app_id?.trim();
+    if sid.is_empty() || !sid.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if let Some(hashed) = steam_hashed_cover_override(sid) {
+        return Some(hashed.to_string());
+    }
+    Some(format!(
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{sid}/header.jpg"
+    ))
+}
+
 pub fn build_mod_catalog_games() -> Vec<ModCatalogGame> {
     build_mod_catalog_games_with_data_dir(None)
 }
@@ -5292,13 +5321,15 @@ pub fn build_mod_catalog_games_with_data_dir(data_dir: Option<&Path>) -> Vec<Mod
                 .into_iter()
                 .map(|p| enrich_prereq_status(&p, &db, false, false, None, None))
                 .collect();
+            let first_sid = def.steam_app_ids.first().copied();
 
             ModCatalogGame {
                 profile_id: def.profile_id.to_string(),
                 name: def.display_name.to_string(),
                 engine_label: meta.engine_label.to_string(),
                 nexus_url: format!("https://www.nexusmods.com/{}/mods/", def.nexus_domain),
-                steam_app_id: def.steam_app_ids.first().map(|s| (*s).to_string()),
+                steam_app_id: first_sid.map(str::to_string),
+                cover_url: resolve_default_steam_cover_url(first_sid),
                 install_destination_hint: meta.default_destination_hint.to_string(),
                 online_warning_ar: meta.online_warning_ar.map(str::to_string),
                 online_warning_en: meta.online_warning_en.map(str::to_string),
@@ -5385,6 +5416,15 @@ pub fn build_game_mod_status_with_data_dir(
         );
     }
 
+    let resolved_cover_url = resolve_default_steam_cover_url(
+        game.steam_app_id.as_deref().or_else(|| {
+            CURATED_GAMES
+                .iter()
+                .find(|d| d.profile_id == profile.profile_id)
+                .and_then(|d| d.steam_app_ids.first().copied())
+        }),
+    );
+
     GameModStatus {
         profile_id: profile.profile_id,
         engine_label: meta.engine_label.into(),
@@ -5401,6 +5441,7 @@ pub fn build_game_mod_status_with_data_dir(
         guide_note_ar,
         guide_note_en,
         allows_offline_mods: profile_allows_offline_mods(profile.kind),
+        cover_url: resolved_cover_url,
         prerequisites,
         installed_mods: installed_mods.to_vec(),
     }
@@ -9320,15 +9361,20 @@ fn fetch_github_release_asset(
     )))
 }
 
-fn download_https_file(url: &str, dest: &Path) -> Result<(), AppError> {
+fn download_https_file(
+    url: &str,
+    dest: &Path,
+    label: &str,
+    on_progress: Option<&mut dyn FnMut(crate::models::DownloadProgressEvent)>,
+) -> Result<(), AppError> {
     crate::http::download_file_with_progress(
         url,
         dest,
         "gameMod",
-        "Mod Prerequisite",
+        label,
         None,
         3,
-        None,
+        on_progress,
     )
 }
 
@@ -9337,6 +9383,22 @@ pub fn install_prerequisite_for_game(
     prerequisite_id: &str,
     data_dir: &Path,
     active_frameshift_proxies: &[String],
+) -> Result<InstalledGameMod, AppError> {
+    install_prerequisite_for_game_with_progress(
+        game,
+        prerequisite_id,
+        data_dir,
+        active_frameshift_proxies,
+        None,
+    )
+}
+
+pub fn install_prerequisite_for_game_with_progress(
+    game: &GameEntry,
+    prerequisite_id: &str,
+    data_dir: &Path,
+    active_frameshift_proxies: &[String],
+    on_progress: Option<&mut dyn FnMut(crate::models::DownloadProgressEvent)>,
 ) -> Result<InstalledGameMod, AppError> {
     let game_root = Path::new(&game.root_dir);
     let exe_path = Path::new(&game.exe_path);
@@ -9396,7 +9458,7 @@ pub fn install_prerequisite_for_game(
         .join(def.id)
         .join(format!("{version}_{asset_name}"));
     if !cache_zip.is_file() {
-        download_https_file(&download_url, &cache_zip)?;
+        download_https_file(&download_url, &cache_zip, def.name, on_progress)?;
     }
 
     let ts = now_ts_string();
@@ -10727,6 +10789,37 @@ mod tests {
             assert!(
                 db.get_engine(new_id).is_some(),
                 "Engine '{new_id}' missing from mod_engines_db.json"
+            );
+        }
+    }
+
+    #[test]
+    fn curated_nexus_slugs_and_hashed_steam_covers_are_valid() {
+        let catalog = build_mod_catalog_games();
+        let expected_nexus = [
+            ("deadspace", "https://www.nexusmods.com/deadspace2023/mods/"),
+            ("hoi4", "https://www.nexusmods.com/heartsofironiv/mods/"),
+            ("totalwarshogun2", "https://www.nexusmods.com/totalwarshogun2/mods/"),
+            ("gtavc", "https://www.nexusmods.com/grandtheftautovicecity/mods/"),
+            ("borderlandstps", "https://www.nexusmods.com/borderlandspresequel/mods/"),
+        ];
+        for (pid, url) in expected_nexus {
+            let entry = catalog
+                .iter()
+                .find(|g| g.profile_id == pid)
+                .unwrap_or_else(|| panic!("missing profile {pid}"));
+            assert_eq!(entry.nexus_url, url);
+        }
+
+        for hashed_id in ["2623190", "3751260", "3717330", "3717340"] {
+            let entry = catalog
+                .iter()
+                .find(|g| g.steam_app_id.as_deref() == Some(hashed_id))
+                .unwrap_or_else(|| panic!("missing steamAppId {hashed_id}"));
+            let cover = entry.cover_url.as_deref().expect("cover_url must exist");
+            assert!(
+                cover.contains(&format!("/apps/{hashed_id}/")) && cover.ends_with("/header.jpg") && cover.len() > 95,
+                "Expected hashed Steam CDN cover for {hashed_id}, got {cover}"
             );
         }
     }

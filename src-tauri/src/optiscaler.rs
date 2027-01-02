@@ -217,6 +217,16 @@ pub fn extract_optiscaler_archive(
         }
     };
 
+    // Prune older cached OptiScaler version directories now that the new archive is verified
+    if let Ok(entries) = std::fs::read_dir(optiscaler_root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path != staging_dir && path.is_dir() {
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+    }
+
     Ok(OptiScalerPackageInfo {
         version: version.to_string(),
         root_dir: resolved_root.to_string_lossy().to_string(),
@@ -437,12 +447,30 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), AppError> {
         }
         let target = dst.join(rel);
         if entry.file_type().is_dir() {
-            std::fs::create_dir_all(&target)?;
+            std::fs::create_dir_all(&target).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    AppError::AccessDenied(target.to_string_lossy().to_string())
+                } else {
+                    AppError::Io(e)
+                }
+            })?;
         } else {
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        AppError::AccessDenied(parent.to_string_lossy().to_string())
+                    } else {
+                        AppError::Io(e)
+                    }
+                })?;
             }
-            std::fs::copy(entry.path(), &target)?;
+            std::fs::copy(entry.path(), &target).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    AppError::AccessDenied(target.to_string_lossy().to_string())
+                } else {
+                    AppError::Io(e)
+                }
+            })?;
         }
     }
     Ok(())
@@ -490,9 +518,9 @@ pub fn install_optiscaler(
         .parent()
         .ok_or_else(|| AppError::Validation("Invalid game EXE path".into()))?;
 
-    // If previously installed on a different proxy, uninstall cleanly first
+    // If previously installed on a different proxy, uninstall cleanly first (propagate errors!)
     if let Some(prev) = existing_manifest {
-        let _ = uninstall_optiscaler(prev, Path::new(&game.exe_path));
+        uninstall_optiscaler(prev, Path::new(&game.exe_path))?;
     }
 
     let game_backup_dir = backups_dir.join(&game.id).join("optiscaler");
@@ -808,5 +836,25 @@ mod tests {
         };
         let blocked = install_optiscaler(&ac_game, &pkg, &cfg, &backups, None);
         assert!(matches!(blocked, Err(AppError::AntiCheatBlocked(_))));
+
+        // Old OptiScaler cache folders are pruned automatically when extracting a newer version
+        let opti_root = tmp.path().join("optiscaler_store");
+        let stale_dir = opti_root.join("0.9.4-1000");
+        std::fs::create_dir_all(&stale_dir).unwrap();
+        std::fs::write(stale_dir.join("OptiScaler.dll"), b"OLD").unwrap();
+
+        let new_zip = tmp.path().join("opti_0.9.5.zip");
+        {
+            use std::io::Write;
+            let f = std::fs::File::create(&new_zip).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            w.start_file("OptiScaler.dll", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(b"NEW_OPTI").unwrap();
+            w.finish().unwrap();
+        }
+        let extracted = extract_optiscaler_archive(&new_zip, &opti_root, "0.9.5").unwrap();
+        assert!(Path::new(&extracted.root_dir).join("OptiScaler.dll").is_file());
+        assert!(!stale_dir.exists(), "stale OptiScaler cache directory must be pruned");
     }
 }

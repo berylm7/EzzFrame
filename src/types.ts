@@ -142,6 +142,7 @@ export interface GameAnalysis {
   recommendation: ProxyRecommendation;
   currentIni: IniConfig | null;
   iniMigrationNotices: string[];
+  hasSwappedDlls?: boolean;
 }
 
 export interface GameEntry {
@@ -278,6 +279,7 @@ export interface AppUpdateInfo {
   latestVersion: string | null;
   downloadUrl: string | null;
   releaseUrl: string | null;
+  sha256sumsUrl?: string | null;
 }
 
 export type DlssPresetOverride =
@@ -397,6 +399,8 @@ export interface ArabicPatchManifest {
     backupPath: string;
     targetPath?: string | null;
   }[];
+  modifiedFiles?: string[];
+  steamAppId?: string | null;
 }
 
 export interface SaveFileEntry {
@@ -517,6 +521,7 @@ export interface GameModStatus {
   guideNoteAr: string;
   guideNoteEn: string;
   allowsOfflineMods?: boolean;
+  coverUrl?: string | null;
   prerequisites: ModPrerequisiteStatus[];
   installedMods: InstalledGameMod[];
 }
@@ -527,6 +532,7 @@ export interface ModCatalogGame {
   engineLabel: string;
   nexusUrl: string;
   steamAppId?: string | null;
+  coverUrl?: string | null;
   installDestinationHint: string;
   onlineWarningAr?: string | null;
   onlineWarningEn?: string | null;
@@ -534,6 +540,34 @@ export interface ModCatalogGame {
   guideNoteEn: string;
   allowsOfflineMods?: boolean;
   prerequisites: ModPrerequisiteStatus[];
+}
+
+const STEAM_HASHED_COVER_OVERRIDES: Record<string, string> = {
+  "2623190":
+    "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2623190/a7cee9165bb1bfc092c390c5cff215ce0e381dfc/header.jpg",
+  "3751260":
+    "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3751260/a7062f3b59d491c2678e3fd7ce2672858e480641/header.jpg",
+  "3717330":
+    "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3717330/07bf98df23eb154febbf878a79ff02b915b6cc43/header.jpg",
+  "3717340":
+    "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3717340/894621031b664c828e8114c42934a098e38d182b/header.jpg",
+};
+
+export function resolveSteamCoverUrl(
+  steamAppId?: string | null,
+  explicitCoverUrl?: string | null
+): string | null {
+  const safeExplicit =
+    explicitCoverUrl && explicitCoverUrl.trim().startsWith("https://")
+      ? explicitCoverUrl.trim()
+      : null;
+  if (safeExplicit) return safeExplicit;
+  const sid = steamAppId?.trim();
+  if (!sid || !/^\d+$/.test(sid)) return null;
+  return (
+    STEAM_HASHED_COVER_OVERRIDES[sid] ??
+    `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`
+  );
 }
 
 export interface CommunityAnnouncementItem {

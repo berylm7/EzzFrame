@@ -11,16 +11,19 @@ import {
 } from "lucide-react";
 import type { Dictionary, Lang } from "../i18n";
 import type {
+  DownloadProgressEvent,
   GameModStatus,
   ModArchiveInspection,
   ModPrerequisiteStatus,
 } from "../types";
+import { DownloadProgressBar } from "./DownloadProgressBar";
 
 interface GameModsTabProps {
   t: Dictionary;
   lang: Lang;
   status: GameModStatus | null;
   busyOp: string | null;
+  downloadProgress?: DownloadProgressEvent | null;
   pendingInspection?: ModArchiveInspection | null;
   onOpenNexus: (url: string) => void;
   onPickAndInstallMod: () => void;
@@ -47,6 +50,7 @@ export function GameModsTab({
   lang,
   status,
   busyOp,
+  downloadProgress = null,
   pendingInspection = null,
   onOpenNexus,
   onPickAndInstallMod,
@@ -430,6 +434,15 @@ export function GameModsTab({
                         <p className="text-[12px] text-[#7e7e85] leading-[1.6]">
                           {dropHint}
                         </p>
+                      )}
+                      {isInstallingThis && downloadProgress && (
+                        <div className="pt-1 max-w-sm">
+                          <DownloadProgressBar
+                            t={t}
+                            progress={downloadProgress}
+                            compact
+                          />
+                        </div>
                       )}
                     </div>
 

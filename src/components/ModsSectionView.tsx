@@ -14,6 +14,8 @@ import type { Dictionary, Lang } from "../i18n";
 import {
   isHybridWarning,
   isOnlineBlocked,
+  resolveSteamCoverUrl,
+  type DownloadProgressEvent,
   type GameAnalysis,
   type GameArtwork,
   type GameEntry,
@@ -35,6 +37,7 @@ interface ModsSectionViewProps {
   resetSignal?: number;
   scanning: boolean;
   busyOp: string | null;
+  downloadProgress?: DownloadProgressEvent | null;
   onSelectGame: (gameId: string | null) => void;
   onScanGames: () => void;
   onAddFolder: () => void;
@@ -54,10 +57,11 @@ function normalizeName(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function getSteamHeaderUrl(steamAppId?: string | null): string | null {
-  const sid = steamAppId?.trim();
-  if (!sid || !/^\d+$/.test(sid)) return null;
-  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`;
+function getSteamHeaderUrl(
+  steamAppId?: string | null,
+  explicitCoverUrl?: string | null
+): string | null {
+  return resolveSteamCoverUrl(steamAppId, explicitCoverUrl);
 }
 
 export function ModsSectionView({
@@ -73,6 +77,7 @@ export function ModsSectionView({
   resetSignal = 0,
   scanning,
   busyOp,
+  downloadProgress = null,
   onSelectGame,
   onScanGames,
   onAddFolder,
@@ -252,17 +257,17 @@ export function ModsSectionView({
         ? analyses[selectedGame.id].anticheat.names
         : selectedGame.anticheat?.names ?? [];
     const artwork = artworks[selectedGame.id];
+    const status = modStatuses[selectedGame.id] ?? null;
     const heroSrc =
       artwork?.heroDataUri ??
       artwork?.coverDataUri ??
       (!failedCovers[`inst:${selectedGame.id}`]
-        ? getSteamHeaderUrl(selectedGame.steamAppId)
+        ? getSteamHeaderUrl(selectedGame.steamAppId, status?.coverUrl)
         : null);
-    const status = modStatuses[selectedGame.id] ?? null;
 
     return (
       <div dir="ltr" className="flex-1 overflow-y-auto">
-        <div dir="rtl">
+        <div dir={lang === "en" ? "ltr" : "rtl"}>
           <div className="relative h-48 w-full bg-[#0f0f10] overflow-hidden border-b border-white/[0.08]">
             {heroSrc && (
               <img
@@ -421,6 +426,7 @@ export function ModsSectionView({
                   lang={lang}
                   status={status}
                   busyOp={busyOp}
+                  downloadProgress={downloadProgress}
                   pendingInspection={
                     pendingInspection?.gameId === selectedGame.id
                       ? pendingInspection.inspection
@@ -454,7 +460,10 @@ export function ModsSectionView({
     const coverKey = `cat:${selectedCatalogGame.profileId}`;
     const heroSrc = failedCovers[coverKey]
       ? null
-      : getSteamHeaderUrl(selectedCatalogGame.steamAppId);
+      : getSteamHeaderUrl(
+          selectedCatalogGame.steamAppId,
+          selectedCatalogGame.coverUrl
+        );
     const guideNote =
       lang === "ar"
         ? selectedCatalogGame.guideNoteAr
@@ -466,7 +475,7 @@ export function ModsSectionView({
 
     return (
       <div dir="ltr" className="flex-1 overflow-y-auto">
-        <div dir="rtl">
+        <div dir={lang === "en" ? "ltr" : "rtl"}>
           <div className="relative h-48 w-full bg-[#0f0f10] overflow-hidden border-b border-white/[0.08]">
             {heroSrc && (
               <img
@@ -755,7 +764,9 @@ export function ModsSectionView({
     const coverKey = `inst:${game.id}`;
     const coverSrc =
       art?.coverDataUri ??
-      (!failedCovers[coverKey] ? getSteamHeaderUrl(game.steamAppId) : null);
+      (!failedCovers[coverKey]
+        ? getSteamHeaderUrl(game.steamAppId, status?.coverUrl)
+        : null);
 
     return (
       <button
@@ -835,7 +846,7 @@ export function ModsSectionView({
     const coverKey = `cat:${entry.profileId}`;
     const coverSrc = failedCovers[coverKey]
       ? null
-      : getSteamHeaderUrl(entry.steamAppId);
+      : getSteamHeaderUrl(entry.steamAppId, entry.coverUrl);
 
     return (
       <button
@@ -890,7 +901,10 @@ export function ModsSectionView({
 
   return (
     <div dir="ltr" className="flex-1 overflow-y-auto">
-      <div dir="rtl" className="max-w-[1360px] mx-auto px-8 py-7 space-y-7">
+      <div
+        dir={lang === "en" ? "ltr" : "rtl"}
+        className="max-w-[1360px] mx-auto px-8 py-7 space-y-7"
+      >
         {/* Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="space-y-1">

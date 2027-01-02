@@ -305,6 +305,57 @@ fn lookup_steam_app_id_by_name(game_name: &str) -> Option<String> {
     Some(id.to_string())
 }
 
+/// Queries Steam's public `appdetails` endpoint when the legacy unhashed
+/// `/apps/{id}/header.jpg` CDN URL returns 404 (common on newer Steam releases
+/// that require a 40-hex asset hash segment in the URL).
+pub fn fetch_steam_store_artwork_urls(app_id: &str) -> (Option<String>, Option<String>) {
+    let trimmed = app_id.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return (None, None);
+    }
+    let url = format!("https://store.steampowered.com/api/appdetails?appids={trimmed}");
+    let agent = crate::http::build_agent(6, 8);
+    let Ok(resp) = agent.get(&url).call() else {
+        return (None, None);
+    };
+    let Ok(body) = resp.into_string() else {
+        return (None, None);
+    };
+    parse_steam_appdetails_artwork(&body, trimmed)
+}
+
+pub fn parse_steam_appdetails_artwork(
+    raw_json: &str,
+    app_id: &str,
+) -> (Option<String>, Option<String>) {
+    let Ok(root) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+        return (None, None);
+    };
+    let Some(entry) = root.get(app_id.trim()) else {
+        return (None, None);
+    };
+    if !entry
+        .get("success")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return (None, None);
+    }
+    let Some(data) = entry.get("data") else {
+        return (None, None);
+    };
+    let clean_https = |key: &str| -> Option<String> {
+        data.get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|u| u.starts_with("https://"))
+            .map(str::to_string)
+    };
+    let header = clean_https("header_image");
+    let hero = clean_https("background_raw").or_else(|| clean_https("background"));
+    (header, hero)
+}
+
 pub fn load_game_artwork(
     game: &GameEntry,
     artwork_cache_dir: &Path,
@@ -345,7 +396,7 @@ pub fn load_game_artwork(
         let _ = std::fs::remove_file(&miss_file);
     }
 
-    // 3. Fetch official Steam CDN cover & hero banner for Epic / GOG / Xbox / Manual games
+    // 3. Fetch official Steam CDN cover & hero banner for Epic / GOG / Xbox / Manual / newer Steam games
     let resolved_id = game
         .steam_app_id
         .clone()
@@ -356,15 +407,32 @@ pub fn load_game_artwork(
         return crate::models::GameArtwork::default();
     };
 
-    let cover_url = format!(
-        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/header.jpg"
-    );
+    let cover_url = crate::game_mods::steam_hashed_cover_override(&app_id)
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            format!(
+                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/header.jpg"
+            )
+        });
     let hero_url = format!(
         "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/library_hero.jpg"
     );
 
-    let got_cover = download_small_image(&cover_url, &cover_file);
-    let got_hero = download_small_image(&hero_url, &hero_file);
+    let mut got_cover = download_small_image(&cover_url, &cover_file);
+    let mut got_hero = download_small_image(&hero_url, &hero_file);
+
+    // Fallback for newly released Steam titles using hashed store_item_assets paths
+    if !got_cover {
+        let (api_cover, api_hero) = fetch_steam_store_artwork_urls(&app_id);
+        if let Some(ref fallback_cover) = api_cover {
+            got_cover = download_small_image(fallback_cover, &cover_file);
+        }
+        if !got_hero {
+            if let Some(ref fallback_hero) = api_hero {
+                got_hero = download_small_image(fallback_hero, &hero_file);
+            }
+        }
+    }
 
     if !got_cover {
         let _ = std::fs::create_dir_all(artwork_cache_dir);

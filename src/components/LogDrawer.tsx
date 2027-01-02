@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { RefreshCw, X } from "lucide-react";
-import type { Dictionary } from "../i18n";
+import type { Dictionary, Lang } from "../i18n";
 import type { LogDiagnostics } from "../types";
 
 interface LogDrawerProps {
   t: Dictionary;
+  lang: Lang;
   diag: LogDiagnostics;
   busy?: boolean;
   onRefresh: () => void;
@@ -15,6 +16,7 @@ interface LogDrawerProps {
 
 export function LogDrawer({
   t,
+  lang,
   diag,
   busy = false,
   onRefresh,
@@ -75,7 +77,7 @@ export function LogDrawer({
         </div>
 
         <div dir="ltr" className="flex-1 overflow-y-auto">
-          <div dir="rtl" className="p-5 space-y-5">
+          <div dir={lang === "en" ? "ltr" : "rtl"} className="p-5 space-y-5">
           <div className="pb-4 border-b border-white/[0.08] space-y-1.5">
             <div className="flex items-center gap-2">
               <span

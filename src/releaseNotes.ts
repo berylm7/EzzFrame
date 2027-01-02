@@ -16,6 +16,35 @@ export interface ReleaseNoteEntry {
  */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: "1.6.6",
+    items: [
+      {
+        titleAr: "تعزيز أمان التحديث الذاتي والتعريبات المحلية ودعم صلاحيات UAC التلقائية",
+        detailAr:
+          "تحقق إلزامي من بصمة SHA-256 عبر SHA256SUMS.txt قبل تشغيل أي تحديث للتطبيق، وحظر الملفات التنفيذية المخفية داخل أرشيفات التعريب مع إزالة التعريب المحلي السابق تلقائياً، وترقية صلاحيات UAC تلقائياً للألعاب داخل Program Files في جميع الأنظمة",
+        titleEn: "Hardened self-updater SHA-256 verification, local Arabic patch safety & automatic UAC elevation",
+        detailEn:
+          "Added mandatory SHA256SUMS.txt checksum verification before launching app updates, blocked hidden executables/scripts inside Arabic patch archives while cleaning prior local patches automatically, and added seamless UAC elevation for games installed inside Program Files across all engines",
+      },
+      {
+        titleAr: "تطوير DLSS Swapper للألعاب متعددة الملفات + شريط سرعة التحميل الحي في كل الأقسام",
+        detailAr:
+          "كشف وتبديل جميع نسخ ملفات DLSS / Streamline المتعددة داخل ألعاب Unreal Engine 5 بنسخ احتياطية مستقلة وإظهارها ضمن فلتر الألعاب المعدّلة، مع تفعيل مؤشر نسبة وسرعة التحميل المباشر للتعريبات وملفات الحفظ وأدوات المودات",
+        titleEn: "Multi-copy UE5 DLSS Swapper support + live download progress & speed across all sections",
+        detailEn:
+          "Detects and swaps every DLL copy inside multi-plugin Unreal Engine 5 layouts with independent backups, integrates swapped games into the Modified filter and Restore All button, and enables live download progress & speed bars for Arabic patches, save files, and mod loaders",
+      },
+      {
+        titleAr: "إصلاح روابط Nexus Mods وأغلفة Steam الحديثة وتوجيه السحب والإفلات وسلاسة التشغيل",
+        detailAr:
+          "تصحيح روابط Nexus Mods لـ 5 ألعاب ودعم روابط أغلفة Steam الحديثة ذات البصمة تلقائياً، وربط السحب والإفلات بالقسم النشط، وتسريع فتح المكتبات الكبيرة بفك أقفال الفحص، ومطابقة اتجاه الواجهة LTR/RTL عند التبديل للإنجليزية",
+        titleEn: "Fixed Nexus Mods slugs, hashed Steam covers, context-aware Drag & Drop & startup performance",
+        detailEn:
+          "Fixed 5 Nexus Mods game URLs, added automatic fallback for hashed Steam CDN cover artwork, made Drag & Drop context-aware per active section, eliminated startup mutex contention on large libraries, and aligned LTR/RTL layout direction when switching to English",
+      },
+    ],
+  },
+  {
     version: "1.6.5",
     items: [
       {

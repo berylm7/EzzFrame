@@ -200,23 +200,100 @@ pub fn fetch_github_latest_release_json(repo: &str) -> Result<String, AppError> 
     Ok(serde_json::to_string(&release)?)
 }
 
+fn parse_github_releases_tags_html(html: &str, repo: &str) -> Vec<String> {
+    let mut raw_tags = Vec::new();
+    let mut seen = HashSet::new();
+    let repo_prefix = format!("/{}/releases/tag/", repo.to_ascii_lowercase());
+    let html_low = html.to_ascii_lowercase();
+    let mut cursor = 0;
+
+    while let Some(pos) = html_low[cursor..].find("href=\"") {
+        let start = cursor + pos + "href=\"".len();
+        let Some(end_rel) = html[start..].find('"') else {
+            break;
+        };
+        let href = &html[start..start + end_rel];
+        cursor = start + end_rel + 1;
+
+        let href_low = href.to_ascii_lowercase();
+        let path_part = if let Some(stripped) = href_low.strip_prefix("https://github.com") {
+            let offset = "https://github.com".len();
+            if stripped.starts_with(&repo_prefix) {
+                &href[offset..]
+            } else {
+                continue;
+            }
+        } else if href_low.starts_with(&repo_prefix) {
+            href
+        } else {
+            continue;
+        };
+
+        let clean_path = path_part
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(path_part)
+            .trim_end_matches('/');
+        let raw_tag = &clean_path[repo_prefix.len()..];
+        if raw_tag.is_empty() || raw_tag.contains('/') {
+            continue;
+        }
+        if seen.insert(raw_tag.to_ascii_lowercase()) {
+            raw_tags.push(raw_tag.to_string());
+        }
+    }
+
+    raw_tags
+}
+
 /// Fetches recent GitHub releases (including prereleases) as a JSON array.
-/// Used as a fallback when a prerequisite asset (such as BepInEx 6 IL2CPP or
-/// Subnautica Nautilus) lives on a GitHub prerelease rather than `/releases/latest`.
+/// Uses `per_page=40` on the REST API first, and automatically falls back to
+/// scraping GitHub's public `/releases` + `/releases/expanded_assets/<tag>` HTML
+/// pages when unauthenticated API rate limits (HTTP 403) are hit.
 pub fn fetch_github_releases_list_json(repo: &str) -> Result<String, AppError> {
-    let api_url = format!("https://api.github.com/repos/{repo}/releases?per_page=15");
-    let (body, _) = get_text_with_retry(
+    let api_url = format!("https://api.github.com/repos/{repo}/releases?per_page=40");
+    if let Ok((body, _)) = get_text_with_retry(
         &api_url,
         &[("Accept", "application/vnd.github+json")],
         2,
-    )
-    .map_err(|e| AppError::Validation(format!("GitHub releases list lookup failed for {repo}: {e}")))?;
-    if body.trim().is_empty() {
+    ) {
+        if !body.trim().is_empty() {
+            return Ok(body);
+        }
+    }
+
+    // Fallback: public GitHub web `/releases` page + `expanded_assets` (not rate-limited at 60/hr)
+    let web_url = format!("https://github.com/{repo}/releases");
+    let (releases_html, _) = get_text_with_retry(&web_url, &[], 2).map_err(|e| {
+        AppError::Validation(format!("GitHub releases list lookup failed for {repo}: {e}"))
+    })?;
+    let raw_tags = parse_github_releases_tags_html(&releases_html, repo);
+    if raw_tags.is_empty() {
         return Err(AppError::Validation(format!(
-            "Empty GitHub releases list response for {repo}"
+            "No releases found on GitHub web fallback for {repo}"
         )));
     }
-    Ok(body)
+
+    let mut releases = Vec::new();
+    for tag_raw in raw_tags.into_iter().take(12) {
+        let tag_name = percent_decode_filename(&tag_raw);
+        let expanded_url = format!("https://github.com/{repo}/releases/expanded_assets/{tag_raw}");
+        if let Ok((expanded_html, _)) = get_text_with_retry(&expanded_url, &[], 2) {
+            let assets = parse_github_expanded_assets_html(&expanded_html, repo);
+            releases.push(RawGithubRelease {
+                tag_name,
+                html_url: format!("https://github.com/{repo}/releases/tag/{tag_raw}"),
+                assets,
+            });
+        }
+    }
+
+    if releases.is_empty() {
+        return Err(AppError::Validation(format!(
+            "Empty GitHub releases list fallback response for {repo}"
+        )));
+    }
+    Ok(serde_json::to_string(&releases)?)
 }
 
 pub fn normalize_release_tag(raw: &str) -> String {
@@ -318,7 +395,21 @@ pub fn parse_app_update_json(raw: &str, current_version: &str) -> Result<AppUpda
         .iter()
         .find(|a| {
             let low = a.name.to_ascii_lowercase();
-            low.ends_with("-setup.exe") || low.ends_with(".exe")
+            low.ends_with("-setup.exe")
+        })
+        .or_else(|| {
+            parsed
+                .assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
+        })
+        .map(|a| a.browser_download_url.clone());
+    let sha256sums_url = parsed
+        .assets
+        .iter()
+        .find(|a| {
+            let low = a.name.to_ascii_lowercase();
+            low == "sha256sums.txt" || (low.contains("sha256") && low.ends_with(".txt"))
         })
         .map(|a| a.browser_download_url.clone());
 
@@ -332,6 +423,7 @@ pub fn parse_app_update_json(raw: &str, current_version: &str) -> Result<AppUpda
         } else {
             Some(parsed.html_url)
         },
+        sha256sums_url,
     })
 }
 
@@ -346,7 +438,52 @@ pub fn check_app_update(current_version: &str) -> AppUpdateInfo {
         latest_version: None,
         download_url: None,
         release_url: None,
+        sha256sums_url: None,
     })
+}
+
+/// Verifies a downloaded EzzFrame NSIS installer `.exe` against `SHA256SUMS.txt`
+/// entries before launching it. Fails closed and deletes the unverified file on
+/// missing checksum or hash mismatch.
+pub fn verify_app_installer_sha256(
+    installer_path: &Path,
+    expected_asset_names: &[&str],
+    sums_map: &HashMap<String, String>,
+) -> Result<String, AppError> {
+    let expected = expected_asset_names
+        .iter()
+        .find_map(|name| {
+            let key = name.trim().to_ascii_lowercase();
+            if key.is_empty() {
+                None
+            } else {
+                sums_map.get(&key)
+            }
+        })
+        .ok_or_else(|| {
+            let _ = std::fs::remove_file(installer_path);
+            AppError::Validation(
+                "Installer checksum entry missing from official SHA256SUMS.txt — update aborted."
+                    .into(),
+            )
+        })?;
+
+    let actual = match sha256_file(installer_path) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = std::fs::remove_file(installer_path);
+            return Err(e);
+        }
+    };
+
+    if !actual.eq_ignore_ascii_case(expected) {
+        let _ = std::fs::remove_file(installer_path);
+        return Err(AppError::Validation(format!(
+            "Update installer SHA-256 verification failed (expected {expected}, got {actual}) — file deleted."
+        )));
+    }
+
+    Ok(actual)
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, AppError> {
@@ -706,13 +843,71 @@ mod tests {
             "tag_name": "v1.2.0",
             "html_url": "https://github.com/berylm7/EzzFrame/releases/tag/v1.2.0",
             "assets": [
-                { "name": "EzzFrame_1.2.0_x64-setup.exe", "browser_download_url": "https://github.com/berylm7/EzzFrame/releases/download/v1.2.0/EzzFrame_1.2.0_x64-setup.exe" }
+                { "name": "EzzFrame_1.2.0_x64-setup.exe", "browser_download_url": "https://github.com/berylm7/EzzFrame/releases/download/v1.2.0/EzzFrame_1.2.0_x64-setup.exe" },
+                { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/berylm7/EzzFrame/releases/download/v1.2.0/SHA256SUMS.txt" }
             ]
         }"#;
         let info = parse_app_update_json(raw, "1.1.0").unwrap();
         assert!(info.available);
         assert_eq!(info.latest_version.as_deref(), Some("1.2.0"));
         assert!(info.download_url.unwrap().ends_with("-setup.exe"));
+        assert!(info.sha256sums_url.unwrap().ends_with("SHA256SUMS.txt"));
+    }
+
+    #[test]
+    fn verifies_app_installer_sha256_and_deletes_tampered_or_missing_hash() {
+        let tmp = tempdir().unwrap();
+        let exe_path = tmp.path().join("EzzFrame_1.6.6_x64-setup.exe");
+        let payload = b"VERIFIED_NSIS_INSTALLER_PAYLOAD";
+        std::fs::write(&exe_path, payload).unwrap();
+        let good_hash = sha256_file(&exe_path).unwrap();
+
+        let sums_raw = format!("{good_hash}  EzzFrame_1.6.6_x64-setup.exe\n");
+        let sums_map = crate::mfg_unlocker::parse_sha256sums(&sums_raw);
+        let verified = verify_app_installer_sha256(
+            &exe_path,
+            &["EzzFrame_1.6.6_x64-setup.exe"],
+            &sums_map,
+        )
+        .unwrap();
+        assert_eq!(verified, good_hash);
+        assert!(exe_path.is_file());
+
+        // Tampered file must fail closed and delete the file
+        std::fs::write(&exe_path, b"TAMPERED_BINARY").unwrap();
+        let err = verify_app_installer_sha256(
+            &exe_path,
+            &["EzzFrame_1.6.6_x64-setup.exe"],
+            &sums_map,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("SHA-256"));
+        assert!(!exe_path.exists());
+
+        // Missing entry in SHA256SUMS.txt must also fail closed and delete the file
+        std::fs::write(&exe_path, payload).unwrap();
+        let empty_map = HashMap::new();
+        assert!(verify_app_installer_sha256(
+            &exe_path,
+            &["EzzFrame_1.6.6_x64-setup.exe"],
+            &empty_map,
+        )
+        .is_err());
+        assert!(!exe_path.exists());
+    }
+
+    #[test]
+    fn parses_github_releases_list_tags_html_including_prereleases() {
+        let html = r#"
+            <div>
+              <a href="/BepInEx/BepInEx/releases/tag/v5.4.23.2">5.4.23.2</a>
+              <a href="/BepInEx/BepInEx/releases/tag/v6.0.0-pre.2?foo=1">6.0.0-pre.2</a>
+              <a href="/BepInEx/BepInEx/releases/tag/v5.4.23.2">duplicate</a>
+              <a href="/Other/Repo/releases/tag/v1.0.0">other</a>
+            </div>
+        "#;
+        let tags = parse_github_releases_tags_html(html, "BepInEx/BepInEx");
+        assert_eq!(tags, vec!["v5.4.23.2", "v6.0.0-pre.2"]);
     }
 
     #[test]

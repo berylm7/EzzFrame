@@ -268,6 +268,8 @@ pub struct GameAnalysis {
     pub recommendation: ProxyRecommendation,
     pub current_ini: Option<IniConfig>,
     pub ini_migration_notices: Vec<String>,
+    #[serde(default)]
+    pub has_swapped_dlls: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -456,6 +458,8 @@ pub struct AppUpdateInfo {
     pub latest_version: Option<String>,
     pub download_url: Option<String>,
     pub release_url: Option<String>,
+    #[serde(default)]
+    pub sha256sums_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -833,6 +837,8 @@ pub struct GameModStatus {
     pub guide_note_en: String,
     #[serde(default)]
     pub allows_offline_mods: bool,
+    #[serde(default)]
+    pub cover_url: Option<String>,
     pub prerequisites: Vec<ModPrerequisiteStatus>,
     pub installed_mods: Vec<InstalledGameMod>,
 }
@@ -846,6 +852,8 @@ pub struct ModCatalogGame {
     pub nexus_url: String,
     #[serde(default)]
     pub steam_app_id: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
     pub install_destination_hint: String,
     #[serde(default)]
     pub online_warning_ar: Option<String>,
